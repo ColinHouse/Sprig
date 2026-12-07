@@ -172,7 +172,7 @@ SPR-NAME-UNRESOLVED [NAME] main.spr:2:7: Type Int has no method 'toFloat'
 1
 ```
 
-- `Decimal.parse("19.99")` builds one from text (`Decimal` and `BigInt` have no literals). `price * 3.toDecimal()` is exactly `59.97`.
+- `Decimal.parse("19.99")` builds one from text (`Decimal` and `BigInt` have no literals). For text a user typed, use `Decimal.parseOrNull(text)`: text that is not a decimal gives `null` and the program goes on. `price * 3.toDecimal()` is exactly `59.97`.
 - `1.toDecimal().divide(3.toDecimal(), 4, "HALF_EVEN")`: division **must** state how many decimal places and which rounding mode; this one gives `0.3333`.
 - `BigInt.parse("123456789012345678901234567890")` is as long as it needs to be; `+ BigInt.fromInt(1)` gives `...891` with no overflow.
 - `huge.compareTo(BigInt.fromInt(1))` returns `1`, meaning `huge` is larger.

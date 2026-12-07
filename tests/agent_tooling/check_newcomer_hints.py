@@ -36,6 +36,15 @@ CASES = [
     ("declaration-without-value", "var label: String\nprint(1)\n", "SPR-SYNTAX-ERROR", "needs an initial value"),
     ("bare-var", "var count\nprint(1)\n", "SPR-SYNTAX-ERROR", "needs an initial value"),
     ("increment", "var count = 1\ncount++\n", "SPR-SYNTAX-ERROR", "count += 1"),
+    # Habits that have one Sprig spelling each (#248): the message names it.
+    ("not-in", "let xs = [1, 2]\nif 4 not in xs:\n    print(1)\n", "SPR-SYNTAX-ERROR", "'not (item in items)'"),
+    ("safe-call", "func f(s: String?) -> Int?:\n    return s?.length()\n", "SPR-SYNTAX-ERROR", "no '?.' operator"),
+    ("null-coalescing", "func f(s: String?) -> String:\n    return s ?? \"none\"\n", "SPR-SYNTAX-ERROR",
+     "nulls.or_else(value, fallback)"),
+    ("elvis", "func f(s: String?) -> String:\n    return s ?: \"none\"\n", "SPR-SYNTAX-ERROR",
+     "nulls.or_else(value, fallback)"),
+    ("for-with-index", "let xs = [\"a\"]\nfor i, x in xs:\n    print(x)\n", "SPR-SYNTAX-ERROR",
+     "A for loop binds one name"),
     ("angle-generics", "let xs: List<Int> = [1]\n", "SPR-SYNTAX-ERROR", "List[Int]"),
     ("angle-generics-parameter", "func f(xs: Map<String, Int>) -> Int:\n    return 1\n", "SPR-SYNTAX-ERROR", "square brackets"),
     ("braces", "if true {\n    print(1)\n}\n", "SPR-SYNTAX-ERROR", "not wrapped in braces"),
@@ -469,7 +478,8 @@ def main():
                  "toUpperCase": "toUpperCase()",
                  "toLowerCase": "toLowerCase()", "trim": "trim()", "split": "split(\",\")",
                  "replace": "replace(\"a\", \"b\")", "repeat": "repeat(2)", "lastIndexOf": "lastIndexOf(\"a\")", "toInt": "toInt()",
-                 "toIntOrNull": "toIntOrNull()", "toFloat": "toFloat()", "toString": "toString()"}
+                 "toIntOrNull": "toIntOrNull()", "toFloat": "toFloat()", "toFloatOrNull": "toFloatOrNull()",
+                 "toString": "toString()"}
         check("help-strings-lists-every-method", set(strings) == set(calls), str(strings))
         program = "\n".join(f"let v{i} = \"a1\".{calls[name]}" for i, name in enumerate(strings) if name in calls)
         (work / "strings.spr").write_text(program + "\n", encoding="utf-8")

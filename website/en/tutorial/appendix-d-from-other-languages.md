@@ -19,6 +19,8 @@ If you can already program, you can skim Chapters 1–4, but read Chapter 3 (num
 | `try`/`except` | errors go into the signature: `throws Error` plus `try`/`catch problem: Error:` |
 | lists are mutable by default | `List` is read-only and `MutableList` is mutable; `xs[0] = v` becomes `xs.set(0, v)` |
 | `for i in range(n)` | the same: `for i in range(n):` |
+| `for i, x in enumerate(xs)` | a `for` binds one name: `for i in range(xs.size()):`, then read `xs[i]` |
+| `x not in xs` | `not (x in xs)` |
 | `pass` | the same: `pass` |
 | tuples `(a, b)` | no tuples: a one-line class `class Pair(first: Int, second: Int)` |
 | `and`, `or`, `not` | the same |

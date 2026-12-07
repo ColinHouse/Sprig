@@ -172,7 +172,7 @@ SPR-NAME-UNRESOLVED [NAME] main.spr:2:7: Type Int has no method 'toFloat'
 1
 ```
 
-- `Decimal.parse("19.99")` 从文本构造（`Decimal` 和 `BigInt` 都没有字面量）。`price * 3.toDecimal()` 精确得 `59.97`。
+- `Decimal.parse("19.99")` 从文本构造（`Decimal` 和 `BigInt` 都没有字面量）。文本是用户输入的时候改用 `Decimal.parseOrNull(text)`：不是小数就得到 `null`，程序不会停下。`price * 3.toDecimal()` 精确得 `59.97`。
 - `1.toDecimal().divide(3.toDecimal(), 4, "HALF_EVEN")`：除法**必须**写清楚保留几位小数和舍入模式，这里得 `0.3333`。
 - `BigInt.parse("123456789012345678901234567890")` 随便多长；`+ BigInt.fromInt(1)` 得 `...891`，不会溢出。
 - `huge.compareTo(BigInt.fromInt(1))` 返回 `1`，说明 `huge` 更大。

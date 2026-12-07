@@ -63,7 +63,7 @@ final class Analysis {
                 return new TextLines(overlay);
             }
             try {
-                return new TextLines(Files.readString(p, StandardCharsets.UTF_8));
+                return new TextLines(sprig.compiler.front.ParserFrontend.readSource(p));
             } catch (IOException | RuntimeException e) {
                 return new TextLines("");
             }

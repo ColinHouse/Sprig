@@ -801,6 +801,31 @@ public final class ParserFrontend {
             return "A for loop has no 'if' filter\n"
                     + "Loop over every item and put 'if condition:' inside the loop body.";
         }
+        // Python's `item not in items`.
+        if (type == SprigLexer.NOT && endsExpression(previous) && next != null && next.getType() == SprigLexer.IN) {
+            return "Sprig has no 'not in' operator\n"
+                    + "Write 'not (item in items)': the 'in' test in parentheses, with 'not' in front.";
+        }
+        // `value?.member`, `value ?? other` and `value ?: other` of Kotlin, Swift, C#
+        // and JavaScript.
+        if (type == SprigLexer.QUESTION && endsExpression(previous) && next != null) {
+            if (next.getType() == SprigLexer.DOT) {
+                return "Sprig has no '?.' operator\n"
+                        + "Check the value before using it: write 'if value != null:' and use value inside that "
+                        + "block.";
+            }
+            if (next.getType() == SprigLexer.QUESTION || next.getType() == SprigLexer.COLON) {
+                return "Sprig has no '" + (next.getType() == SprigLexer.QUESTION ? "??" : "?:") + "' operator\n"
+                        + "For a fallback, write nulls.or_else(value, fallback) after "
+                        + "'import \"@std/nulls.spr\" as nulls', or check with 'if value != null:'.";
+            }
+        }
+        // Python's `for index, item in ...` and Go's `for i, v := range`.
+        if (type == SprigLexer.COMMA && first == SprigLexer.FOR && lineFirst + 2 == index) {
+            return "A for loop binds one name\n"
+                    + "For the position as well, loop over 'range(items.size())' and read 'items[i]', or count "
+                    + "in a var declared before the loop.";
+        }
         // Python's `a if c else b` and C's `c ? a : b`: the if comes right after a
         // complete value and an 'else' comes later on the line, or a '?' follows a
         // value and a ':' with a value after it comes later on the line (not a block
@@ -1022,7 +1047,16 @@ public final class ParserFrontend {
 
     /** Reads a file as UTF-8 and parses it. */
     public static SprigParser.ProgramContext parseFile(Path path, Diagnostics diagnostics) throws IOException {
+        return parse(path, path.toAbsolutePath().toUri().toString(), readSource(path), diagnostics);
+    }
+
+    /**
+     * A source file's text. A byte order mark at the start of the file, which
+     * some editors write for UTF-8, is not part of the program: it is left
+     * out, so every position is the one an editor shows.
+     */
+    public static String readSource(Path path) throws IOException {
         String text = Files.readString(path, StandardCharsets.UTF_8);
-        return parse(path, path.toAbsolutePath().toUri().toString(), text, diagnostics);
+        return text.startsWith("\uFEFF") ? text.substring(1) : text;
     }
 }

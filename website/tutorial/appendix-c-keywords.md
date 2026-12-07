@@ -94,9 +94,9 @@ assert passed
 | `Float`（静态） | `Float.sqrt(x)`、`Float.floor(x)`、`Float.ceil(x)`、`Float.abs(x)` |
 | `Float32` | `toFloat()`、`isNaN()`、`isInfinite()`、`isFinite()`、`compareTo(b)`、`toString()` |
 | `Decimal` | `divide(divisor, decimals, roundingMode)`、`toIntExact()`、`toFloatExact()`、`toFloatLossy()`、`toJava()`、`compareTo(b)`、`toString()` |
-| `Decimal`（静态） | `Decimal.parse(text)`、`Decimal.fromJava(bigDecimal)` |
+| `Decimal`（静态） | `Decimal.parse(text)`、`Decimal.parseOrNull(text)`、`Decimal.fromJava(bigDecimal)` |
 | `BigInt` | `divTrunc(b)`、`toIntExact()`、`toFloatExact()`、`toFloatLossy()`、`toDecimal()`、`toJava()`、`compareTo(b)`、`toString()` |
-| `BigInt`（静态） | `BigInt.parse(text)`、`BigInt.fromInt(n)`、`BigInt.fromJava(bigInteger)` |
+| `BigInt`（静态） | `BigInt.parse(text)`、`BigInt.parseOrNull(text)`、`BigInt.fromInt(n)`、`BigInt.fromJava(bigInteger)` |
 | `Bool` | `toString()` |
 
 `compareTo` 返回 `Int32`，负数、零或正数，和 `<` 的顺序一致；`a.compareTo(b)` 就是 Java 的 `Comparator`。
@@ -105,12 +105,13 @@ assert passed
 
 | 类型 | 方法 |
 |---|---|
-| `String` | `length()`、`isEmpty()`、`charAt(i)`、`codeAt(i)`、`substring(start)`、`substring(start, end)`、`indexOf(text)`、`lastIndexOf(text)`、`contains(text)`、`startsWith(text)`、`endsWith(text)`、`compareTo(other)`、`toUpperCase()`、`toLowerCase()`、`trim()`、`split(separator)`、`replace(old, new)`、`repeat(n)`、`toInt()`、`toIntOrNull()`、`toFloat()`、`toString()` |
+| `String` | `length()`、`isEmpty()`、`charAt(i)`、`codeAt(i)`、`substring(start)`、`substring(start, end)`、`indexOf(text)`、`lastIndexOf(text)`、`contains(text)`、`startsWith(text)`、`endsWith(text)`、`compareTo(other)`、`toUpperCase()`、`toLowerCase()`、`trim()`、`split(separator)`、`replace(old, new)`、`repeat(n)`、`toInt()`、`toIntOrNull()`、`toFloat()`、`toFloatOrNull()`、`toString()` |
 | `String`（静态） | `String.join(parts, separator)`、`String.fromCode(codePoint)` |
 
 - 位置都按 Unicode 码点算，不是 UTF-16 码元（第 4 章）。
 - `substring(start, end)` 的 `end` 不含在内。
-- `toInt()` 在不是整数时失败并抛错；`toIntOrNull()` 返回 `Int?`。
+- `toInt()` 在不是整数时失败并抛错；`toIntOrNull()` 返回 `Int?`。`toFloat()` 和 `toFloatOrNull()`、`Decimal.parse` 和 `Decimal.parseOrNull`、`BigInt.parse` 和 `BigInt.parseOrNull` 也是这样成对的。
+- 能变成数字的文本只有两种：整数是可选的正负号加 ASCII 数字，小数可以在数字之间多一个小数点，后面再跟可选的指数。两端的空白会被忽略；`"5."` 和 `".5"` 算小数，`"1_000"`、`"0x10"`、`"1.5f"`、`"NaN"` 都不算数字。
 - `String.join` 接收"列表在前、分隔符在后"：`String.join(["a", "b"], ",")`。
 
 **集合**

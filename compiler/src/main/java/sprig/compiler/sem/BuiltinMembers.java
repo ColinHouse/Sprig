@@ -31,8 +31,8 @@ public final class BuiltinMembers {
     static {
         STATIC.put(NativeType.INT, List.of("abs", "min", "max"));
         STATIC.put(NativeType.FLOAT, List.of("sqrt", "floor", "ceil", "abs"));
-        STATIC.put(NativeType.DECIMAL, List.of("parse", "fromJava"));
-        STATIC.put(NativeType.BIGINT, List.of("parse", "fromInt", "fromJava"));
+        STATIC.put(NativeType.DECIMAL, List.of("parse", "parseOrNull", "fromJava"));
+        STATIC.put(NativeType.BIGINT, List.of("parse", "parseOrNull", "fromInt", "fromJava"));
         STATIC.put(NativeType.STRING, List.of("join", "fromCode"));
 
         INSTANCE.put(NativeType.INT, List.of("toFloatExact", "toFloatLossy", "toInt32Exact",
@@ -49,7 +49,7 @@ public final class BuiltinMembers {
         INSTANCE.put(NativeType.STRING, List.of("length", "isEmpty", "charAt", "codeAt", "substring",
                 "indexOf", "contains", "startsWith", "endsWith", "compareTo", "toUpperCase", "toLowerCase", "trim",
                 "split",
-                "replace", "repeat", "lastIndexOf", "toInt", "toIntOrNull", "toFloat", "toString"));
+                "replace", "repeat", "lastIndexOf", "toInt", "toIntOrNull", "toFloat", "toFloatOrNull", "toString"));
     }
 
     /** The checker's id for {@code Type.name} on a built-in type name, or null. */

@@ -1,0 +1,56 @@
+# The text of an object that is already being printed is its name with (...),
+# so a structure with a back pointer can be printed (#246). A list or a map
+# met again is [...] or {...}.
+
+class Node:
+    var next: Node? = null
+    let label: String
+
+variant Tree:
+    Leaf(name: String)
+    Branch(children: MutableList[Tree])
+
+class Folder:
+    let name: String
+    var parent: Folder? = null
+    let children: MutableList[Folder] = []
+    let tags: MutableMap[String, Folder] = {}
+
+# two objects that point at each other
+let a = Node(label="a")
+let b = Node(label="b")
+a.next = b
+b.next = a
+print(a)
+print("joined: " + a)
+print(a.toString() == "" + a)
+
+# an object that points at itself
+let alone = Node(label="alone")
+alone.next = alone
+print(alone)
+
+# the same object twice without a cycle is written twice in full
+let shared = Node(label="shared")
+let first = Node(label="first")
+first.next = shared
+print([first, shared])
+
+# a cycle through a list and a variant, with no class in it
+let kids: MutableList[Tree] = [Tree.Leaf(name="leaf")]
+let root = Tree.Branch(children=kids)
+kids.append(root)
+print(root)
+print(kids)
+
+# parent pointers, and a map that leads back
+let top = Folder(name="top")
+let sub = Folder(name="sub")
+sub.parent = top
+top.children.append(sub)
+top.tags["self"] = top
+print(sub)
+print(top)
+
+# nothing stays marked: the first object prints as it did
+print(a)

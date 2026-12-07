@@ -88,8 +88,7 @@ public final class Compiler {
 
     private Module parseFile(Path file) throws IOException {
         String overlay = overlays.get(file);
-        String text = overlay != null ? overlay
-                : java.nio.file.Files.readString(file, java.nio.charset.StandardCharsets.UTF_8);
+        String text = overlay != null ? overlay : ParserFrontend.readSource(file);
         String uri = overlay != null ? file.toUri().toString() : file.toAbsolutePath().toUri().toString();
         var tree = ParserFrontend.parse(file, uri, text, diagnostics);
         if (diagnostics.hasErrors()) {

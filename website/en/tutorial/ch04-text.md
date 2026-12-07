@@ -136,7 +136,7 @@ Two more are **static**: written after the type `String` instead of after a valu
 
 ```text
 SPR-NAME-UNRESOLVED [NAME] main.spr:1:7: Type String has no method 'toUppercase'
-  hint: String methods: length, isEmpty, charAt, codeAt, substring, indexOf, contains, startsWith, endsWith, compareTo, toUpperCase, toLowerCase, trim, split, replace, repeat, lastIndexOf, toInt, toIntOrNull, toFloat, toString.
+  hint: String methods: length, isEmpty, charAt, codeAt, substring, indexOf, contains, startsWith, endsWith, compareTo, toUpperCase, toLowerCase, trim, split, replace, repeat, lastIndexOf, toInt, toIntOrNull, toFloat, toFloatOrNull, toString.
 1 error(s); run 'sprig explain <code>' for details on a diagnostic code.
 ```
 
@@ -237,7 +237,7 @@ It lists every function with its signature and a sentence of documentation. No r
 - Common methods: `length`, `isEmpty`, `charAt`, `codeAt`, `substring` (end excluded), `indexOf`, `lastIndexOf`, `contains`, `startsWith`, `endsWith`, `toUpperCase`, `toLowerCase`, `trim`, `split`, `replace`, `repeat`, `toString`.
 - Static forms: `String.join(list, sep)` and `String.fromCode(code)`.
 - Length and indexing count Unicode code points; a "character" is a one-code-point `String`, and there is no `Char` type.
-- `"a" in "abc"` tests for a substring; text-to-number uses `toInt`, `toIntOrNull` and `toFloat`.
+- `"a" in "abc"` tests for a substring; text-to-number uses `toInt`, `toIntOrNull`, `toFloat` and `toFloatOrNull`.
 - `import "@std/text.spr" as text` brings in the standard library.
 
 ## Exercises

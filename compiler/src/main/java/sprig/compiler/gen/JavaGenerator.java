@@ -524,6 +524,10 @@ public final class JavaGenerator {
     private void emitVariantCaseObjectMethods(JavaWriter w, Decl.VariantDecl variant, Decl.VariantCase variantCase) {
         w.blank();
         w.open("@Override public java.lang.String toString()");
+        boolean variantGuard = variantCase.fields.stream().anyMatch(field -> mayLeadBack(field.type));
+        if (variantGuard) {
+            openTextGuard(w, variantCase.name);
+        }
         StringBuilder text = new StringBuilder("return \"").append(variantCase.name);
         if (!variantCase.fields.isEmpty()) {
             text.append('(');
@@ -538,6 +542,9 @@ public final class JavaGenerator {
         }
         text.append("\";");
         w.line(text.toString());
+        if (variantGuard) {
+            closeTextGuard(w);
+        }
         w.close();
         w.blank();
         w.open("@Override public boolean equals(java.lang.Object other)");
@@ -662,6 +669,10 @@ public final class JavaGenerator {
             // (or the Sprig override of it); a plain class prints its fields.
             w.blank();
             w.open("@Override public java.lang.String toString()");
+            boolean classGuard = classDecl.fields.stream().anyMatch(field -> mayLeadBack(field.type));
+            if (classGuard) {
+                openTextGuard(w, classDecl.name);
+            }
             StringBuilder text = new StringBuilder("return \"").append(classDecl.name);
             if (!classDecl.fields.isEmpty()) {
                 text.append('(');
@@ -676,11 +687,42 @@ public final class JavaGenerator {
             }
             text.append("\";");
             w.line(text.toString());
+            if (classGuard) {
+                closeTextGuard(w);
+            }
             w.close();
         }
         w.close();
         String file = pkgDir + "/" + simpleName(typeNames.get(decl)) + ".java";
         emitFile(file, w);
+    }
+
+    /**
+     * Whether the text of a value of this type can contain the object that
+     * holds it. Numbers, text, booleans and enum cases have no parts; anything
+     * else (an object, a variant, a list, a map, a Java value) may lead back.
+     */
+    private static boolean mayLeadBack(Type type) {
+        Type base = type instanceof NullableType nullable ? nullable.inner : type;
+        return !(base == NativeType.INT || base == NativeType.INT32 || base == NativeType.FLOAT
+                || base == NativeType.FLOAT32 || base == NativeType.BOOL || base == NativeType.STRING
+                || base == NativeType.DECIMAL || base == NativeType.BIGINT || base instanceof EnumType);
+    }
+
+    /**
+     * The text of an object that is already being written is its name with
+     * (...): without that, printing a structure with a back pointer never ends.
+     */
+    private void openTextGuard(JavaWriter w, String name) {
+        w.line("if (!" + runtime + ".SprigRuntime.beginText(this)) return \"" + name + "(...)\";");
+        w.open("try");
+    }
+
+    private void closeTextGuard(JavaWriter w) {
+        w.close();
+        w.open("finally");
+        w.line(runtime + ".SprigRuntime.endText(this);");
+        w.close();
     }
 
     private void emitConstructor(JavaWriter w, Decl.ClassDecl classDecl) {
@@ -2388,6 +2430,7 @@ public final class JavaGenerator {
             case "Float32.isInfinite" -> "java.lang.Float.isInfinite(" + recv + ")";
             case "Float32.isFinite" -> "java.lang.Float.isFinite(" + recv + ")";
             case "Decimal.parse" -> runtime + ".SprigDecimal.parse(" + a0 + ")";
+            case "Decimal.parseOrNull" -> runtime + ".SprigDecimal.parseOrNull(" + a0 + ")";
             case "Decimal.fromJava" -> runtime + ".SprigDecimal.fromJava(" + a0 + ")";
             case "Decimal.divide" -> recv + ".divide(" + a0 + ", " + a1 + ", " + emitExpr(args.get(2)) + ")";
             case "Decimal.toString" -> recv + ".toString()";
@@ -2396,6 +2439,7 @@ public final class JavaGenerator {
             case "Decimal.toFloatLossy" -> recv + ".toFloatLossy()";
             case "Decimal.toJava" -> recv + ".toJava()";
             case "BigInt.parse" -> runtime + ".SprigBigInt.parse(" + a0 + ")";
+            case "BigInt.parseOrNull" -> runtime + ".SprigBigInt.parseOrNull(" + a0 + ")";
             case "BigInt.fromInt" -> runtime + ".SprigBigInt.fromInt(" + a0 + ")";
             case "BigInt.fromJava" -> runtime + ".SprigBigInt.fromJava(" + a0 + ")";
             case "BigInt.divTrunc" -> recv + ".divTrunc(" + a0 + ")";
@@ -2432,6 +2476,7 @@ public final class JavaGenerator {
             case "String.toInt" -> runtime + ".SprigRuntime.parseInt(" + recv + ")";
             case "String.toIntOrNull" -> runtime + ".SprigRuntime.parseIntOrNull(" + recv + ")";
             case "String.toFloat" -> runtime + ".SprigRuntime.parseFloat(" + recv + ")";
+            case "String.toFloatOrNull" -> runtime + ".SprigRuntime.parseFloatOrNull(" + recv + ")";
             case "String.toString" -> recv;
             case "String.join" -> runtime + ".SprigRuntime.stringJoin(" + a0 + ", " + a1 + ")";
             case "String.fromCode" -> "new java.lang.String(java.lang.Character.toChars(" + runtime + ".NumericOps.toInt32Exact(" + a0 + ")))";

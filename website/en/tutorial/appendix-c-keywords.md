@@ -94,9 +94,9 @@ Methods are called with `.`. Here is the full list; parentheses hold the number 
 | `Float` (static) | `Float.sqrt(x)`, `Float.floor(x)`, `Float.ceil(x)`, `Float.abs(x)` |
 | `Float32` | `toFloat()`, `isNaN()`, `isInfinite()`, `isFinite()`, `compareTo(b)`, `toString()` |
 | `Decimal` | `divide(divisor, decimals, roundingMode)`, `toIntExact()`, `toFloatExact()`, `toFloatLossy()`, `toJava()`, `compareTo(b)`, `toString()` |
-| `Decimal` (static) | `Decimal.parse(text)`, `Decimal.fromJava(bigDecimal)` |
+| `Decimal` (static) | `Decimal.parse(text)`, `Decimal.parseOrNull(text)`, `Decimal.fromJava(bigDecimal)` |
 | `BigInt` | `divTrunc(b)`, `toIntExact()`, `toFloatExact()`, `toFloatLossy()`, `toDecimal()`, `toJava()`, `compareTo(b)`, `toString()` |
-| `BigInt` (static) | `BigInt.parse(text)`, `BigInt.fromInt(n)`, `BigInt.fromJava(bigInteger)` |
+| `BigInt` (static) | `BigInt.parse(text)`, `BigInt.parseOrNull(text)`, `BigInt.fromInt(n)`, `BigInt.fromJava(bigInteger)` |
 | `Bool` | `toString()` |
 
 `compareTo` returns an `Int32`: negative, zero or positive, in the same order as `<`; `a.compareTo(b)` is exactly Java's `Comparator`.
@@ -105,12 +105,13 @@ Methods are called with `.`. Here is the full list; parentheses hold the number 
 
 | Type | Methods |
 |---|---|
-| `String` | `length()`, `isEmpty()`, `charAt(i)`, `codeAt(i)`, `substring(start)`, `substring(start, end)`, `indexOf(text)`, `lastIndexOf(text)`, `contains(text)`, `startsWith(text)`, `endsWith(text)`, `compareTo(other)`, `toUpperCase()`, `toLowerCase()`, `trim()`, `split(separator)`, `replace(old, new)`, `repeat(n)`, `toInt()`, `toIntOrNull()`, `toFloat()`, `toString()` |
+| `String` | `length()`, `isEmpty()`, `charAt(i)`, `codeAt(i)`, `substring(start)`, `substring(start, end)`, `indexOf(text)`, `lastIndexOf(text)`, `contains(text)`, `startsWith(text)`, `endsWith(text)`, `compareTo(other)`, `toUpperCase()`, `toLowerCase()`, `trim()`, `split(separator)`, `replace(old, new)`, `repeat(n)`, `toInt()`, `toIntOrNull()`, `toFloat()`, `toFloatOrNull()`, `toString()` |
 | `String` (static) | `String.join(parts, separator)`, `String.fromCode(codePoint)` |
 
 - Positions count Unicode code points, not UTF-16 code units (Chapter 4).
 - The `end` of `substring(start, end)` is not included.
-- `toInt()` fails with an error when the text is not an integer; `toIntOrNull()` returns `Int?`.
+- `toInt()` fails with an error when the text is not an integer; `toIntOrNull()` returns `Int?`. `toFloat()` and `toFloatOrNull()`, `Decimal.parse` and `Decimal.parseOrNull`, `BigInt.parse` and `BigInt.parseOrNull` come in the same pairs.
+- Only two kinds of text become a number: an integer is an optional sign and ASCII digits, and a decimal may have one point among its digits and an exponent after them. Whitespace around the text is ignored; `"5."` and `".5"` are decimals, while `"1_000"`, `"0x10"`, `"1.5f"` and `"NaN"` are not numbers.
 - `String.join` takes the list first and the separator second: `String.join(["a", "b"], ",")`.
 
 **Collections**

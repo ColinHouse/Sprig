@@ -1,0 +1,3 @@
+# Decimal.parseOrNull returns Decimal?: its result is checked before use (#245).
+let total = Decimal.parseOrNull("1.50") + Decimal.parse("1")
+print(total)

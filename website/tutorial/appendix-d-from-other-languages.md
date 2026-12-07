@@ -19,6 +19,8 @@
 | `try`/`except` | 错误写进签名：`throws Error` + `try`/`catch problem: Error:` |
 | list 默认可变 | `List` 只读、`MutableList` 可变；`xs[0] = v` 写成 `xs.set(0, v)` |
 | `for i in range(n)` | 一样写 `for i in range(n):` |
+| `for i, x in enumerate(xs)` | `for` 只绑定一个名字：`for i in range(xs.size()):`，再取 `xs[i]` |
+| `x not in xs` | `not (x in xs)` |
 | `pass` | 一样有 `pass` |
 | 元组 `(a, b)` | 没有元组：一行类 `class Pair(first: Int, second: Int)` |
 | `and`、`or`、`not` | 一样 |

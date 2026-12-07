@@ -42,7 +42,7 @@ final class FormatCommand {
         List<Path> changed = new ArrayList<>();
         List<String> outputs = new ArrayList<>();
         for (Path file:files) {
-            String source=Files.readString(file);
+            String source=sprig.compiler.front.ParserFrontend.readSource(file);
             Diagnostics local=new Diagnostics();
             String formatted=SourceFormatter.format(file,source,local);
             local.all().forEach(diagnostics::add);
