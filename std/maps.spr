@@ -1,0 +1,64 @@
+# Helpers for Map and MutableMap. Reading a map gives a nullable value, since
+# the key may be missing; these functions cover the usual ways that read ends.
+# Type arguments come from the map: maps.get_or(stock, "tea", 0) is an Int for
+# a Map[String, Int].
+
+# A key with its value, from entries.
+generic K, V:
+    class Entry:
+        let key: K
+        let value: V
+
+# Every key with its value, in the map's order, which is the order of
+# insertion. The value has the map's value type, so for a Map[String, Int] it
+# is not nullable: for entry in maps.entries(stock) uses entry.value without a
+# check.
+generic K, V:
+    func entries(map: Map[K, V]) -> List[Entry[K, V]]:
+        let keys = map.keys()
+        let values = map.values()
+        let out: MutableList[Entry[K, V]] = []
+        for index in range(keys.size()):
+            out.append(Entry(key=keys.get(index), value=values.get(index)))
+        return out.toList()
+
+# The value stored for the key, or the fallback when the key is missing. The
+# fallback is an ordinary argument, so it is evaluated even when unused.
+generic K, V:
+    func get_or(map: Map[K, V], key: K, fallback: V) -> V:
+        let value = map.get(key)
+        if value != null:
+            return value
+        if map.containsKey(key):
+            return stored(map, key)
+        return fallback
+
+# The value stored for the key. For a missing key it is what make() returns,
+# which is stored first; make runs only then, so each key gets one bucket:
+# maps.get_or_put(groups, key, new_bucket).append(item).
+generic K, V:
+    func get_or_put(map: MutableMap[K, V], key: K, make: fn() -> V throws Error) -> V rethrows:
+        let value = map.get(key)
+        if value != null:
+            return value
+        if map.containsKey(key):
+            return stored(map, key)
+        let made = make()
+        map.set(key, made)
+        return made
+
+# Adds delta to the count stored for the key, from 0 for a missing key, and
+# returns the new count: maps.add_int(counts, word, 1) counts a word.
+generic K:
+    func add_int(counts: MutableMap[K, Int], key: K, delta: Int) -> Int:
+        let total = get_or(counts, key, 0) + delta
+        counts.set(key, total)
+        return total
+
+# Internal: the value of a key the map holds whose get gave null. That happens
+# only in a map of nullable values (Map[String, Int?]) that stores null, where
+# get cannot tell the stored null from a missing key; the value is read at the
+# key's position instead. get_or and get_or_put call this for you.
+generic K, V:
+    func stored(map: Map[K, V], key: K) -> V:
+        return map.values().get(map.keys().indexOf(key))

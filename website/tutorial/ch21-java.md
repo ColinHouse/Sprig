@@ -186,10 +186,11 @@ BOB
 <<< @/snippets/book/ch21_lambda_types.spr
 
 ```text
-SPR-SYNTAX-ERROR [SYNTAX] main.spr:4:16: mismatched input ',' expecting ':' (unexpected ',')
+SPR-SYNTAX-ERROR [SYNTAX] main.spr:4:16: Parameters have explicit types; write 'a: Type'
+  hint: Replace Type with the type of a, as in 'fn(n: Int) => n * 2'; a lambda's parameter types are written even when the call fixes them.
 ```
 
-报错停在第一个逗号：编译器在参数表里等的是 `名字: 类型`，看到 `,` 就断了。给 `a` 和 `b` 各补上 `: String` 就好。
+报错停在第一个逗号：编译器在参数表里等的是 `名字: 类型`，看到 `,` 就断了，所以说的是 `a` 缺类型。给 `a` 和 `b` 各补上 `: String` 就好。
 
 ### 可变参数
 

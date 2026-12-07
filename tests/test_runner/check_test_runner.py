@@ -287,6 +287,29 @@ assert(rejected)
             self.assertEqual(result.returncode, 0, (data, result.stderr))
             self.assertEqual(data["summary"], {"total": 1, "passed": 1, "failed": 0})
 
+    def test_failed_check_fails_the_file_without_finish(self):
+        """A check that failed fails its test file even when test.finish() was left out (#263).
+
+        The file used to print FAIL, end with status 0 and be reported as passed."""
+        broken = 'import "@std/test.spr" as test\n\ntest.check("broken", fn() => test.equal_int(1, 2, "math"))\n'
+        passing = 'import "@std/test.spr" as test\n\ntest.check("fine", fn() => test.equal_int(2, 2, "math"))\n'
+        thrown = ('import "@std/test.spr" as test\n\nfunc number(text: String) -> Int throws Error:\n'
+                  '    return text.toInt()\n\ntest.check_error("rejects", fn() => number("7"))\n')
+        with project({"tests/a_broken_test.spr": broken, "tests/b_passing_test.spr": passing,
+                      "tests/c_no_error_test.spr": thrown}) as root:
+            result = invoke("test", "--json", cwd=root)
+            data = payload(result)
+            self.assertEqual(result.returncode, 1, (data, result.stderr))
+            self.assertEqual(data["summary"], {"total": 3, "passed": 1, "failed": 2})
+            self.assertEqual([row["status"] for row in data["tests"]], ["failed", "passed", "failed"])
+            ran = invoke("run", "tests/a_broken_test.spr", cwd=root)
+            self.assertEqual(ran.returncode, 1, (ran.stdout, ran.stderr))
+            self.assertEqual(ran.stdout.replace("\r\n", "\n"), "FAIL broken: math: expected 2, got 1\n")
+            self.assertIn("1 check failed", ran.stderr)
+            self.assertIn("test.finish()", ran.stderr)
+            fine = invoke("run", "tests/b_passing_test.spr", cwd=root)
+            self.assertEqual((fine.returncode, fine.stdout.replace("\r\n", "\n"), fine.stderr), (0, "ok fine\n", ""))
+
     def test_runtime_timeout_is_a_failing_test(self):
         with project({"tests/hangs.spr": 'while true:\n    pass\n'}) as root:
             result = invoke("test", "--json", cwd=root)

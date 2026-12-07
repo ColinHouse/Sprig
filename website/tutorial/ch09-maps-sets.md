@@ -175,6 +175,23 @@ rice=20
 - `stock.keys()` 是键的列表；在循环里用 `stock[key]` 读值，结果仍然是 `Int?`，所以还是 `if value != null:` 之后再用。
 - `key + "=" + value` 里，`value` 已经收窄成 `Int`，字符串和 `Int` 可以直接用 `+` 拼接。
 
+键和值总要成对用的时候，交给 `@std/maps.spr`：
+
+<<< @/snippets/book/ch09_map_entries.spr
+
+```text
+tea=12
+milk=3
+rice=20
+5
+0
+8
+```
+
+- `maps.entries(stock)` 把每个键和它的值配成一对。`entry.key` 是键，`entry.value` 是值，而且就是 `Int`，不用再判断 `null`。（一对值为什么能用 `.key`、`.value` 取，第 11 章讲类的时候就明白了。）
+- `maps.add_int(counts, "tea", 5)` 给计数加上一个数，键还不在就从 0 算起，并返回加完的结果。9.3 那三步它替你做了。
+- `maps.get_or(counts, "salt", 0)` 读不到就用后面给的默认值，结果是 `Int`。
+
 ## 9.6 集合：只问"有没有"
 
 如果你只关心"这些东西里出现过哪些"，不关心顺序和次数，用集合（set）。Sprig 的集合在 `@std/sets.spr`：
@@ -216,6 +233,7 @@ Python 的 `set` 不保证顺序，遍历顺序随实现变化；Sprig 的集合
 - 读映射得到可空值 `V?`；直接参与运算会得到 `SPR-TYPE-NULLABLE`，先 `if x != null:` 再使用。
 - 计数用"读出来、判断 `null`、写回"三步；`m[k] += 1` 要求键已存在，否则是运行时 `SPR-RUNTIME-ERROR`。
 - `for key in m:` 遍历键；`m.keys()` 和 `m.values()` 给列表。
+- `@std/maps.spr` 里，`entries` 把键和值成对给出，`get_or` 带默认值读取，`add_int` 计数。
 - `@std/sets.spr` 提供集合：`of`、`add`、`has`、`remove`、`size`、`to_list`、`union`、`intersection`、`difference`。
 
 ## 动手练习

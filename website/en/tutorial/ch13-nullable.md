@@ -6,7 +6,7 @@ In this chapter you will learn:
 - **narrowing**: where the compiler believes you have checked for `null`;
 - that `let` bindings, parameters and loop variables always narrow, that a `var` in a function narrows until its next assignment, and what to do about module-level `var`s and fields;
 - that `continue` and `break` narrow too;
-- `or_else` from `@std/nulls` and what it means that its fallback is evaluated eagerly;
+- `or_else` from `@std/nulls` and what it means that its fallback is evaluated eagerly, and `or_else_with`, which computes it only when needed;
 - a few deliberate mistakes: using a value without checking, assigning after the check, narrowing a module-level `var`, and putting `null` into an `Int`.
 
 ## 13.1 A value that may be missing: the question-mark type
@@ -179,12 +179,16 @@ When you do not want to write the `if`, `@std/nulls` provides `or_else(value, fa
 0
 computing the fallback
 5
+5
+computing the fallback
+-1
 ```
 
 - `stock["tea"]` has 12, so `or_else` returns it; `stock["milk"]` is `null`, so it returns the default 0.
-- The last two lines carry a point: `fallback()` is **evaluated before `or_else` is called**, whether or not the first argument is `null`. So `nulls.or_else(5, fallback())` has the value 5, and still prints `computing the fallback` first, then `5`.
+- The third `print` carries a point: `fallback()` is **evaluated before `or_else` is called**, whether or not the first argument is `null`. So `nulls.or_else(5, fallback())` has the value 5, and still prints `computing the fallback` first, then `5`.
+- The last two lines use `or_else_with`, whose second argument is a function, `fn() => fallback()`. With a value there it is never called, so only `5` is printed; `stock["milk"]` is `null`, so now it is called, and `computing the fallback` comes before `-1`.
 
-This "eager" evaluation means that if the second argument is expensive, or has a side effect (printing, reading a file), it runs even when the first argument has a value. When you want it computed only when needed, write the `if value != null:` yourself.
+This "eager" evaluation means that if the second argument is expensive, or has a side effect (printing, reading a file), it runs even when the first argument has a value. When you want it computed only when needed, use `or_else_with`, or write the `if value != null:` yourself.
 
 `@std/nulls` also has `require(value, message)`: it returns the value, and throws an error carrying the message when the value is `null`. Its signature says `throws`, which belongs to the next chapter.
 
@@ -199,7 +203,7 @@ This "eager" evaluation means that if the second argument is expensive, or has a
 - `T?` may be `null`; `T` always has a value; the two are not interchangeable, and `null` cannot go into a type without the question mark.
 - The four narrowing positions: early return, an `if != null` branch (with `elif`/`else`), the right of `and`, the right of `or`; `continue` and `break` narrow too.
 - `let` bindings, parameters and loop variables always narrow; a `var` in a function narrows until its next assignment; a module-level `var` or a field doesn't narrow, so copy it into a `let` before checking it.
-- There is no `?.` and no `??`; defaults come from `nulls.or_else` (whose second argument is always evaluated), and "must have a value" from `nulls.require`.
+- There is no `?.` and no `??`; defaults come from `nulls.or_else` (whose second argument is always evaluated) or `nulls.or_else_with` (computed only when needed), and "must have a value" from `nulls.require`.
 
 ## Exercises
 

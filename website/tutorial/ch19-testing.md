@@ -29,7 +29,7 @@ ok rejects text
 - `testing.check("parses a number", fn() => ...)`：注册并立即运行一项检查。第一个参数是这项检查的名字；第二个参数是一个函数，里面的代码正常返回就算通过。
 - `testing.equal_int(parse_count("42"), 42, "parse")`：比较两个整数，不相等就抛出 `Error`，消息里写明两边是什么。`check` 接住这个错误，打印失败原因。
 - `testing.check_error("rejects", fn() => parse_count("abc"))`：反过来断言"这段代码**应该**失败"。`parse_count("abc")` 抛了 `Error`，所以这条检查通过。
-- `testing.finish()`：打印 `N passed, N failed`，有失败时以退出码 1 结束程序，让 `sprig test` 知道你失败了。
+- `testing.finish()`：打印 `N passed, N failed`，有失败时以退出码 1 结束程序，让 `sprig test` 知道你失败了。忘了写它，失败的检查照样让这个文件失败，只是看不到这行统计。
 - 输出里每条通过的检查打印一行 `ok 名字`，最后是总数。
 
 里面的 `parse_count` 是"被测代码"：把文本转成整数，转不了就 `throw`。`toIntOrNull()` 第 4 章讲过：返回 `Int?`，`null` 表示这段文本不是整数。
@@ -198,7 +198,7 @@ codes = ["SPR-TYPE-NULL"]
 
 写一个测试文件：函数 `double(x)` 返回 `x * 2`，用 `check` 和 `equal_int` 验证 `double(3)` 是 `6`，最后 `finish()`。
 
-提示：三点都要有——导入、检查、`finish()`；不写 `finish()` 就看不到统计。
+提示：三点都要有——导入、检查、`finish()`；不写 `finish()` 就看不到统计（有检查失败时文件仍然算失败）。
 
 ::: details 参考答案
 

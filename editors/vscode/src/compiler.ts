@@ -75,8 +75,11 @@ export function compilerCommand(executable: string, args: string[],
     }
     // As the launcher: C1 alone for commands, tiered compilation for the long-lived server.
     const jit = args[0] === 'lsp' ? '-XX:+TieredCompilation' : '-XX:TieredStopAtLevel=1';
+    // As the launcher: the JVM's own logging and output go to standard error, so
+    // standard output holds the command's JSON or the server's JSON-RPC and nothing else.
     return {command: 'java', args: ['-Dfile.encoding=UTF-8', jit, '-cp', classpath.join(';'),
-      `-Dsprig.home=${home}`, 'sprig.compiler.cli.Main', ...args]};
+      `-Dsprig.home=${home}`, '-Xlog:disable', '-Xlog:all=warning:stderr', '-XX:+DisplayVMOutputToStderr',
+      'sprig.compiler.cli.Main', ...args]};
   }
   return {command: executable, args};
 }

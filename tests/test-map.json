@@ -125,7 +125,8 @@
     },
     "tests/csv/check_csv.py": {},
     "tests/project_package/check_project_package.py": {},
-    "tests/java_callers/check_java_callers.py": {}
+    "tests/java_callers/check_java_callers.py": {},
+    "tests/support/check_json_output.py": {}
   },
   "smoke": {
     "build": "scripts/build.py",
@@ -145,7 +146,8 @@
     "scripts/verify.py",
     "scripts/verify.sh",
     "tests/test-map.json",
-    "tests/agent_tooling/capability-test-map.json"
+    "tests/agent_tooling/capability-test-map.json",
+    "tests/support/json_output.py"
   ],
   "map": [
     {

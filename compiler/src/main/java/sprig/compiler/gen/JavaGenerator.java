@@ -841,6 +841,7 @@ public final class JavaGenerator {
         w.open("try");
         w.line(runtime + ".host.HostSystem.setArguments(args);");
         w.line("sprigMain();");
+        w.line(runtime + ".SprigRuntime.endProgram();");
         w.close();
         w.open("catch (java.lang.Throwable failure)");
         w.line(runtime + ".SprigRuntime.reportRuntimeFailure(failure);");

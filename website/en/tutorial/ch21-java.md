@@ -186,10 +186,11 @@ BOB
 <<< @/snippets/book/ch21_lambda_types.spr
 
 ```text
-SPR-SYNTAX-ERROR [SYNTAX] main.spr:4:16: mismatched input ',' expecting ':' (unexpected ',')
+SPR-SYNTAX-ERROR [SYNTAX] main.spr:4:16: Parameters have explicit types; write 'a: Type'
+  hint: Replace Type with the type of a, as in 'fn(n: Int) => n * 2'; a lambda's parameter types are written even when the call fixes them.
 ```
 
-The parser stops at the first comma: it was waiting for `name: type` and saw `,` instead. Write `: String` after both `a` and `b` and it compiles.
+The parser stops at the first comma: it was waiting for `name: type` and saw `,` instead, so the message is about `a`. Write `: String` after both `a` and `b` and it compiles.
 
 ### Variadic arguments
 

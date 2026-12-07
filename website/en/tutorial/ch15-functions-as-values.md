@@ -41,10 +41,11 @@ The type of a function value is written `fn(parameter types) -> result type`; th
 <<< @/snippets/book/ch15_untyped_param.spr
 
 ```text
-SPR-SYNTAX-ERROR [SYNTAX] main.spr:1:15: mismatched input ')' expecting ':' (unexpected ')')
+SPR-SYNTAX-ERROR [SYNTAX] main.spr:1:15: Parameters have explicit types; write 'n: Type'
+  hint: Replace Type with the type of n, as in 'fn(n: Int) => n * 2'; a lambda's parameter types are written even when the call fixes them.
 ```
 
-Reading the error: it never even reaches type checking — parsing fails first, because `n` in `fn(n)` needs a `:` and a type after it. `main.spr:1:15` points at the incomplete parameter. The fix is `fn(n: Int) => n + 1`.
+Reading the error: it never even reaches type checking — parsing fails first, because `n` in `fn(n)` needs a `:` and a type after it. `main.spr:1:15` points at the incomplete parameter, and the hint shows what to write. The fix is `fn(n: Int) => n + 1`.
 
 ## 15.2 Functions as parameters and results
 

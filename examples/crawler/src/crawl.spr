@@ -41,15 +41,12 @@ func word_count(html: String) -> Int throws Error:
     return count
 
 # Runs inside a task, so it reports failure as a value instead of throwing.
-# The result is wrapped in a one-element list because a Task[T] cannot carry a
-# user-defined class, variant or enum (SPR-TYPE-MISMATCH "no JVM representation
-# as a Java type argument"); a Sprig collection can.
-func fetch(root: String, name: String) -> List[Fetched]:
+func fetch(root: String, name: String) -> Fetched:
     try:
         let html = files.read_utf8(files.join(root, name))
-        return [Fetched.Ok(page=Page(name=name, words=word_count(html), links=links_of(html)))]
+        return Fetched.Ok(page=Page(name=name, words=word_count(html), links=links_of(html)))
     catch problem: Error:
-        return [Fetched.Failed(name=name, problem=problem.message)]
+        return Fetched.Failed(name=name, problem=problem.message)
 
 class Report:
     let pages: List[Page]
@@ -92,27 +89,24 @@ class Crawler:
                 progress.try_send("failed " + failed.name)
                 return []
 
-    # Returns the number of rounds: a scope body must produce a value, since
-    # scope(body) rejects a fn(Scope) -> Unit (SPR-TYPE-UNIT).
-    func crawl_in(s: concurrent.Scope) -> Int throws Error:
+    func crawl_in(s: concurrent.Scope) -> Unit throws Error:
         var frontier: List[String] = [start]
         while frontier.size() > 0:
             rounds += 1
-            let tasks: MutableList[concurrent.Task[List[Fetched]]] = []
+            let tasks: MutableList[concurrent.Task[Fetched]] = []
             for name in frontier:
                 if claim(name):
                     let target = name
                     tasks.append(concurrent.spawn(s, fn() => fetch(root, target)))
             let next: MutableList[String] = []
             for result in concurrent.await_all(tasks):
-                for link in record(result[0]):
+                for link in record(result):
                     if not visited.containsKey(link) and not next.contains(link):
                         next.append(link)
             frontier = next.toList()
-        return rounds
 
     func run() -> Report throws Error:
-        concurrent.scope(crawl_in)
+        concurrent.scope_run(crawl_in)
         progress.close()
         let events: MutableList[String] = []
         var event = progress.receive()

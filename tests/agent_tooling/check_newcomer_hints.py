@@ -12,6 +12,9 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tests" / "support"))
+from json_output import json_output  # noqa: E402
+
 SPRIG = ROOT / "bin" / ("sprig.cmd" if os.name == "nt" else "sprig")
 FAILURES = []
 COUNT = 0
@@ -80,6 +83,25 @@ CASES = [
     ("f-string", "let name = \"Ada\"\nprint(f\"hello {name}\")\n", "SPR-SYNTAX-ERROR", "f-strings"),
     ("format-method", "let name = \"Ada\"\nprint(\"hello {}\".format(name))\n", "SPR-NAME-UNRESOLVED", "format strings"),
     ("lines-method", "let s = \"a\"\nprint(s.lines())\n", "SPR-NAME-UNRESOLVED", "text.lines(value)"),
+    # A list has a few methods of its own; the other operations are functions of @std/lists.spr,
+    # and a method call by another language's name is told which one (#261).
+    ("map-entries", "let m: Map[String, Int] = {\"a\": 1}\nfor e in m.entries():\n    print(e)\n",
+     "SPR-NAME-UNRESOLVED", "Write maps.entries(map) after 'import \"@std/maps.spr\" as maps'"),
+    ("map-get-or-default", "let m: Map[String, Int] = {\"a\": 1}\nprint(m.getOrDefault(\"b\", 0))\n",
+     "SPR-NAME-UNRESOLVED", "maps.get_or(map, key, fallback)"),
+    ("map-get-or-put", "let m: MutableMap[String, Int] = {}\nprint(m.getOrPut(\"b\", fn() => 0))\n",
+     "SPR-NAME-UNRESOLVED", "maps.get_or_put(map, key, make)"),
+    ("list-find", "let xs = [1, 2]\nprint(xs.find(fn(x: Int) => x > 1))\n", "SPR-NAME-UNRESOLVED",
+     "Write lists.find(items, accept) after 'import \"@std/lists.spr\" as lists'"),
+    ("list-first", "let xs = [1, 2]\nprint(xs.first())\n", "SPR-NAME-UNRESOLVED", "lists.first(items)"),
+    ("list-flat-map", "let xs = [1, 2]\nprint(xs.flatMap(fn(x: Int) => [x, x]))\n", "SPR-NAME-UNRESOLVED",
+     "lists.flat_map(items, transform)"),
+    ("list-sort-by", "let xs: List[String] = [\"b\", \"a\"]\nprint(xs.sortBy(fn(x: String) => x.length()))\n",
+     "SPR-NAME-UNRESOLVED", "lists.sort_by(items, key)"),
+    ("list-reduce", "let xs = [1, 2]\nprint(xs.reduce(fn(a: Int, b: Int) => a + b))\n", "SPR-NAME-UNRESOLVED",
+     "lists.fold(items, initial, step)"),
+    ("list-map-not-null", "let xs = [\"1\", \"x\"]\nprint(xs.mapNotNull(fn(x: String) => x.toIntOrNull()))\n",
+     "SPR-NAME-UNRESOLVED", "lists.filter_map(items, transform)"),
     ("one-line-class-body", "class Pair(first: Int, second: Int):\n    func sum() -> Int:\n        return first + second\n",
      "SPR-SYNTAX-ERROR", "one-line class"),
     ("one-line-class-var", "class Pair(var first: Int, second: Int)\n", "SPR-SYNTAX-ERROR", "immutable fields only"),
@@ -181,6 +203,15 @@ CASES = [
     ("c-style-if", "let s = \"ab\"\nif (s.length() < 3) print(s)\n", "SPR-SYNTAX-ERROR", "header ends with ':'"),
     ("one-line-if", "func f() -> Bool:\n    if true: return false\n    return true\n", "SPR-SYNTAX-ERROR", "no one-line if"),
     ("dot-dot-range", "for i in 0..3:\n    print(i)\n", "SPR-SYNTAX-ERROR", "range(start, stop)"),
+    # A parameter without its type, the way most languages write a lambda.
+    ("lambda-parameter-type", "let xs = [1, 2]\nprint(xs.map(fn(n) => n * 2))\n", "SPR-SYNTAX-ERROR",
+     "Parameters have explicit types; write 'n: Type' Replace Type with the type of n, as in 'fn(n: Int) => n * 2'"),
+    ("lambda-later-parameter-type", "let add = fn(a: Int, b) => a + b\n", "SPR-SYNTAX-ERROR", "write 'b: Type'"),
+    ("function-parameter-type", "func add(a, b) -> Int:\n    return a + b\n", "SPR-SYNTAX-ERROR",
+     "Parameters have explicit types; write 'a: Type' Replace Type with the type of a, as in "
+     "'func add(a: Int, b: Int) -> Int:'"),
+    ("method-parameter-type", "class P:\n    func scale(k) -> Int:\n        return k\n", "SPR-SYNTAX-ERROR",
+     "write 'k: Type'"),
     ("python-conditional-expression", "let n = 3\nlet size = \"big\" if n > 9 else \"small\"\n", "SPR-SYNTAX-ERROR",
      "if expression"),
     ("c-conditional-operator", "let n = 3\nlet size = n > 9 ? \"big\" : \"small\"\n", "SPR-SYNTAX-ERROR", "if expression"),
@@ -271,6 +302,8 @@ UNTARGETED = [
     ("if-as-class-name", "class if Counter:\n    var ticks: Int = 0\n", "if-expression"),
     ("if-as-binding-name", "let if box: Int = 1\n", "if expression"),
     ("statement-modifier-without-else", "let n = 3\nprint(n) if n > 2\n", "value if condition else other"),
+    # A map entry without its colon also stops at a name before ',' that wants ':'.
+    ("map-entry-without-colon", "let k = \"x\"\nlet m = {\"a\": 1, k, \"b\": 2}\n", "Parameters have explicit types"),
 ]
 
 # Programs that must keep compiling without any diagnostic: the hints never fire on valid code.
@@ -308,7 +341,7 @@ def main():
             for file, text in (source if isinstance(source, dict) else {"case.spr": source}).items():
                 (work / file).write_text(text, encoding="utf-8")
             result = run("check", "case.spr", "--json", cwd=work)
-            diagnostics = json.loads(result.stdout)["diagnostics"]
+            diagnostics = json_output(result)["diagnostics"]
             first = diagnostics[0] if diagnostics else {}
             text = (first.get("message") or "") + " " + (first.get("hint") or "")
             check("hint-" + name, result.returncode == 1 and first.get("code") == code and expected in text,
@@ -327,7 +360,7 @@ def main():
         for recipe, (code, hint, anchor) in cookbook_hints.items():
             source = ROOT / "website" / "snippets" / "interop" / (recipe + "_bad.spr")
             result = run("check", source, "--json", cwd=work)
-            diagnostic = json.loads(result.stdout)["diagnostics"][0]
+            diagnostic = json_output(result)["diagnostics"][0]
             check("cookbook-hint-" + recipe,
                   result.returncode == 1 and diagnostic["code"] == code and diagnostic.get("hint") == hint
                   and diagnostic.get("example") == (cookbook + anchor if anchor else None), diagnostic)
@@ -338,22 +371,22 @@ def main():
                   text.count("java-interop-cookbook") == (1 if anchor else 0)
                   and ("\n  example: " + cookbook + anchor + "\n" in text if anchor else "example:" not in text),
                   text)
-        jvm_help = json.loads(run("help", "jvm", "--json", cwd=work).stdout)
+        jvm_help = json_output(run("help", "jvm", "--json", cwd=work))
         check("cookbook-help-link", "java-interop-cookbook" in " ".join(jvm_help["rules"]), jvm_help)
-        strings_help = json.loads(run("help", "strings", "--json", cwd=work).stdout)
+        strings_help = json_output(run("help", "strings", "--json", cwd=work))
         check("string-building-help", any(rule.startswith("text += part in a loop is linear for a function's local var")
                                           for rule in strings_help["rules"]), strings_help)
 
         for name, source, wrong in UNTARGETED:
             (work / "case.spr").write_text(source, encoding="utf-8")
             result = run("check", "case.spr", "--json", cwd=work)
-            diagnostics = json.loads(result.stdout)["diagnostics"]
+            diagnostics = json_output(result)["diagnostics"]
             text = " ".join((d.get("message") or "") + " " + (d.get("hint") or "") for d in diagnostics)
             check("no-misfire-" + name, result.returncode == 1 and diagnostics and wrong not in text, text)
         for name, source in VALID:
             (work / "case.spr").write_text(source, encoding="utf-8")
             result = run("run", "case.spr", "--json", cwd=work)
-            data = json.loads(result.stdout)
+            data = json_output(result)
             check("valid-" + name, result.returncode == 0 and not data["diagnostics"] and "note" not in data,
                   result.stdout)
 
@@ -384,7 +417,7 @@ def main():
         ]
         for name, source, code, new_text, expected_exit in EDITS:
             (work / "case.spr").write_text(source, encoding="utf-8")
-            diagnostics = json.loads(run("check", "case.spr", "--json", cwd=work).stdout)["diagnostics"]
+            diagnostics = json_output(run("check", "case.spr", "--json", cwd=work))["diagnostics"]
             first = diagnostics[0] if diagnostics else {}
             edits = first.get("suggestedEdits") or []
             ok = first.get("code") == code and len(edits) == 1 and edits[0]["newText"] == new_text \
@@ -394,7 +427,7 @@ def main():
                 continue
             (work / "case.spr").write_text(apply_edit(source, edits[0]), encoding="utf-8")
             again = run("check", "case.spr", "--json", cwd=work)
-            remaining = json.loads(again.stdout)["diagnostics"]
+            remaining = json_output(again)["diagnostics"]
             if expected_exit is None:
                 # The import is right; what remains is the missing throws declaration of the caller.
                 check("edit-applied-" + name, all(d["code"] != code for d in remaining), again.stdout)
@@ -408,12 +441,12 @@ def main():
             ("generic-call", 'import "@std/lists.spr" as lists\nprint(lists.first([]))\n', "SPR-TYPE-GENERIC-ARGS-REQUIRED"),
         ):
             (work / "case.spr").write_text(source, encoding="utf-8")
-            diagnostics = json.loads(run("check", "case.spr", "--json", cwd=work).stdout)["diagnostics"]
+            diagnostics = json_output(run("check", "case.spr", "--json", cwd=work))["diagnostics"]
             check("single-" + name, [d["code"] for d in diagnostics] == [code], json.dumps(diagnostics))
 
         # After a broken header, the body's INDENT and DEDENT are not reported as new errors.
         (work / "case.spr").write_text("func main():\n    print(1)\n    print(2)\nprint(3)\n", encoding="utf-8")
-        data = json.loads(run("check", "case.spr", "--json", cwd=work).stdout)["diagnostics"]
+        data = json_output(run("check", "case.spr", "--json", cwd=work))["diagnostics"]
         check("no-layout-cascade", len(data) == 1 and "<INDENT>" not in json.dumps(data), json.dumps(data))
 
         # Layout failures use Sprig wording and do not cascade into synthetic token names or EOF.
@@ -427,7 +460,7 @@ def main():
             ("missing-while-body-at-end", "while true:\n", "Expected an indented block after 'while ...:'"),
         ):
             (work / "case.spr").write_text(source, encoding="utf-8")
-            data = json.loads(run("check", "case.spr", "--json", cwd=work).stdout)["diagnostics"]
+            data = json_output(run("check", "case.spr", "--json", cwd=work))["diagnostics"]
             rendered = json.dumps(data)
             check("layout-wording-" + name, len(data) == 1 and expected in data[0].get("message", "")
                   and not any(token in rendered for token in ("<INDENT>", "<DEDENT>", "DEDENT", "<EOF>")), rendered)
@@ -438,7 +471,7 @@ def main():
             ("unterminated-triple-string", 'let s = """abc\nprint(s)\n', 10, 14),
         ):
             (work / "case.spr").write_text(source, encoding="utf-8")
-            diagnostics = json.loads(run("check", "case.spr", "--json", cwd=work).stdout)["diagnostics"]
+            diagnostics = json_output(run("check", "case.spr", "--json", cwd=work))["diagnostics"]
             first = diagnostics[0] if diagnostics else {}
             start = first.get("range", {}).get("start", {})
             end = first.get("range", {}).get("end", {})
@@ -455,13 +488,13 @@ def main():
             ("identifier-with-eof", "let readEOF = 4\nlet z = readEOF readEOF\n", "'readEOF'"),
         ):
             (work / "case.spr").write_text(source, encoding="utf-8")
-            data = json.loads(run("check", "case.spr", "--json", cwd=work).stdout)["diagnostics"]
+            data = json_output(run("check", "case.spr", "--json", cwd=work))["diagnostics"]
             check("layout-wording-keeps-" + name, len(data) == 1 and quoted in data[0].get("message", ""),
                   json.dumps(data))
 
         # One error per line: ANTLR's follow-on errors on a broken line are not repeated.
         (work / "case.spr").write_text("print(1 2 3 4)\nlet y = = 2\n", encoding="utf-8")
-        data = [d for d in json.loads(run("check", "case.spr", "--json", cwd=work).stdout)["diagnostics"]
+        data = [d for d in json_output(run("check", "case.spr", "--json", cwd=work))["diagnostics"]
                 if d["code"] == "SPR-SYNTAX-ERROR"]
         lines = [d["range"]["start"]["line"] for d in data]
         check("one-syntax-error-per-line", sorted(lines) == [0, 1], json.dumps(data))
@@ -475,14 +508,14 @@ def main():
         inexact = run("run", "case.spr", cwd=work)
         check("runtime-inexact-int-hint", inexact.returncode == 1 and "toIntTrunc()" in inexact.stderr,
               inexact.stderr)
-        numerics = " ".join(json.loads(run("help", "numerics", "--json", cwd=work).stdout)["rules"])
+        numerics = " ".join(json_output(run("help", "numerics", "--json", cwd=work))["rules"])
         check("help-numerics-overflow-and-decimals", "ArithmeticException" in numerics and "text.fixed" in numerics,
               numerics)
 
         # Text output shows a repeated hint once; JSON keeps it on every diagnostic.
         (work / "case.spr").write_text("let a = 1;\nlet b = 2;\nlet c = 3;\n", encoding="utf-8")
         text = run("check", "case.spr", cwd=work).stderr
-        data = json.loads(run("check", "case.spr", "--json", cwd=work).stdout)["diagnostics"]
+        data = json_output(run("check", "case.spr", "--json", cwd=work))["diagnostics"]
         check("repeated-hint-shown-once", text.count("hint: Statements end at the line break") == 1
               and text.count("Invalid character ';'") == 3 and all(d.get("hint") for d in data), text)
 
@@ -491,7 +524,7 @@ def main():
         text_run = run("run", "main.spr", cwd=work)
         check("uncalled-main-note", text_run.returncode == 0 and text_run.stdout == ""
               and "does not call main" in text_run.stderr, text_run.stderr)
-        json_run = json.loads(run("run", "main.spr", "--json", cwd=work).stdout)
+        json_run = json_output(run("run", "main.spr", "--json", cwd=work))
         check("uncalled-main-note-json", "main()" in json_run.get("note", ""), json.dumps(json_run))
         (work / "main.spr").write_text("var total = 0\nfunc main() -> Unit:\n    print(total)\n", encoding="utf-8")
         with_globals = run("run", "main.spr", cwd=work)
@@ -499,7 +532,7 @@ def main():
               with_globals.stderr)
 
         # The language topic is a complete first program: it compiles and runs on its own.
-        language = json.loads(run("help", "language", "--json", cwd=work).stdout)
+        language = json_output(run("help", "language", "--json", cwd=work))
         (work / "language.spr").write_text("\n".join(language["syntax"]) + "\n", encoding="utf-8")
         executed = run("run", "language.spr", cwd=work, stdin="25\n-3\nnot a number\n7\n")
         check("help-language-program-runs", executed.returncode == 0 and executed.stdout ==
@@ -512,7 +545,7 @@ def main():
               json.dumps(language.get("methods")))
 
         # Methods come from the checker's own tables: every listed String method type-checks.
-        strings = json.loads(run("help", "strings", "--json", cwd=work).stdout)["methods"]["String"]
+        strings = json_output(run("help", "strings", "--json", cwd=work))["methods"]["String"]
         calls = {"length": "length()", "isEmpty": "isEmpty()", "charAt": "charAt(0)", "codeAt": "codeAt(0)",
                  "substring": "substring(0, 1)", "indexOf": "indexOf(\"a\")", "contains": "contains(\"a\")",
                  "startsWith": "startsWith(\"a\")", "endsWith": "endsWith(\"a\")", "compareTo": "compareTo(\"a\")",
@@ -528,7 +561,7 @@ def main():
         check("help-strings-methods-type-check", checked.returncode == 0, checked.stdout)
 
         # The modules topic names every bundled module.
-        modules = " ".join(json.loads(run("help", "modules", "--json", cwd=work).stdout)["rules"])
+        modules = " ".join(json_output(run("help", "modules", "--json", cwd=work))["rules"])
         bundled = sorted(path.stem for path in (ROOT / "std").glob("*.spr"))
         check("help-modules-lists-std", all(name in modules for name in bundled),
               [name for name in bundled if name not in modules])

@@ -102,7 +102,9 @@ testing.finish()
 check; `check_error[T]` passes when the body throws `Error` (the body may
 return a value, and `T` is the type of the lambda's result); `finish` prints
 `N passed, M failed` and ends the program with status 1 when a check failed,
-which `sprig test` reports as a failed program. A lambda may call any function
+which `sprig test` reports as a failed program. A file that leaves `finish`
+out still fails after a failed check: it ends with status 1 and a line on
+standard error in place of the tally. A lambda may call any function
 that throws `Error`, so a check body can be the code under test itself.
 `testing.run_process` is `process.run` from `@std/process.spr` under its
 earlier name; both run an argv vector with no shell.

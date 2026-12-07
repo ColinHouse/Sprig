@@ -6,7 +6,7 @@
 - “收窄”：编译器在哪几处会相信你已经检查过 `null`；
 - `let`、参数、循环变量一直收窄；函数里的 `var` 收窄到下一次赋值为止；模块级的 `var` 和字段怎么办；
 - `continue` 和 `break` 也能触发收窄；
-- `@std/nulls` 的 `or_else` 给默认值，以及它“先把两个参数都算出来”的含义；
+- `@std/nulls` 的 `or_else` 给默认值，以及它“先把两个参数都算出来”的含义；`or_else_with` 只在需要时才算；
 - 几个故意写错：不检查就用、检查之后又赋值、对模块级的 `var` 收窄、把 `null` 放进 `Int`。
 
 ## 13.1 可能没有值：问号类型
@@ -179,12 +179,16 @@ none
 0
 computing the fallback
 5
+5
+computing the fallback
+-1
 ```
 
 - `stock["tea"]` 有值 12，`or_else` 返回它；`stock["milk"]` 是 `null`，返回默认的 0。
-- 后两行是一个要点：`fallback()` **在调用 `or_else` 之前就被算出来了**，不管第一个参数是不是 `null`。所以 `nulls.or_else(5, fallback())` 明明有值 5，`computing the fallback` 还是打印了，然后才打印 `5`。
+- 第三个 `print` 是一个要点：`fallback()` **在调用 `or_else` 之前就被算出来了**，不管第一个参数是不是 `null`。所以 `nulls.or_else(5, fallback())` 明明有值 5，`computing the fallback` 还是打印了，然后才打印 `5`。
+- 最后两行换成 `or_else_with`，第二个参数是一个函数 `fn() => fallback()`。有值的时候它根本不被调用，所以只打印 `5`；`stock["milk"]` 是 `null`，这时才调用，先打印 `computing the fallback` 再打印 `-1`。
 
-这个“提前求值”（eager）意味着：第二个参数如果开销大，或者有副作用（打印、读文件），即使第一个参数有值它也会执行。想要“只在需要时才算”，就老老实实写 `if value != null:`。
+这个“提前求值”（eager）意味着：第二个参数如果开销大，或者有副作用（打印、读文件），即使第一个参数有值它也会执行。想要“只在需要时才算”，就用 `or_else_with`，或者老老实实写 `if value != null:`。
 
 `@std/nulls` 里还有 `require(value, message)`：有值就返回，为 `null` 就抛出一个带消息的错误。它的签名里有 `throws`，属于下一章的内容。
 
@@ -199,7 +203,7 @@ computing the fallback
 - `T?` 可能为 `null`，`T` 一定有值，两者不通用；`null` 不能放进不带问号的类型。
 - 四个收窄位置：提前返回、`if != null` 的分支（含 `elif`/`else`）、`and` 右边、`or` 右边；`continue` 和 `break` 也收窄。
 - `let`、参数、循环变量一直收窄；函数里的 `var` 收窄到下一次赋值为止；模块级的 `var` 和字段不收窄，先复制到 `let` 再判断。
-- 没有 `?.` 和 `??`；默认值用 `nulls.or_else`（注意它的第二个参数总会求值），“必须有值”用 `nulls.require`。
+- 没有 `?.` 和 `??`；默认值用 `nulls.or_else`（注意它的第二个参数总会求值），只在需要时才算就用 `nulls.or_else_with`，“必须有值”用 `nulls.require`。
 
 ## 动手练习
 

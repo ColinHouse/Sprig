@@ -182,6 +182,44 @@ public final class Newcomer {
         return null;
     }
 
+    /**
+     * What other languages call as a method on a list, and the function of
+     * {@code @std/lists.spr} that does it. A list keeps a few methods of its
+     * own (size, get, map, filter, ...); every other operation takes the list
+     * as its first argument.
+     */
+    private static final java.util.Map<String, String> LIST_HELPERS = listHelpers();
+
+    private static java.util.Map<String, String> listHelpers() {
+        java.util.Map<String, String> helpers = new java.util.HashMap<>();
+        for (String name : List.of("find", "findFirst")) helpers.put(name, "find(items, accept)");
+        for (String name : List.of("any", "some", "anyMatch")) helpers.put(name, "any(items, accept)");
+        for (String name : List.of("all", "every", "allMatch")) helpers.put(name, "all(items, accept)");
+        for (String name : List.of("fold", "reduce", "foldLeft")) helpers.put(name, "fold(items, initial, step)");
+        for (String name : List.of("first", "head")) helpers.put(name, "first(items)");
+        helpers.put("last", "last(items)");
+        for (String name : List.of("take", "limit")) helpers.put(name, "take(items, count)");
+        for (String name : List.of("drop", "skip")) helpers.put(name, "drop(items, count)");
+        for (String name : List.of("reversed", "reverse")) helpers.put(name, "reversed(items)");
+        for (String name : List.of("distinct", "unique")) helpers.put(name, "distinct(items)");
+        helpers.put("sum", "sum(values)");
+        for (String name : List.of("sumBy", "sum_by", "sumOf")) helpers.put(name, "sum_by(items, amount)");
+        helpers.put("max", "max(items)");
+        helpers.put("min", "min(items)");
+        for (String name : List.of("maxBy", "max_by")) helpers.put(name, "max_by(items, key)");
+        for (String name : List.of("minBy", "min_by")) helpers.put(name, "min_by(items, key)");
+        helpers.put("sorted", "sorted(items)");
+        for (String name : List.of("sortBy", "sort_by", "sortedBy")) helpers.put(name, "sort_by(items, key)");
+        for (String name : List.of("groupBy", "group_by")) helpers.put(name, "group_by(items, key)");
+        for (String name : List.of("flatMap", "flat_map")) helpers.put(name, "flat_map(items, transform)");
+        helpers.put("flatten", "flatten(nested)");
+        for (String name : List.of("filterMap", "filter_map", "mapNotNull")) helpers.put(name, "filter_map(items, transform)");
+        for (String name : List.of("compact", "filterNotNull")) helpers.put(name, "compact(items)");
+        for (String name : List.of("enumerate", "withIndex")) helpers.put(name, "enumerate(items)");
+        helpers.put("zip", "zip(left, right)");
+        return java.util.Map.copyOf(helpers);
+    }
+
     public static String memberHint(String typeDisplay, String member) {
         if (typeDisplay.equals("Int") && member.equals("toFloat")) {
             return "An Int beyond 2^53 has no exact Float: write value.toFloatExact(), which fails instead of "
@@ -202,6 +240,21 @@ public final class Newcomer {
         }
         if (collection && List.of("add", "push", "push_back").contains(member)) {
             return "Add to a MutableList with items.append(value).";
+        }
+        boolean map = typeDisplay.startsWith("Map[") || typeDisplay.startsWith("MutableMap[");
+        String mapHelper = !map ? null
+                : List.of("entries", "items", "entrySet").contains(member) ? "entries(map)"
+                : List.of("getOrDefault", "getOrElse", "get_or").contains(member) ? "get_or(map, key, fallback)"
+                : List.of("getOrPut", "computeIfAbsent", "setdefault", "get_or_put").contains(member)
+                        ? "get_or_put(map, key, make)"
+                : null;
+        if (mapHelper != null) {
+            return "Write maps." + mapHelper + " after 'import \"@std/maps.spr\" as maps'; the map is the first argument.";
+        }
+        boolean list = typeDisplay.startsWith("List[") || typeDisplay.startsWith("MutableList[");
+        String helper = list ? LIST_HELPERS.get(member) : null;
+        if (helper != null) {
+            return "Write lists." + helper + " after 'import \"@std/lists.spr\" as lists'; the list is the first argument.";
         }
         if (text && List.of("strip").contains(member)) {
             return "Remove surrounding spaces with value.trim().";

@@ -94,6 +94,12 @@ func cents_of(text: String) -> Int throws Error:
         return value
     throw Error("not a number: " + text)
 
+# A blank price is no price; anything else that is not a number is an error.
+func maybe_cents(text: String) -> Int? throws Error:
+    if text == "":
+        return null
+    return cents_of(text)
+
 let prices: List[String] = ["300", "450", "100"]
 try:
     print(lists.sum_by[String](prices, fn(p: String) => cents_of(p)))
@@ -139,5 +145,36 @@ print(lists.min_by(floats, fn(x: Float) => x))
 try:
     print(lists.max_by(prices, fn(p: String) => cents_of(p)))
     print(lists.min_by(["1", "x", "2"], fn(p: String) => cents_of(p)))
+catch problem: Error:
+    print("caught " + problem)
+
+# flat_map joins the lists the function returns, in order; flatten joins
+# lists as they are; an empty list adds nothing; rethrows
+print(lists.flat_map(lists.take(orders, 2), fn(o: Order) => [o.item, o.category]))
+print(lists.flat_map(empty, fn(o: Order) => [o.item]))
+let nested: List[List[Int]] = [[1, 2], [], [3]]
+print(lists.flatten(nested))
+let no_lists: List[List[Int]] = []
+print(lists.flatten(no_lists))
+try:
+    print(lists.flat_map(["3", "4", "1"], fn(p: String) => [cents_of(p)]))
+    print(lists.flat_map(["3", "x"], fn(p: String) => [cents_of(p)]))
+catch problem: Error:
+    print("caught " + problem)
+
+# filter_map keeps the results that are not null, and compact the items that
+# are not null; both give a list whose element type is not nullable
+let whole: List[Int] = lists.filter_map(["300", "x", "100"], fn(p: String) => p.toIntOrNull())
+print(whole)
+print(lists.sum(whole))
+print(lists.filter_map(empty, fn(o: Order) => o.item.toIntOrNull()))
+let maybe_items: List[String?] = ["tea", null, "water", null]
+let items: List[String] = lists.compact(maybe_items)
+print(items)
+print(items.size())
+let nothing: List[Int?] = [null, null]
+print(lists.compact(nothing))
+try:
+    print(lists.filter_map(["1", "x"], fn(p: String) => maybe_cents(p)))
 catch problem: Error:
     print("caught " + problem)

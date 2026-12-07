@@ -94,6 +94,25 @@ whole editor session and keeps tiered compilation. Programs started by
 `sprig run` and `sprig test` run in their own JVM with the JDK's defaults.
 JVMs without this HotSpot option, such as OpenJ9, ignore it.
 
+Standard output belongs to the command: `--json` prints one JSON document on
+it, `sprig lsp` speaks JSON-RPC on it, and a program's output is the program's.
+A JVM writes the warnings of its own logging there by default, and its own
+output too (a thread dump, a printed flag), so the launchers, the JVM of a
+program started by `sprig run` or `sprig test`, and the launchers of a
+`build --bundle` image all start with
+
+```text
+-Xlog:disable -Xlog:all=warning:stderr -XX:+DisplayVMOutputToStderr
+```
+
+The first option turns the JVM's logging off, the second turns warnings and
+errors on again on standard error, and the third sends the JVM's own output
+there. A bundle launcher that keeps a class-data-sharing archive limits
+logging to errors, so that a stale archive is rebuilt without a word. These
+are HotSpot options, and `tests/launcher/check_launcher_jit.py` starts a real
+JVM with them on each JDK the gate runs on (21 and 26); the header of a JVM
+crash report still goes to standard output.
+
 ## Runtime classes and compile caches
 
 Every program's classes directory holds the Sprig runtime classes

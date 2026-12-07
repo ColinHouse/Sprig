@@ -37,6 +37,7 @@ func check(name: String, body: fn() -> Unit throws Error) -> Unit:
         print("ok " + name)
     catch problem: Error:
         failed_cases += 1
+        SprigRuntime.checkFailed()
         print("FAIL " + name + ": " + problem)
 
 # Passes when the body throws Error and fails when it returns. The body may
@@ -51,10 +52,12 @@ generic T:
             print("ok " + name)
             return
         failed_cases += 1
+        SprigRuntime.checkFailed()
         print("FAIL " + name + ": no Error was thrown")
 
 # Prints the tally and ends the program with status 1 when a case failed, so
-# sprig test reports the program as failed.
+# sprig test reports the program as failed. A program that leaves finish() out
+# still ends with status 1 after a failed case; only the tally is missing.
 func finish() -> Unit:
     print(passed_cases + " passed, " + failed_cases + " failed")
     if failed_cases > 0:
