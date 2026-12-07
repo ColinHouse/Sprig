@@ -1,0 +1,13 @@
+# A branch that assigns and continues leaves the if, but not the loop: the
+# next pass reads the assigned value (#251).
+func total(start: String?) -> Int:
+    var word: String? = start
+    var sum = 0
+    if word == null:
+        return 0
+    for i in range(3):
+        if i == 1:
+            word = null
+            continue
+        sum += word.length()
+    return sum

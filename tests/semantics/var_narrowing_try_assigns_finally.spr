@@ -1,0 +1,15 @@
+func risky() -> Unit throws Error:
+    throw Error("failed")
+
+# The same for a finally block (#251).
+func size(start: String?) -> Int throws Error:
+    var word: String? = start
+    var seen = 0
+    if word == null:
+        return 0
+    try:
+        word = null
+        risky()
+    finally:
+        seen = word.length()
+    return seen

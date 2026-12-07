@@ -1,0 +1,10 @@
+# A while condition is read again on every pass, after the body's assignments (#251).
+func drain(start: String?) -> Int:
+    var word: String? = start
+    if word == null:
+        return 0
+    var passes = 0
+    while word.length() > passes:
+        word = null
+        passes += 1
+    return passes

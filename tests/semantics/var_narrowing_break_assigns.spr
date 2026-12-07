@@ -1,0 +1,11 @@
+# A branch that assigns and breaks reaches the code after the loop (#251).
+func size(start: String?, stop: Bool) -> Int:
+    var word: String? = start
+    if word == null:
+        return 0
+    while true:
+        if stop:
+            word = null
+            break
+        return 1
+    return word.length()

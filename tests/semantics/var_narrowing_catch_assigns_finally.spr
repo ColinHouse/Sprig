@@ -1,0 +1,16 @@
+func risky() -> Unit throws Error:
+    throw Error("failed")
+
+# A finally block also runs after a catch block that assigned the variable (#251).
+func size(start: String?) -> Int:
+    var word: String? = start
+    var seen = 0
+    if word == null:
+        return 0
+    try:
+        risky()
+    catch problem: Error:
+        word = null
+    finally:
+        seen = word.length()
+    return seen

@@ -1,0 +1,18 @@
+func risky() -> Unit throws Error:
+    throw Error("failed")
+
+# The branch assigns and returns, so the code after the if keeps the check,
+# but an error between the two reaches the catch block (#251).
+func size(start: String?, clear: Bool) -> Int:
+    var word: String? = start
+    if word == null:
+        return 0
+    try:
+        if clear:
+            word = null
+            risky()
+            return 1
+        risky()
+    catch problem: Error:
+        return word.length()
+    return 2

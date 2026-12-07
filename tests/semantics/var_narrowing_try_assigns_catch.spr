@@ -1,0 +1,16 @@
+func risky() -> Unit throws Error:
+    throw Error("failed")
+
+# An error can leave the try block after any of its statements, so a catch
+# block keeps no check for a variable that block assigns (#251).
+func size(start: String?) -> Int:
+    var word: String? = start
+    if word == null:
+        return 0
+    try:
+        word = null
+        risky()
+        word = "done"
+    catch problem: Error:
+        return word.length()
+    return 1

@@ -1,0 +1,9 @@
+# A module-level var never narrows: any function can assign it (#251).
+var current: String? = "text"
+
+func clear() -> Unit:
+    current = null
+
+if current != null:
+    clear()
+    print(current.length())

@@ -1,0 +1,14 @@
+# A field never narrows: any method can assign it (#251).
+class Holder:
+    var word: String? = null
+
+    func clear() -> Unit:
+        word = null
+
+    func size() -> Int:
+        if word != null:
+            clear()
+            return word.length()
+        return 0
+
+print(Holder().size())

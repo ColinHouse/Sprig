@@ -4,10 +4,10 @@
 
 - `Int` 和 `Int?` 的区别：后者“可能有值，也可能是 `null`”；
 - “收窄”：编译器在哪几处会相信你已经检查过 `null`；
-- 只有 `let`、参数、循环变量会收窄；`var` 和字段怎么办；
+- `let`、参数、循环变量一直收窄；函数里的 `var` 收窄到下一次赋值为止；模块级的 `var` 和字段怎么办；
 - `continue` 和 `break` 也能触发收窄；
 - `@std/nulls` 的 `or_else` 给默认值，以及它“先把两个参数都算出来”的含义；
-- 三个故意写错：不检查就用、对 `var` 收窄、把 `null` 放进 `Int`。
+- 几个故意写错：不检查就用、检查之后又赋值、对模块级的 `var` 收窄、把 `null` 放进 `Int`。
 
 ## 13.1 可能没有值：问号类型
 
@@ -79,22 +79,51 @@ hi
 3. **`and` 的右边。** `value != null and value > 0`：右边只在左边为真时求值，所以那里 `value` 一定有值。`first_positive(5)` 是 `true`，`first_positive(none)` 是 `false`。
 4. **`or` 的右边。** `text == null or text.length() == 0`：右边只在 `text` 不为 `null` 时求值。`label("")` 输出 `empty`，`label("hi")` 输出 `hi`。
 
-这些规则只有一个前提：被判断的名字是**不可改的**——`let` 绑定、参数或循环变量。`describe` 的 `count` 是参数，`double` 的 `value` 也是。
+`let` 绑定、参数和循环变量不会变，所以对它们的检查一直有效。`describe` 的 `count` 是参数，`double` 的 `value` 也是。`var` 要分两种情况，下一节讲。
 
-## 13.4 故意写错：`var` 不收窄
+## 13.4 `var`：收窄到下一次赋值为止
 
-同样的判断，如果名字是 `var`，编译器拒绝收窄：
+函数里的 `var` 也收窄，只是有期限：从检查开始，到**下一次给它赋值**为止。
+
+<<< @/snippets/book/ch13_var_narrowing.spr
+
+```text
+abc
+CCCC
+(none)
+```
+
+- `labels` 沿着链表一个一个往下走。`while node != null:` 每一轮都检查一次，所以循环体里可以直接写 `node.label` 和 `node.next`。`node = node.next` 是赋值，这一轮的检查到此为止，下一轮由循环条件重新检查。
+- `first_long` 先在循环里找，找完再判断 `found == null`。提前返回之后，`found` 就是 `String`，可以直接调用 `toUpperCase()`。
+
+函数里的 `var` 为什么可以这样？因为只有这个函数自己能改它：别的函数碰不到局部变量，lambda 也不能捕获局部的 `var`。从检查到使用之间有没有赋值，编译器一行一行都看得见。
+
+### 故意写错：检查之后又赋了值
+
+<<< @/snippets/book/ch13_var_assigned.spr
+
+```text
+SPR-TYPE-NULLABLE [TYPE] main.spr:6:17: Cannot access 'length' on a value that may be null (receiver type String?)
+  hint: word was checked, but it is assigned after the check, and a check holds until the next assignment: check it again here, or keep the checked value in a let.
+```
+
+`word = second` 之后，`word` 又可能是 `null` 了，要用就再检查一次。规则只有这一条，赋值就结束检查，哪怕赋的值明摆着不是 `null`。循环和 `try` 也照这条规则办：
+
+- 循环体里只要有地方给它赋值，循环之前的检查在循环里就不算数，因为第二轮读到的是第一轮赋的值。
+- `try` 块里给它赋过值，`catch` 和 `finally` 里也不算数，因为出错可能发生在 `try` 块的任何一行之后。
+
+### 故意写错：模块级的 `var`
 
 <<< @/snippets/book/ch08_var_narrowing.spr
 
 ```text
 SPR-TYPE-NULLABLE [TYPE] main.spr:3:11: Operator '+' cannot use a value that may be null (expected non-null operands, actual Int? and Int)
-  hint: count may be null (Int?), and a var never narrows: copy it into a let (let current = count), check 'if current != null:', and use current inside that block.
+  hint: count may be null (Int?). count is a module-level var, which any function can assign, so it never narrows: copy it into a let (let current = count), check 'if current != null:', and use current inside that block.
 ```
 
-为什么？因为 `var` 在判断之后可能已经被别处改掉（比如判断和使用之间调用了一个会改它的函数）。编译器不对它做任何假设。修法就是提示说的：先 `let current = count`，再判断 `current`。
+这个 `count` 写在函数外面，属于整个模块，任何函数都能改它。判断和使用之间只要调用了一个函数，它就可能变了，所以编译器不对它做任何假设。修法就是提示说的：先 `let current = count`，再判断 `current`。
 
-**类的字段同理**：字段也不收窄，编译器的提示和 `var` 一样，让你先复制到 `let` 再判断。这也是第 3 章建议默认用 `let` 的原因之一。
+**类的字段同理**：任何方法都能改字段，所以字段也不收窄，提示同样让你先复制到 `let` 再判断。这也是第 3 章建议默认用 `let` 的原因之一。
 
 ## 13.5 故意写错：把 `null` 放进 `Int`
 
@@ -169,7 +198,7 @@ computing the fallback
 
 - `T?` 可能为 `null`，`T` 一定有值，两者不通用；`null` 不能放进不带问号的类型。
 - 四个收窄位置：提前返回、`if != null` 的分支（含 `elif`/`else`）、`and` 右边、`or` 右边；`continue` 和 `break` 也收窄。
-- 只有不可改的名字（`let`、参数、循环变量）会收窄；`var` 和字段先复制到 `let` 再判断。
+- `let`、参数、循环变量一直收窄；函数里的 `var` 收窄到下一次赋值为止；模块级的 `var` 和字段不收窄，先复制到 `let` 再判断。
 - 没有 `?.` 和 `??`；默认值用 `nulls.or_else`（注意它的第二个参数总会求值），“必须有值”用 `nulls.require`。
 
 ## 动手练习
@@ -205,7 +234,7 @@ hello
 ```
 :::
 
-**练习 4（修好 var 的不收窄）。** 下面这段编译不过，把它改对，让它打印 `40`：
+**练习 4（模块级的 var）。** 下面这段写在函数外面，编译不过。把它改对，让它打印 `40`：
 
 ```sprig
 var maybe: Int? = 4
@@ -220,7 +249,7 @@ if maybe != null:
 40
 ```
 
-先把 `maybe` 读进 `let value = maybe`，再判断 `value != null`。
+`maybe` 是模块级的 `var`，不收窄。先把它读进 `let value = maybe`，再判断 `value != null`。
 :::
 
 下一章：[错误处理](/tutorial/ch14-errors)。

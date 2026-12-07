@@ -86,16 +86,14 @@ func consume(s: concurrent.Scope) -> Int throws Error:
     let producer = concurrent.spawn(s, fn() => produce())
     var next = words.receive()
     while next != null:
-        let word = next
-        if word != null:
-            print(word)
+        print(next)
         next = words.receive()
     return producer.await()
 
 print(concurrent.scope(consume))
 ```
 
-`next` 是 `var`，所以 `while next != null` 不会把它收窄。先复制到 `let word`，再检查 `word`；通过检查后，循环体里才能把它当作非空字符串使用。
+`next` 是函数里的 `var`。`while next != null` 每一轮都检查它，所以循环体里可以直接把它当作非空字符串用；`next = words.receive()` 之后，由下一轮的循环条件重新检查。
 
 - `channel[T](capacity)` 是有界队列。`send` 在队列满时阻塞；`receive()` 在队列空时阻塞，通道关闭且取空后返回 `null`。通道里不放 `null`，所以 `null` 只有"结束"这一个意思。
 - `try_send` 不阻塞，满了或关闭了返回 `false`；`receive_within(millis)` 最多等 `millis` 毫秒，超时返回 `null`（用 `is_closed()` 区分超时和关闭）。

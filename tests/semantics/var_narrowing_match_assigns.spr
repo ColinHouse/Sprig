@@ -1,0 +1,15 @@
+# After a match, a check holds only if every branch that continues kept it (#251).
+enum Mode:
+    Keep
+    Drop
+
+func size(start: String?, mode: Mode) -> Int:
+    var word: String? = start
+    if word == null:
+        return 0
+    match mode:
+        case Mode.Keep:
+            pass
+        case Mode.Drop:
+            word = null
+    return word.length()

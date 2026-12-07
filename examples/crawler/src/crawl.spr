@@ -117,10 +117,7 @@ class Crawler:
         let events: MutableList[String] = []
         var event = progress.receive()
         while event != null:
-            # A var is not narrowed by the loop condition; copy it to a let.
-            let value = event
-            if value != null:
-                events.append(value)
+            events.append(event)
             event = progress.receive()
         return Report(
             pages=lists.sort_by(pages, fn(page: Page) => page.name),

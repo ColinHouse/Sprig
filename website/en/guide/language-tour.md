@@ -116,7 +116,7 @@ true
 - `elif` and `else` know the earlier conditions were false: after `if x == null:`, an `elif flag:` branch and the `else` both treat `x` as present, with no second check. Writing `x != null` again there is accepted; it is just redundant.
 - Returning early works as well: after `if x == null: return ...`, the rest of the code treats `x` as present. An `if/elif` chain whose earlier branches all return works the same way.
 - Using a possibly-null value where a value is required is rejected with `SPR-TYPE-NULLABLE`.
-- A `var` local or a class field never narrows, whether or not a function is called in between: copy it into a `let` (`let current = name`) and check that.
+- A `var` in a function narrows too, until its next assignment. If a loop body or a `try` block assigns it, a check made before the loop or the `try` doesn't hold inside the loop, or in `catch` and `finally`. A module-level `var` or a class field never narrows, because any function can assign it: copy it into a `let` (`let current = name`) and check that.
 - Objects returned by Java methods are treated as possibly `null`, except a `toString()` result and results the library annotates as non-null; see [JVM interop](/en/guide/jvm-interop).
 
 When all you want is a fallback value or an error, `@std/nulls` (new in v0.6.0-beta.1) saves the `if`:

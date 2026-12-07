@@ -1,0 +1,5 @@
+# Only a check narrows: an assignment does not, even of a value that is not null (#251).
+func size() -> Int:
+    var word: String? = null
+    word = "text"
+    return word.length()

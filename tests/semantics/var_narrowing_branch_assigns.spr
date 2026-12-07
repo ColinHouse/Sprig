@@ -1,0 +1,8 @@
+# After an if, a check holds only if it holds at the end of every branch that continues (#251).
+func size(start: String?, clear: Bool) -> Int:
+    var word: String? = start
+    if word == null:
+        return 0
+    if clear:
+        word = null
+    return word.length()

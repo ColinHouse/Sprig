@@ -1,0 +1,12 @@
+# An assignment anywhere in the loop's body counts, also inside an inner loop (#251).
+func total(start: String?) -> Int:
+    var word: String? = start
+    var sum = 0
+    if word == null:
+        return 0
+    for i in range(2):
+        sum += word.length()
+        for j in range(2):
+            if j == 1:
+                word = null
+    return sum

@@ -1,0 +1,7 @@
+# A check on a local var holds until the next assignment to it (#251).
+func size(start: String?) -> Int:
+    var word: String? = start
+    if word != null:
+        word = null
+        return word.length()
+    return 0

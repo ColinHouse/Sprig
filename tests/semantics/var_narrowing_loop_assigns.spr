@@ -1,0 +1,10 @@
+# A loop that assigns the variable keeps no check made before the loop: the
+# second pass reads what the first assigned (#251).
+func total(start: String?, times: Int) -> Int:
+    var word: String? = start
+    var sum = 0
+    if word != null:
+        for i in range(times):
+            sum += word.length()
+            word = null
+    return sum

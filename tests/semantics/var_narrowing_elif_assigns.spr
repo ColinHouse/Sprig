@@ -1,0 +1,8 @@
+# The code after this chain is reached through the elif, which assigns the variable (#251).
+func size(start: String?, clear: Bool) -> Int:
+    var word: String? = start
+    if word == null:
+        return 0
+    elif clear:
+        word = null
+    return word.length()

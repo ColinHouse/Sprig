@@ -1,0 +1,13 @@
+func risky() -> Unit throws Error:
+    throw Error("failed")
+
+# The code after the try statement is reached through the catch block too (#251).
+func size(start: String?) -> Int:
+    var word: String? = start
+    if word == null:
+        return 0
+    try:
+        risky()
+    catch problem: Error:
+        word = null
+    return word.length()

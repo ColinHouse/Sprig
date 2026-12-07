@@ -1,0 +1,8 @@
+func size(first: String?, second: String?) -> Int:
+    var word: String? = first
+    if word == null:
+        return 0
+    word = second
+    return word.length()
+
+print(size("a", "bc"))
