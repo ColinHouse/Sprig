@@ -1,0 +1,31 @@
+enum Day:
+    Mon
+    Tue
+    Wed
+    Thu
+    Fri
+    Sat
+    Sun
+
+func is_weekend(day: Day) -> Bool:
+    return match day:
+        case Day.Sat, Day.Sun:
+            true
+        case Day.Mon, Day.Tue, Day.Wed, Day.Thu, Day.Fri:
+            false
+
+variant Shape:
+    Circle(radius: Float)
+    Rect(width: Float, height: Float)
+    Dot
+
+func corners(shape: Shape) -> Int:
+    match shape:
+        case Shape.Circle, Shape.Dot:
+            return 0
+        case Shape.Rect:
+            return 4
+
+print(is_weekend(Day.Sun))
+print(is_weekend(Day.Wed))
+print(corners(Shape.Rect(width=2.0, height=3.0)))

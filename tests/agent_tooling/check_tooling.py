@@ -287,9 +287,8 @@ def main():
           and "--yank VERSION --reason TEXT" in dependency_rules)
     # Corrections the audit of the help texts asked for: each names what the compiler does.
     language_rules = " ".join(obj(run("help", "language", "--json"))["rules"])
-    check("help-language-operators", ", in, +" in language_rules and "/=" in language_rules
-          and "no %=, ++ or --" in language_rules and "toFloatExact()" in language_rules
-          and "toFloat()" not in language_rules)
+    check("help-language-operators", ", in, +" in language_rules and "/=, %=, with no ++ or --" in language_rules
+          and "toFloatExact()" in language_rules and "toFloat()" not in language_rules)
     modules_rules = " ".join(obj(run("help", "modules", "--json"))["rules"])
     check("help-modules-import-alias-optional", "without one a Java class is used by its simple name" in modules_rules
           and "Java class imports use aliases" not in modules_rules

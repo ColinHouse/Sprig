@@ -59,7 +59,7 @@
 - `variant` 的每种情况可以带自己的字段，字段不可变。比如 `Expr.Add` 带着 `left` 和 `right`。
 - `case Expr.Add as node:` 把匹配到的值绑定到 `node`，然后就能读它的字段。
 - variant 和 enum 的值按内容比较：`Shape.Circle(radius=1.0) == Shape.Circle(radius=1.0)` 是 `true`。字符串、数字、列表和 Map 也一样。
-- `match` 要把每种情况都写出来。没有 `default`，没有通配分支，也不会贯穿到下一个分支。漏写、重复、写了不可能出现的情况，都会编译报错。
+- `match` 要把每种情况都写出来。没有 `default`，没有通配分支，也不会贯穿到下一个分支。漏写、重复、写了不可能出现的情况，都会编译报错。做同一件事的几种情况可以共用一个分支：`case Mode.Fast, Mode.Careful:`，这样的分支不能写 `as`。
 - `match` 可以当语句用，每个分支写多行；也可以当表达式用（比如 `return match ...`），这时每个分支只能写一个表达式。
 
 穷尽检查在改代码时最有用：给 variant 加一种情况，所有没处理它的 `match` 都会报错，一个都漏不掉。仓库里的 `tests/visitor/ast_visitor.spr` 是一个用 Sprig 写的小型 AST 解释器，测试时会实际运行，靠的就是这一点。
@@ -234,6 +234,7 @@ sprig-cli 的 `OptionKind.FLAG` 和 sprig-web 的 `Method.GET`、`SchemaType.STR
 
 ## 另外几个小功能
 
+- 数字可以写成 `1_000_000`（两位数字之间放一个 `_`）和 `0xFF`（十六进制整数）。字符串里用 `\u{1F600}` 按码点写一个字符。
 - 字符串必须在同一行闭合；漏掉结尾引号或把字符串换到下一行时，`SPR-LEX-STRING` 会标出这行未闭合的字符串。
 - 在函数里用循环 `text += part` 拼出一大段文本，花的时间和文本长度成正比：这样的局部 `var` 在生成的代码里放在 builder 中，不会每一轮都把已有的内容复制一遍。模块顶层的 `var` 和字段不是这样，这类文本请放到函数里拼，或者把片段收进列表再用 `text.join`。见[在循环里拼字符串（英文）](/en/reference/language/string-building)。
 - `sprig fmt` 把代码整理成统一的格式，会保留注释，没有配置项。见[格式化（英文）](/en/reference/tooling/formatter)。
@@ -246,7 +247,6 @@ sprig-cli 的 `OptionKind.FLAG` 和 sprig-web 的 `Method.GET`、`SchemaType.STR
 
 - 从期望的类型推断类型参数，以及协变和逆变
 - 继承（开放多态用契约类，见[类](#类)）
-- `%=`
 - 元组和解构
 - 字符串插值：`"${name}"` 只是普通文本。拼接用 `+`：两边放什么值都可以，`"count " + count` 不用写 `toString()`，显示效果和 `print` 一样。`null`、可能为 `null` 的值（比如 `Int?`）和返回 `Unit` 的调用不能拼。运算从左到右，所以 `1 + 2 + " items"` 是 `3 items`。
 

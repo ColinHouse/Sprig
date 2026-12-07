@@ -1036,6 +1036,47 @@ def check_reference_limit(directory):
         stop_quietly(client)
 
 
+SEVERAL_CASES = '''enum Day:
+    Sat
+    Sun
+    Mon
+
+func rest(day: Day) -> Bool:
+    match day:
+        case Day.Sat, Day.Sun:
+            return true
+        case Day.Mon:
+            return false
+'''
+
+
+def check_several_case_branch(directory):
+    """Every case of a branch for several cases is a reference to its declaration (#250)."""
+    path = directory / "rest.spr"
+    path.write_text(SEVERAL_CASES, encoding="utf-8")
+    client = Client(directory)
+    try:
+        initialize(client, directory)
+        client.open(path, SEVERAL_CASES)
+        check("several-cases-clean", client.wait_diagnostics(path) == [])
+        second = position(SEVERAL_CASES, 7, "Sun")
+        definition = client.at("textDocument/definition", path, 7, second)["result"]
+        found = definition if isinstance(definition, list) else [definition] if definition else []
+        targets = [(d["range"]["start"]["line"], d["range"]["start"]["character"]) for d in found]
+        check("several-cases-definition-of-a-later-case", targets == [(2, 4)], definition)
+        references = client.at("textDocument/references", path, 2, 4,
+                               context={"includeDeclaration": False})["result"]
+        places = sorted((r["range"]["start"]["line"], r["range"]["start"]["character"]) for r in references)
+        check("several-cases-references-of-a-later-case", places == [(7, second)], places)
+        owner = client.at("textDocument/references", path, 0, 5, context={"includeDeclaration": False})["result"]
+        lines = sorted(r["range"]["start"]["line"] for r in owner)
+        check("several-cases-type-referenced-by-each-case", lines == [5, 7, 7, 9], lines)
+        check("several-cases-shutdown", client.stop() == 0, "".join(client.stderr))
+    finally:
+        if client.proc.poll() is None:
+            client.proc.kill()
+
+
 def main():
     if not SPRIG.exists():
         print("Build first: python3 scripts/build.py", file=sys.stderr)
@@ -1061,7 +1102,8 @@ def main():
         check_parent_view_completion(parent_view)
         check_project(Path(temp).resolve())
         for name, suite in [("signatures", check_signature_help), ("tokens", check_semantic_tokens),
-                            ("reference limit", check_reference_limit)]:
+                            ("reference limit", check_reference_limit),
+                            ("several cases", check_several_case_branch)]:
             directory = Path(temp).resolve() / name
             directory.mkdir()
             suite(directory)

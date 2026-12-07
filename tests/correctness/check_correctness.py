@@ -459,8 +459,36 @@ def byte_order_mark():
         check("byte-order-mark-only-at-start", "SPR-LEX-CHAR" in diagnostic_codes(rejected), rejected.stdout)
 
 
+def escape_reports_once():
+    """An escape the language does not have is one diagnostic, at the escape (#249).
+
+    The lexer used to give up at the opening quote and read the rest of the line as
+    code, so one wrong escape was reported as an unterminated string plus whatever
+    the remains of the line happened to look like."""
+    with tempfile.TemporaryDirectory(prefix="sprig-escape-") as work:
+        source = Path(work) / "escape.spr"
+        source.write_text('print("it\\\'s", "fine")\nprint("caf\\u{E9} \\q", missing)\n', encoding="utf-8")
+        checked = run("check", "--json", source)
+        try:
+            found = [(d["code"], d["range"]["start"], d["range"]["end"])
+                     for d in json.loads(checked.stdout)["diagnostics"]]
+        except (json.JSONDecodeError, KeyError, TypeError):
+            found = checked.stdout + checked.stderr
+        # One per literal, each over its escape; the rest of both lines is read as written.
+        check("escape-reported-once-at-the-escape", found == [
+            ("SPR-LEX-STRING", {"line": 0, "character": 9}, {"line": 0, "character": 11}),
+            ("SPR-LEX-STRING", {"line": 1, "character": 17}, {"line": 1, "character": 19}),
+        ], found)
+        unclosed = Path(work) / "unclosed.spr"
+        unclosed.write_text('let text = "a\\qb\nprint(text)\n', encoding="utf-8")
+        still = run("check", "--json", unclosed)
+        messages = [d["message"] for d in json.loads(still.stdout)["diagnostics"]]
+        check("escape-in-an-unclosed-string-is-unterminated", messages == ["Unterminated string literal"], messages)
+
+
 def main():
     byte_order_mark()
+    escape_reports_once()
     sealed_variant_lowering()
     yield_values_never_start_with_a_parenthesis()
     string_join_lowering()

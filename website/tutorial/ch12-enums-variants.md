@@ -5,6 +5,7 @@
 - 用 `enum` 表示“只能是固定几个名字之一”的值，比如方向、季节；
 - 用 `variant` 给每种情况带上数据，比如“圆形有半径”；
 - 用 `match` 一次处理所有情况，漏掉一个编译器会拦住；
+- 几种情况做同一件事时，让它们共用一个分支；
 - 表达式形式和语句形式的 `match` 有什么不同；
 - 一个初学者常踩的陷阱：`var v = Shape.Dot` 的类型是 `Shape.Dot`，不是 `Shape`；
 - 递归的 variant：自己包含自己，用来表示一棵树。
@@ -152,12 +153,37 @@ SPR-SYNTAX-ERROR [SYNTAX] main.spr:7:30: A match case has no 'if' guard
   hint: Match the case, then put 'if condition:' inside the case's body.
 ```
 
-也**没有多情况合并**：不能写 `case Shape.Circle, Shape.Dot:` 之类，每种情况各写一行。
+## 12.7 几种情况共用一个分支
+
+有时好几种情况要做的事一模一样。把它们写在同一个 `case` 后面，用逗号隔开：
+
+<<< @/snippets/book/ch12_several_cases.spr
+
+```text
+true
+false
+4
+```
+
+- `case Day.Sat, Day.Sun:` 的意思是“周六或者周日”。表达式形式和语句形式都能这样写。
+- 每个名字都要写全 `类型.情况`。写成 `case Day.Sat, Sun:` 会报错，提示直接告诉你补成 `Day.Sun`。
+- 穷尽检查没有变：每种情况都要在某个分支里出现，而且只出现一次。这不是兜底，以后给 `Day` 加一种情况，编译器照样会提醒你这里漏了。
+
+这样的分支不能写 `as`：
+
+<<< @/snippets/book/ch12_several_cases_binder.spr
+
+```text
+SPR-MATCH-SHARED-BINDER [TYPE] main.spr:8:42: A branch for several cases cannot bind 'as found'
+  hint: Give the case whose fields the body reads a branch of its own, or remove 'as found'.
+```
+
+`Circle` 有 `radius`，`Rect` 有 `width` 和 `height`，`found` 到底是哪一种说不清，所以编译器不让绑定。要读字段，就让那种情况单独占一个分支。
 
 ## 本章小结
 
 - `enum` 列名字，`variant` 列带字段的情况；构造用字段名，`as` 绑定只读。
-- `match` 逐个处理，必须穷尽，没有兜底、没有守卫、没有类型判断。
+- `match` 逐个处理，必须穷尽，没有兜底、没有守卫、没有类型判断；做同一件事的几种情况可以写成 `case A, B:`，这样的分支不绑定 `as`。
 - `match` 用在需要值的位置是表达式（每个分支一行）；当语句用时分支可以多行、自己 `return`。
 - variant 按内容比较，并且能递归：字段类型可以是 variant 自己。
 - 陷阱：单个情况的值类型是那一种情况，要装多种情况就写 `: Shape` 这样的类型。

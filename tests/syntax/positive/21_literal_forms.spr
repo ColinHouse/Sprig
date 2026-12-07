@@ -1,0 +1,9 @@
+# Hexadecimal literals, digit separators, %= and code point escapes.
+let colour = 0xFFAA00
+let upper = 0XFF_FF
+let count = 1_000_000
+let ratio = 1_000.000_1
+let power = 1_0e10
+var slot = 37
+slot %= 9
+let text = "caf\u{E9} \u{1F600} \u{0}"

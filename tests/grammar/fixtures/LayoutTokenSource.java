@@ -72,6 +72,10 @@ public final class LayoutTokenSource implements TokenSource {
                 throw new IllegalArgumentException("Invalid character '" + token.getText()
                         + "' at " + position(token));
             }
+            if (type == SprigLexer.BAD_STRING) {
+                throw new IllegalArgumentException("Unknown escape in the string literal at "
+                        + position(token));
+            }
             if (type == SprigLexer.NEWLINE) {
                 if (brackets > 0) continue;
                 int j = i + 1;

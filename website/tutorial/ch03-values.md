@@ -92,13 +92,14 @@ SPR-NUM-DIVISION [TYPE] main.spr:3:7: Integer / would truncate; use a.divTrunc(b
 
 ## 3.3 改变变量的值：复合赋值
 
-`var` 声明的变量可以用 `+=`、`-=`、`*=` 一次完成“算一下再存回去”。小数还可以用 `/=`：
+`var` 声明的变量可以用 `+=`、`-=`、`*=`、`%=` 一次完成“算一下再存回去”。小数还可以用 `/=`：
 
 <<< @/snippets/book/ch03_compound.spr
 
 ```text
 3.0
 9
+1
 ```
 
 跟着值走一遍：
@@ -111,11 +112,12 @@ SPR-NUM-DIVISION [TYPE] main.spr:3:7: Integer / would truncate; use a.divTrunc(b
 | `var count = 7` | 3.0 | 7 |
 | `count += 3` | 3.0 | 10 |
 | `count -= 1` | 3.0 | 9 |
+| `count %= 4` | 3.0 | 1 |
 
-`total *= 2.0` 就是 `total = total * 2.0`；`count -= 1` 就是 `count = count - 1`。没有 `%=`，也没有 `++` 和 `--`：写 `count++` 会被拒绝，报错直接告诉你改成 `count += 1`。
+`total *= 2.0` 就是 `total = total * 2.0`；`count -= 1` 就是 `count = count - 1`；`count %= 4` 把 `count` 换成它除以 4 的余数，9 除以 4 余 1。没有 `++` 和 `--`：写 `count++` 会被拒绝，报错直接告诉你改成 `count += 1`。
 
 ::: tip 学过其他语言？
-Sprig 的 `let` / `var` 对应很多语言的 `const` / `let`（或 `final` / 普通变量）。没有 `++`/`--`，也没有 `%=`；`/=` 只在小数上存在，因为整数 `/` 本身就不允许。这些不是缺少功能，而是让“值的改变”都看得见。
+Sprig 的 `let` / `var` 对应很多语言的 `const` / `let`（或 `final` / 普通变量）。没有 `++`/`--`；`/=` 只在小数上存在，因为整数 `/` 本身就不允许。这些不是缺少功能，而是让“值的改变”都看得见。
 :::
 
 ## 3.4 整数和小数不混算
@@ -232,7 +234,7 @@ SPR-RUNTIME-EXCEPTION [RUNTIME] overflow.spr:2:1: Numeric error: Int addition ov
 - `let` 绑定一次，`var` 可以改；默认用 `let`。类型能推断，也可以像 `height: Float` 那样写出来。
 - 基本类型：`Int`（64 位整数）、`Float`（双精度小数）、`Bool`、`String`。
 - 整数除法写 `divTrunc`，取余写 `%`；`%` 的符号跟着左边的数。
-- 复合赋值 `+= -= *=` 可以用在数字上，小数还有 `/=`；没有 `++`、`--`、`%=`。
+- 复合赋值 `+= -= *= %=` 可以用在数字上，小数还有 `/=`；没有 `++`、`--`。
 - Int 和 Float 不混算；转换方法的名字说明会不会丢信息（`Exact` 报错、`Lossy` / `Trunc` 有损）。
 - `and`、`or`、`not` 只接受 `Bool`；`and` / `or` 短路求值。
 - `*` 先于 `+`，括号优先；比较不能连写。

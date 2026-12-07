@@ -1,0 +1,7 @@
+let population = 8_100_000_000
+print(population)
+let orange = 0xFFAA00
+print(orange)
+let low_byte: Int32 = 0xFF
+print(low_byte)
+print(1_000.5 + 0x10)

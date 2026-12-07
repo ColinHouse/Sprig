@@ -1,0 +1,3 @@
+# %= has the rules of % (#249).
+var label = "a"
+label %= 2

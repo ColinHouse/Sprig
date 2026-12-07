@@ -63,3 +63,15 @@ test("contextual export highlights facades without reserving old identifiers", a
  assert.match(await scope("export app.Request", "export"), /keyword.control/);
  assert.doesNotMatch(await scope("let export = 1", "export"), /keyword/);
 });
+
+test('hexadecimal literals, digit separators and code point escapes follow the lexer',async()=>{
+ for(const n of ['0xFFAA00','0XFF_FF','1_000_000']) assert.match(await scope('let x = '+n,n),/constant.numeric.integer/,n);
+ for(const n of ['1_000.5','12_345.678_9','1_0e2']) assert.match(await scope('let x = '+n,n),/constant.numeric.float/,n);
+ // What the lexer does not read as one number is not coloured as one.
+ for(const n of ['1__000','1_000_','0x','0xG','0o17','0x_FF']) assert.doesNotMatch(await scope('let x = '+n,n),/constant.numeric/,n);
+ assert.match(await scope('let x = "caf\\u{E9}"','\\u{E9}'),/constant.character.escape/);
+ assert.match(await scope('let x = "\\u{10FFFF}"','\\u{10FFFF}'),/constant.character.escape/);
+ assert.match(await scope('let x = "\\u0041"','\\u'),/invalid.illegal.escape/);
+ assert.match(await scope('let x = "\\u{}"','\\u'),/invalid.illegal.escape/);
+ assert.match(await scope('let x = "\\u{1234567}"','\\u'),/invalid.illegal.escape/);
+});

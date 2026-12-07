@@ -623,7 +623,8 @@ public final class ParserFrontend {
 
     private static boolean assigns(int type) {
         return type == SprigLexer.ASSIGN || type == SprigLexer.PLUS_ASSIGN || type == SprigLexer.MINUS_ASSIGN
-                || type == SprigLexer.STAR_ASSIGN || type == SprigLexer.SLASH_ASSIGN;
+                || type == SprigLexer.STAR_ASSIGN || type == SprigLexer.SLASH_ASSIGN
+                || type == SprigLexer.PERCENT_ASSIGN;
     }
 
     /** Keywords that begin a statement and can never begin a branch value. */
@@ -651,7 +652,8 @@ public final class ParserFrontend {
         int previous = typeAt(stream, index - 1);
         return previous == SprigLexer.ASSIGN || previous == SprigLexer.PLUS_ASSIGN
                 || previous == SprigLexer.MINUS_ASSIGN || previous == SprigLexer.STAR_ASSIGN
-                || previous == SprigLexer.SLASH_ASSIGN || previous == SprigLexer.RETURN
+                || previous == SprigLexer.SLASH_ASSIGN || previous == SprigLexer.PERCENT_ASSIGN
+                || previous == SprigLexer.RETURN
                 || previous == SprigLexer.THROW || previous == SprigLexer.FAT_ARROW
                 || previous == SprigLexer.LPAREN || previous == SprigLexer.LBRACK
                 || previous == SprigLexer.LBRACE || previous == SprigLexer.COMMA
@@ -741,6 +743,13 @@ public final class ParserFrontend {
         }
         if (within(parser, SprigParser.CatchClauseContext.class)) {
             return "This catch clause is not written the Sprig way\n" + Newcomer.CATCH;
+        }
+        // A name glued to a number is a number written the way another language
+        // writes it: 1__000, 0o17, 10L, 1.5f.
+        if (type == SprigLexer.IDENT && (previous == SprigLexer.INT || previous == SprigLexer.FLOAT)
+                && stream.get(index - 1).getStopIndex() + 1 == token.getStartIndex()) {
+            String number = stream.get(index - 1).getText();
+            return "'" + number + token.getText() + "' is not a number\n" + numberHint(number, token.getText());
         }
         // Python's f"..." (or F, fr, rf): a one-letter prefix glued to the string.
         if (type == SprigLexer.STRING && previous == SprigLexer.IDENT) {
@@ -1018,6 +1027,25 @@ public final class ParserFrontend {
     }
 
     /** Whether a token of the given type appears on the line before the token at index. */
+    /** What to write for a number that runs into the name {@code tail}. */
+    private static String numberHint(String number, String tail) {
+        if (tail.startsWith("_")) {
+            return "A number may hold one '_' between two digits, as in 1_000_000.";
+        }
+        if (number.equals("0") && (tail.startsWith("x") || tail.startsWith("X"))) {
+            return "After 0x come hexadecimal digits, as in 0xFF; one '_' may stand between two of them.";
+        }
+        if (number.equals("0") && tail.matches("[oObB][0-9_]+")) {
+            return "An integer literal is decimal, or hexadecimal as in 0xFF; write this value in one of the two.";
+        }
+        if (tail.matches("[lLfFdDuU]|[uU][lL]|[lL][uU]|[iuf](8|16|32|64)|n")) {
+            return "A literal has no type suffix: digits alone are an Int and digits with a '.' are a Float. "
+                    + "For another type, annotate the declaration ('let small: Int32 = 10') or convert the value.";
+        }
+        return "A number ends at its last digit and a name cannot start with one; "
+                + "put an operator or a space between the two.";
+    }
+
     private static boolean lineHas(TokenStream stream, int index, int type) {
         for (int i = lineStart(stream, index); i < index; i++) {
             if (stream.get(i).getType() == type) {

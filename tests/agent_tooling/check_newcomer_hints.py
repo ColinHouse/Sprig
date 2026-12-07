@@ -45,6 +45,25 @@ CASES = [
      "nulls.or_else(value, fallback)"),
     ("for-with-index", "let xs = [\"a\"]\nfor i, x in xs:\n    print(x)\n", "SPR-SYNTAX-ERROR",
      "A for loop binds one name"),
+    # An escape the language does not have is named, with what to write instead (#249).
+    ("escape-java-unicode", "print(\"\\u0041\")\n", "SPR-LEX-STRING", "\\u{0041}"),
+    ("escape-single-quote", "print(\"it\\'s\")\n", "SPR-LEX-STRING", "needs no backslash"),
+    ("escape-nul", "print(\"a\\0b\")\n", "SPR-LEX-STRING", "\\u{0}"),
+    ("escape-hex-byte", "print(\"\\x41\")\n", "SPR-LEX-STRING", "\\u{41}"),
+    ("escape-unknown", "print(\"a\\qb\")\n", "SPR-LEX-STRING", "Unknown escape '\\q'"),
+    ("escape-empty-code-point", "print(\"\\u{}\")\n", "SPR-LEX-STRING", "one to six hexadecimal digits"),
+    # A number glued to a name is a number written the way another language writes it.
+    ("number-doubled-separator", "let n = 1__000\n", "SPR-SYNTAX-ERROR", "one '_' between two digits"),
+    ("number-octal-prefix", "let n = 0o17\n", "SPR-SYNTAX-ERROR", "0xFF"),
+    ("number-type-suffix", "let n = 10L\n", "SPR-SYNTAX-ERROR", "no type suffix"),
+    # A branch for several cases (#250): each case names its type, and none is bound.
+    ("match-several-cases-bare-name", "enum Day:\n    Sat\n    Sun\nfunc f(d: Day) -> Int:\n    match d:\n"
+     "        case Day.Sat, Sun:\n            return 1\n", "SPR-MATCH-UNKNOWN-CASE", "Write 'Day.Sun'"),
+    ("match-several-cases-enum-binder", "enum Day:\n    Sat\n    Sun\nfunc f(d: Day) -> Int:\n    match d:\n"
+     "        case Day.Sat, Day.Sun as day:\n            return 1\n", "SPR-MATCH-SHARED-BINDER", "nothing to bind"),
+    ("match-several-cases-variant-binder", "variant Shape:\n    Circle(radius: Int)\n    Square(side: Int)\n"
+     "func f(s: Shape) -> Int:\n    match s:\n        case Shape.Circle, Shape.Square as found:\n"
+     "            return found.radius\n", "SPR-MATCH-SHARED-BINDER", "a branch of its own"),
     ("angle-generics", "let xs: List<Int> = [1]\n", "SPR-SYNTAX-ERROR", "List[Int]"),
     ("angle-generics-parameter", "func f(xs: Map<String, Int>) -> Int:\n    return 1\n", "SPR-SYNTAX-ERROR", "square brackets"),
     ("braces", "if true {\n    print(1)\n}\n", "SPR-SYNTAX-ERROR", "not wrapped in braces"),

@@ -3,7 +3,7 @@
 这一章你会学到：
 
 - 字符串是什么，怎么拼接；
-- 转义字符：`\n`、`\t`、`\"`、`\\`；
+- 转义字符：`\n`、`\t`、`\"`、`\\`，还有按码点写字符的 `\u{...}`；
 - 常用的字符串方法；
 - “字符”按什么单位数（码点）；
 - 文字和数字之间怎么互相转换；
@@ -48,6 +48,7 @@ second line
 tab	between
 a "quote" inside
 a backslash: \
+café 😀
 ```
 
 | 写法 | 含义 |
@@ -56,10 +57,22 @@ a backslash: \
 | `\t` | 制表符（Tab） |
 | `\"` | 一个双引号（不然会提前结束字符串） |
 | `\\` | 一个反斜杠 |
+| `\u{E9}` | 码点是十六进制 E9 的那个字符，也就是 `é`；花括号里写 1 到 6 位十六进制数字 |
 
 注意第一行 `print("first line\nsecond line")` 只调用了一次 `print`，但因为字符串里有 `\n`，输出占了两行。
 
-Sprig 的转义就这么几个：**没有 `\u` 这种 Unicode 转义**，也**不能写跨行的字符串**。字符串必须在同一行里用双引号关上。想要多行文字，就用 `\n` 拼起来。
+最后一行的 `\u{E9}` 和 `\u{1F600}` 是按码点写字符。键盘上打不出来的字符，或者你不想让它在源码里看不见的字符（比如零宽空格 `\u{200B}`），都可以这样写。花括号不能省：Java 和 JavaScript 的 `\u00E9` 在这里不是转义。
+
+转义就这么几个，再加一个不常用的回车 `\r`。写了别的，编译器会指出是哪一个，并告诉你该怎么写：
+
+<<< @/snippets/book/ch04_bad_escape.spr
+
+```text
+SPR-LEX-STRING [LEX] main.spr:1:10: Unknown escape '\'' in a string literal
+  hint: A single quote needs no backslash in a string: write it alone. A string has the escapes \" \\ \n \r \t and \u{...} (a code point in hexadecimal).
+```
+
+字符串也**不能跨行**：必须在同一行里用双引号关上。想要多行文字，就用 `\n` 拼起来。
 
 ## 4.3 拼接和它的陷阱
 
@@ -233,7 +246,7 @@ sprig api @std/text.spr
 
 - 字符串是双引号包起来的 Unicode 文字；`+` 遇到字符串就拼接，其他值自动变文字。
 - 拼接从左往右算：`1 + 2 + " then " + 1 + 2` 是 `3 then 12`；没有字符串插值。
-- 转义只有 `\n`、`\t`、`\"`、`\\` 这些；不能写跨行字符串。
+- 转义有 `\n`、`\t`、`\"`、`\\`，还有按码点写字符的 `\u{...}`；不能写跨行字符串。
 - 常用方法：`length`、`isEmpty`、`charAt`、`codeAt`、`substring`（结尾不含）、`indexOf`、`lastIndexOf`、`contains`、`startsWith`、`endsWith`、`toUpperCase`、`toLowerCase`、`trim`、`split`、`replace`、`repeat`、`toString`。
 - 静态写法 `String.join(list, sep)`、`String.fromCode(code)`。
 - 长度和下标按 Unicode 码点数；“字符”是长度为 1 的 `String`，没有 `Char` 类型。

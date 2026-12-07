@@ -283,9 +283,7 @@ func required_value(reader: Reader, name: String) -> json.Value throws Error:
 # Use `field` when the application must tell those states apart.
 func optional_value(reader: Reader, name: String) -> json.Value? throws Error:
     match field(reader, name):
-        case Field.Missing:
-            return null
-        case Field.Null:
+        case Field.Missing, Field.Null:
             return null
         case Field.Value as found:
             return found.value

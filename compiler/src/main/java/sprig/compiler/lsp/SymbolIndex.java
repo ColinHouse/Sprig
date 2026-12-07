@@ -383,25 +383,33 @@ final class SymbolIndex {
         private void match(Stmt.Match match) {
             expr(match.scrutinee);
             for (Stmt.Match.Branch branch : match.branches) {
-                Type owner = branch.caseTypeRef.resolved;
-                Target ownerTarget = owner == null ? null : typeTarget(owner);
-                reference(branch.caseTypeRef.nameSpan, ownerTarget, null);
-                Target caseTarget = null;
-                if (owner instanceof VariantType variant) {
-                    for (Decl.VariantCase variantCase : variant.decl.cases) {
-                        if (variantCase.name.equals(branch.caseName)) {
-                            caseTarget = byNode.get(variantCase);
-                        }
-                    }
-                } else if (owner instanceof EnumType enumType) {
-                    caseTarget = byNode.get(new EnumCase(enumType.decl, branch.caseName));
+                matchCase(branch.caseTypeRef, branch.caseName, branch.caseSpan);
+                for (Stmt.Match.Branch.Alternative alternative : branch.alternatives) {
+                    matchCase(alternative.caseTypeRef, alternative.caseName, alternative.caseSpan);
                 }
-                reference(branch.caseSpan, caseTarget, null);
                 if (branch.binder != null) {
                     local(branch.binder, branch.binderSpan, branch.binderSpan, branch, branch.binderSymbol);
                 }
                 statements(branch.body);
             }
+        }
+
+        /** The two references of a branch's {@code Type.Case}: the type and its case. */
+        private void matchCase(TypeRef caseTypeRef, String caseName, Span caseSpan) {
+            Type owner = caseTypeRef.resolved;
+            Target ownerTarget = owner == null ? null : typeTarget(owner);
+            reference(caseTypeRef.nameSpan, ownerTarget, null);
+            Target caseTarget = null;
+            if (owner instanceof VariantType variant) {
+                for (Decl.VariantCase variantCase : variant.decl.cases) {
+                    if (variantCase.name.equals(caseName)) {
+                        caseTarget = byNode.get(variantCase);
+                    }
+                }
+            } else if (owner instanceof EnumType enumType) {
+                caseTarget = byNode.get(new EnumCase(enumType.decl, caseName));
+            }
+            reference(caseSpan, caseTarget, null);
         }
 
         private void local(String name, Span nameSpan, Span span, Object node, Symbol symbol) {

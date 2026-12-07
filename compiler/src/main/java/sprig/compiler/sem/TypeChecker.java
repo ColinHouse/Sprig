@@ -20,6 +20,7 @@ import sprig.compiler.ast.Decl;
 import sprig.compiler.ast.Expr;
 import sprig.compiler.ast.Module;
 import sprig.compiler.ast.Stmt;
+import sprig.compiler.ast.TypeRef;
 import sprig.compiler.diag.Codes;
 import sprig.compiler.diag.Diagnostic;
 import sprig.compiler.diag.Newcomer;
@@ -1103,58 +1104,34 @@ public final class TypeChecker {
             expectedCases.add(caseType.variantCase.name);
         }
         for (Stmt.Match.Branch branch : match.branches) {
-            Type caseOwner = branch.caseTypeRef.resolved;
-            if (caseOwner != null && caseOwner != NativeType.ERROR
-                    && (valid ? !sameMatchOwner(caseOwner, scrutinee) : true)) {
-                diagnostics.add(Diagnostic.error(Codes.MATCH_WRONG_TYPE, Phase.TYPE,
-                        "Case '" + branch.caseName + "' does not belong to matched type "
-                                + scrutinee.display(), module.uri, branch.caseTypeRef.span)
-                        .withTypes(scrutinee.display(), caseOwner.display()));
-            }
-            if (scrutinee instanceof EnumType enumType) {
-                if (!enumType.decl.cases.contains(branch.caseName)) {
-                    diagnostics.add(Diagnostic.error(Codes.MATCH_UNKNOWN_CASE, Phase.TYPE,
-                            "Enum " + enumType.decl.name + " has no case '" + branch.caseName + "'",
-                            module.uri, branch.caseTypeRef.span));
-                } else if (branch.binder != null) {
-                    diagnostics.add(Diagnostic.error(Codes.MATCH_ENUM_BINDER, Phase.TYPE,
-                            "Enum case " + enumType.decl.name + "." + branch.caseName
-                                    + " has no payload; remove 'as " + branch.binder + "'",
-                            module.uri, branch.caseTypeRef.span));
-                }
-            } else if (scrutinee instanceof VariantType variantType) {
-                Decl.VariantCase variantCase = findVariantCase(variantType.decl, branch.caseName);
-                if (variantCase == null) {
-                    diagnostics.add(Diagnostic.error(Codes.MATCH_UNKNOWN_CASE, Phase.TYPE,
-                            "Variant " + variantType.decl.name + " has no case '" + branch.caseName + "'",
-                            module.uri, branch.caseTypeRef.span));
-                } else {
-                    branch.binderType = new VariantCaseType(variantType.decl, variantType.args, variantCase);
-                    if (branch.binderSymbol != null) {
-                        branch.binderSymbol.type = branch.binderType;
-                    }
-                }
-            } else if (scrutinee instanceof VariantCaseType knownCase) {
-                if (branch.caseName.equals(knownCase.variantCase.name)) {
-                    branch.binderType = knownCase;
-                    if (branch.binderSymbol != null) branch.binderSymbol.type = knownCase;
-                } else if (findVariantCase(knownCase.variant, branch.caseName) == null) {
-                    diagnostics.add(Diagnostic.error(Codes.MATCH_UNKNOWN_CASE, Phase.TYPE,
-                            "Variant " + knownCase.variant.name + " has no case '" + branch.caseName + "'",
-                            module.uri, branch.caseTypeRef.span));
-                } else {
-                    diagnostics.add(Diagnostic.error(Codes.FLOW_UNREACHABLE, Phase.FLOW,
-                            "Case '" + knownCase.variant.name + "." + branch.caseName
-                                    + "' is impossible for statically known " + knownCase.display(),
-                            module.uri, branch.caseTypeRef.span));
+            Type caseType = checkMatchCase(scrutinee, valid, branch.caseTypeRef, branch.caseName,
+                    branch.alternatives.isEmpty() ? branch.binder : null, seen, expectedCases);
+            if (caseType != null) {
+                branch.binderType = caseType;
+                if (branch.binderSymbol != null) {
+                    branch.binderSymbol.type = caseType;
                 }
             }
-            if (!seen.add(branch.caseName) && expectedCases.contains(branch.caseName)) {
-                diagnostics.add(Diagnostic.error(Codes.MATCH_DUPLICATE, Phase.TYPE,
-                        "Duplicate match case " + branch.caseName, module.uri, branch.caseTypeRef.span));
+            for (Stmt.Match.Branch.Alternative alternative : branch.alternatives) {
+                alternative.caseType = checkMatchCase(scrutinee, valid, alternative.caseTypeRef,
+                        alternative.caseName, null, seen, expectedCases);
+            }
+            boolean sharedBinder = !branch.alternatives.isEmpty() && branch.binder != null;
+            if (sharedBinder) {
+                // The cases have different fields, so there is no one type for the name.
+                diagnostics.add(Diagnostic.error(Codes.MATCH_SHARED_BINDER, Phase.TYPE,
+                        "A branch for several cases cannot bind 'as " + branch.binder + "'",
+                        module.uri, branch.binderSpan != null ? branch.binderSpan : branch.caseTypeRef.span)
+                        .withHint(scrutinee instanceof EnumType
+                                ? "An enum case has nothing to bind; remove 'as " + branch.binder + "'."
+                                : "Give the case whose fields the body reads a branch of its own, "
+                                        + "or remove 'as " + branch.binder + "'."));
+                if (branch.binderSymbol != null) {
+                    branch.binderSymbol.type = NativeType.ERROR;
+                }
             }
             narrowing.push(new HashMap<>());
-            if (branch.binderSymbol != null && branch.binderType != null) {
+            if (!sharedBinder && branch.binderSymbol != null && branch.binderType != null) {
                 narrowing.peek().put(branch.binderSymbol, branch.binderType);
             }
             checkBody.accept(branch);
@@ -1172,6 +1149,63 @@ public final class TypeChecker {
                 }
             }
         }
+    }
+
+    /**
+     * Checks one {@code Type.Case} named by a match branch against the matched
+     * type, and returns the case's type when the matched type is a variant. A
+     * branch names one case, or several that share its body.
+     */
+    private Type checkMatchCase(Type scrutinee, boolean valid, TypeRef caseTypeRef, String caseName, String binder,
+                                Set<String> seen, List<String> expectedCases) {
+        Type caseType = null;
+        Type caseOwner = caseTypeRef.resolved;
+        if (caseOwner != null && caseOwner != NativeType.ERROR
+                && (valid ? !sameMatchOwner(caseOwner, scrutinee) : true)) {
+            diagnostics.add(Diagnostic.error(Codes.MATCH_WRONG_TYPE, Phase.TYPE,
+                    "Case '" + caseName + "' does not belong to matched type "
+                            + scrutinee.display(), module.uri, caseTypeRef.span)
+                    .withTypes(scrutinee.display(), caseOwner.display()));
+        }
+        if (scrutinee instanceof EnumType enumType) {
+            if (!enumType.decl.cases.contains(caseName)) {
+                diagnostics.add(Diagnostic.error(Codes.MATCH_UNKNOWN_CASE, Phase.TYPE,
+                        "Enum " + enumType.decl.name + " has no case '" + caseName + "'",
+                        module.uri, caseTypeRef.span));
+            } else if (binder != null) {
+                diagnostics.add(Diagnostic.error(Codes.MATCH_ENUM_BINDER, Phase.TYPE,
+                        "Enum case " + enumType.decl.name + "." + caseName
+                                + " has no payload; remove 'as " + binder + "'",
+                        module.uri, caseTypeRef.span));
+            }
+        } else if (scrutinee instanceof VariantType variantType) {
+            Decl.VariantCase variantCase = findVariantCase(variantType.decl, caseName);
+            if (variantCase == null) {
+                diagnostics.add(Diagnostic.error(Codes.MATCH_UNKNOWN_CASE, Phase.TYPE,
+                        "Variant " + variantType.decl.name + " has no case '" + caseName + "'",
+                        module.uri, caseTypeRef.span));
+            } else {
+                caseType = new VariantCaseType(variantType.decl, variantType.args, variantCase);
+            }
+        } else if (scrutinee instanceof VariantCaseType knownCase) {
+            if (caseName.equals(knownCase.variantCase.name)) {
+                caseType = knownCase;
+            } else if (findVariantCase(knownCase.variant, caseName) == null) {
+                diagnostics.add(Diagnostic.error(Codes.MATCH_UNKNOWN_CASE, Phase.TYPE,
+                        "Variant " + knownCase.variant.name + " has no case '" + caseName + "'",
+                        module.uri, caseTypeRef.span));
+            } else {
+                diagnostics.add(Diagnostic.error(Codes.FLOW_UNREACHABLE, Phase.FLOW,
+                        "Case '" + knownCase.variant.name + "." + caseName
+                                + "' is impossible for statically known " + knownCase.display(),
+                        module.uri, caseTypeRef.span));
+            }
+        }
+        if (!seen.add(caseName) && expectedCases.contains(caseName)) {
+            diagnostics.add(Diagnostic.error(Codes.MATCH_DUPLICATE, Phase.TYPE,
+                    "Duplicate match case " + caseName, module.uri, caseTypeRef.span));
+        }
+        return caseType;
     }
 
     /**

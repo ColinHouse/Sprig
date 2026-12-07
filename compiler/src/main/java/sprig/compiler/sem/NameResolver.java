@@ -614,16 +614,12 @@ public final class NameResolver {
         } else if (stmt instanceof Stmt.Match match) {
             resolveExpr(module, scope, match.scrutinee);
             for (Stmt.Match.Branch branch : match.branches) {
-                if (branch.caseTypeRef.parts.isEmpty()) {
-                    diagnostics.add(Diagnostic.error(Codes.MATCH_UNKNOWN_CASE, Phase.TYPE,
-                            "Match case must be written as Type.Case", module.uri, branch.caseTypeRef.span)
-                            .withHint("match is for enums and variants; there are no type tests on class or contract values. "
-                                    + "A closed set of types is a variant (declare one with a case per type and match on it); "
-                                    + "an open set is a contract (call its methods instead of testing the type)."));
-                } else {
-                    // The branch names the declaration; explicit generic
-                    // arguments are not needed (the scrutinee supplies them).
-                    branch.caseTypeRef.resolved = typeResolver.resolveUnapplied(module, branch.caseTypeRef);
+                resolveCaseOwner(module, branch.caseTypeRef, null);
+                for (Stmt.Match.Branch.Alternative alternative : branch.alternatives) {
+                    // 'case Day.Sat, Sun:' leaves the type off the second case.
+                    resolveCaseOwner(module, alternative.caseTypeRef, branch.caseTypeRef.parts.isEmpty() ? null
+                            : "Write '" + branch.caseTypeRef.display() + "." + alternative.caseName
+                                    + "': each case of a branch names its type.");
                 }
                 Scope branchScope = childScope(scope);
                 if (branch.binder != null) {
@@ -637,6 +633,25 @@ public final class NameResolver {
             }
         }
         // Break/Continue/Pass need no resolution.
+    }
+
+    /**
+     * The {@code Type} of a branch's {@code Type.Case}. {@code spelling} is what
+     * to write when a case after the branch's first leaves its type off.
+     */
+    private void resolveCaseOwner(Module module, TypeRef caseTypeRef, String spelling) {
+        if (caseTypeRef.parts.isEmpty()) {
+            diagnostics.add(Diagnostic.error(Codes.MATCH_UNKNOWN_CASE, Phase.TYPE,
+                    "Match case must be written as Type.Case", module.uri, caseTypeRef.span)
+                    .withHint(spelling != null ? spelling
+                            : "match is for enums and variants; there are no type tests on class or contract values. "
+                            + "A closed set of types is a variant (declare one with a case per type and match on it); "
+                            + "an open set is a contract (call its methods instead of testing the type)."));
+        } else {
+            // The branch names the declaration; explicit generic
+            // arguments are not needed (the scrutinee supplies them).
+            caseTypeRef.resolved = typeResolver.resolveUnapplied(module, caseTypeRef);
+        }
     }
 
     private void resolveBlock(Module module, Scope parent, List<Stmt> body) {

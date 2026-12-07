@@ -1,0 +1,3 @@
+# The same rule for Int32: 0xFFFFFFFF is 4294967295, which an Int32 cannot hold (#249).
+let argb: Int32 = 0xFFFFFFFF
+print(argb)

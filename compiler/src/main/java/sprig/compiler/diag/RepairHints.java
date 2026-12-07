@@ -67,6 +67,7 @@ final class RepairHints {
             Map.entry(Codes.MATCH_WRONG_TYPE, new Hint("match", "remove-the-foreign-case")),
             Map.entry(Codes.MATCH_UNKNOWN_CASE, new Hint("match", "use-a-declared-case-name")),
             Map.entry(Codes.MATCH_ENUM_BINDER, new Hint("match", "remove-the-binder-from-a-payloadless-enum-case")),
+            Map.entry(Codes.MATCH_SHARED_BINDER, new Hint("match", "give-the-case-that-binds-its-own-branch")),
             Map.entry(Codes.FLOW_MISSING_RETURN, new Hint("errors", "return-on-every-path")),
             Map.entry(Codes.FLOW_UNREACHABLE, new Hint("errors", "remove-the-unreachable-statement")),
             Map.entry(Codes.API_TARGET, new Hint("agents", "inspect-a-valid-module-or-project-target")),

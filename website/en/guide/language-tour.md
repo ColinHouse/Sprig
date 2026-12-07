@@ -59,7 +59,7 @@ Blocks are defined by indentation, as in Python:
 - Each case of a `variant` can carry its own fields, which are immutable. `Expr.Add`, for example, carries `left` and `right`.
 - `case Expr.Add as node:` binds the matched value to `node` so you can read its fields.
 - Variant and enum values compare by value: `Shape.Circle(radius=1.0) == Shape.Circle(radius=1.0)` is `true`. Strings, numbers, lists and maps do too.
-- A `match` must handle every case. There's no `default`, no wildcard branch and no fallthrough. Missing, repeated and impossible branches are all compile errors.
+- A `match` must handle every case. There's no `default`, no wildcard branch and no fallthrough. Missing, repeated and impossible branches are all compile errors. Cases that do the same thing can share a branch, as in `case Mode.Fast, Mode.Careful:`, and such a branch can't bind with `as`.
 - `match` works as a statement, where a branch can hold several lines, and as an expression (as in `return match ...`), where each branch is a single expression.
 
 Exhaustive matching pays off when code changes. Add a case to a variant, and every `match` that doesn't handle it fails to compile, so none slip through. `tests/visitor/ast_visitor.spr` in the repository, a small AST interpreter written in Sprig and run by the test suite, relies on exactly that.
@@ -234,6 +234,7 @@ The all-caps cases of sprig-cli's `OptionKind.FLAG` and sprig-web's `Method.GET`
 
 ## A few smaller features
 
+- Numbers can be written `1_000_000` (one `_` between two digits) and `0xFF` (a hexadecimal integer). In a string, `\u{1F600}` names a character by its code point.
 - String literals must close on the same line. A missing closing quote or a newline inside a string reports `SPR-LEX-STRING` on the unterminated literal.
 - Building a long text with `text += part` in a loop takes time in proportion to the text when it happens in a function: the generated code keeps such a local `var` in a builder instead of copying what is already there on every pass. A module-level `var` or a field doesn't get this, so build that text in a function, or collect the parts in a list and `text.join` them. See [building a String in a loop](/en/reference/language/string-building).
 - `sprig fmt` formats code in one standard style. It keeps your comments and has no options. See [formatter](/en/reference/tooling/formatter).
@@ -246,7 +247,6 @@ None of these exist yet:
 
 - inferring type arguments from the expected type, and variance
 - inheritance (open polymorphism is a contract class, see [Classes](#classes))
-- `%=`
 - tuples and destructuring
 - string interpolation: `"${name}"` is just text. Join with `+` instead: it accepts any value on either side, so `"count " + count` works without `toString()`, and the value appears as `print` would show it. `null`, a value that may be `null` (such as an `Int?`) and a `Unit` result are rejected. A chain evaluates from the left, so `1 + 2 + " items"` is `3 items`.
 

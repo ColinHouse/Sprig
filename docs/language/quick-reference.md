@@ -56,7 +56,11 @@ arguments, `identity[Int]`); `print` is one where a `fn(T) -> Unit` is expected
 Methods with no result use `-> Unit`. Imports come first. `let` binds once;
 `var` permits rebinding. Local types may be inferred. Constructors for Sprig
 classes and variant cases use named arguments; functions and JVM methods use
-positional arguments. `match` lists every case and has no wildcard.
+positional arguments. `match` lists every case and has no wildcard; cases that
+share a body share a branch (`case Day.Sat, Day.Sun:`), which binds nothing.
+An integer literal is decimal or hexadecimal (`0xFF`), a number may hold one
+`_` between two digits (`1_000_000`), and a string literal closes on its line
+and has the escapes `\"`, `\\`, `\n`, `\r`, `\t` and `\u{1F600}` (a code point).
 
 Names follow what Sprig code already writes. A name you declare (function,
 method, parameter, variable, field, module-level `let`, import alias) is

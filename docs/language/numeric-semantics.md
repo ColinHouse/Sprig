@@ -18,7 +18,14 @@ binary64 name; `Float64` is **not** an alias.
 | `Float32` | IEEE 754 binary32 (`float`) | contextual floating/integer literal, checked conversion |
 | `Decimal` | arbitrary-precision base-10 (`BigDecimal` wrapper) | `Decimal.parse(text)`, `Decimal.parseOrNull(text)`, `value.toDecimal()`, `Decimal.fromJava(value)` |
 
-The parser preserves original literal text and source span. Integer literals
+An integer literal is decimal (`255`) or hexadecimal after `0x` or `0X`
+(`0xFF`). A number, in either form or with a fraction, may hold one `_`
+between two digits (`1_000_000`, `0xFF_FF`, `1_000.5`). The form changes
+nothing but how the number reads: a hexadecimal literal is the value it
+spells, not a bit pattern, so `0xFFFFFFFF` is 4294967295 and does not fit an
+`Int32`. There is no octal or binary form and no type suffix.
+
+The parser keeps a literal's digits and source span. Integer literals
 are parsed as arbitrary precision before checking the target range; the
 unary-minus form permits the most negative `Int` and `Int32` literal. A literal
 whose value exceeds its fixed-width target is a compile error (`SPR-NUM-RANGE`).

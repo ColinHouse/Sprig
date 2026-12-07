@@ -1,0 +1,60 @@
+# Hexadecimal integer literals, digit separators, %= and a code point escape
+# in a string (#249). Each writes a value the language already had; none
+# changes what the value is.
+
+class Clock:
+    var minutes: Int = 125
+
+    func wrap() -> Int:
+        minutes %= 60
+        return minutes
+
+# hexadecimal: an ordinary Int literal, with the ordinary range rule
+let orange = 0xFFAA00
+print(orange)
+print(0x0)
+print(0XfF)
+print(0x7FFFFFFFFFFFFFFF)
+print(-0x8000000000000000)
+print(0xFF_FF)
+let mask: Int32 = 0x7FFF_FFFF
+print(mask)
+let ratio: Float = 0x10
+print(ratio)
+
+# one _ between two digits changes nothing but how the number reads
+let population = 8_100_000_000
+print(population)
+print(1_0 + 1)
+print(1_000.5)
+print(12_345.678_9)
+print(1_0e2)
+let small: Int32 = 1_024
+print(small)
+
+# %= has the rules of %
+var slot = 37
+slot %= 9
+print(slot)
+var negative = -7
+negative %= 3
+print(negative)
+var narrow: Int32 = 10
+narrow %= 4
+print(narrow)
+var wave = 7.5
+wave %= 2.0
+print(wave)
+let counts: MutableMap[String, Int] = {"a": 17}
+counts["a"] %= 5
+print(counts["a"])
+print(Clock().wrap())
+
+# \u{...} names one Unicode scalar value with one to six hexadecimal digits
+print("caf\u{E9}")
+print("\u{1F600}".length())
+print("\u{41}\u{42}" == "AB")
+print("x\u{9}y".length())
+print("\u{0041}\u{10FFFF}".length())
+print("a\u{20}b" + "\u{a}".length())
+print("\u{1f600}" == "😀")

@@ -46,7 +46,7 @@ public abstract class Stmt extends Node {
     /** {@code target op= value}, including plain `=`. */
     public static final class Assign extends Stmt {
         public final Expr target;
-        public final String op; // "=", "+=", "-=", "*=", "/="
+        public final String op; // "=", "+=", "-=", "*=", "/=", "%="
         public final Expr value;
         public Symbol targetSymbol;
 
@@ -187,12 +187,32 @@ public abstract class Stmt extends Node {
             /** The case name (the last identifier of {@code Type.Case}). */
             public Span caseSpan;
             public Span binderSpan;
+            /**
+             * The cases after the first that share this branch: {@code case A, B:}
+             * has B here. Such a branch binds nothing.
+             */
+            public final List<Alternative> alternatives;
 
-            public Branch(TypeRef caseTypeRef, String caseName, String binder, List<Stmt> body) {
+            public Branch(TypeRef caseTypeRef, String caseName, String binder, List<Stmt> body,
+                          List<Alternative> alternatives) {
                 this.caseTypeRef = caseTypeRef;
                 this.caseName = caseName;
                 this.binder = binder;
                 this.body = List.copyOf(body);
+                this.alternatives = List.copyOf(alternatives);
+            }
+
+            /** A further case named by a branch: its {@code Type.Case} and, for a variant, the case's type. */
+            public static final class Alternative {
+                public final TypeRef caseTypeRef;
+                public final String caseName;
+                public Span caseSpan;
+                public Type caseType;
+
+                public Alternative(TypeRef caseTypeRef, String caseName) {
+                    this.caseTypeRef = caseTypeRef;
+                    this.caseName = caseName;
+                }
             }
         }
     }

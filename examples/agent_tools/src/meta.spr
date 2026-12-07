@@ -11,9 +11,7 @@ func member(value: json.Value, key: String) -> json.Value? throws Error:
     match json.find_member(value, key):
         case json.Lookup.Found as found:
             return found.value
-        case json.Lookup.Missing:
-            return null
-        case json.Lookup.NotObject:
+        case json.Lookup.Missing, json.Lookup.NotObject:
             return null
 
 func text(value: json.Value?) -> String?:
@@ -31,9 +29,7 @@ func text(value: json.Value?) -> String?:
             return "false"
         case json.Value.Null:
             return "null"
-        case json.Value.Array:
-            return null
-        case json.Value.Object:
+        case json.Value.Array, json.Value.Object:
             return null
 
 func text_field(value: json.Value, key: String) -> String? throws Error:
@@ -55,15 +51,7 @@ func array_of(value: json.Value?) -> List[json.Value]:
     match found:
         case json.Value.Array as node:
             return node.values
-        case json.Value.Text:
-            return []
-        case json.Value.Number:
-            return []
-        case json.Value.Boolean:
-            return []
-        case json.Value.Null:
-            return []
-        case json.Value.Object:
+        case json.Value.Text, json.Value.Number, json.Value.Boolean, json.Value.Null, json.Value.Object:
             return []
 
 func sort_strings(values: List[String]) -> List[String]:

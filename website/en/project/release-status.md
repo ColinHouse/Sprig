@@ -44,7 +44,9 @@ On `main` and not in v0.9.0-beta.1 yet:
 - text becomes a number by one rule: an integer is an optional sign and ASCII digits, and a decimal adds an optional fraction and exponent. Text that used to slip through, such as `"1.5f"`, `"0x1p3"`, `"NaN"` and `"٣"`, is rejected. A failure of `Decimal.parse` or `BigInt.parse` is an `Error` you can `catch`, and `toFloatOrNull`, `Decimal.parseOrNull` and `BigInt.parseOrNull` are new;
 - printing an object that leads back to itself, such as a node with a parent field, no longer overflows the stack: the repeated object shows as `Node(...)`;
 - a source file with a UTF-8 byte order mark compiles;
-- the errors for `not in`, `?.`, `??` and `for i, x in` say how to write it in Sprig.
+- the errors for `not in`, `?.`, `??` and `for i, x in` say how to write it in Sprig;
+- numbers can be written `1_000_000` and `0xFF`, a string can name a character by its code point with `\u{1F600}`, and compound assignment gains `%=`; a wrong escape is reported by name, with what to write instead;
+- one `match` branch can name several cases: `case Day.Sat, Day.Sun:`.
 
 ## How it was verified
 

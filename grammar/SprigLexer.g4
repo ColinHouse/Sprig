@@ -51,6 +51,7 @@ PLUS_ASSIGN: '+=';
 MINUS_ASSIGN: '-=';
 STAR_ASSIGN: '*=';
 SLASH_ASSIGN: '/=';
+PERCENT_ASSIGN: '%=';
 ASSIGN: '=';
 LT: '<';
 GT: '>';
@@ -70,9 +71,18 @@ RBRACK: ']';
 LBRACE: '{';
 RBRACE: '}';
 
-FLOAT: DIGIT+ '.' DIGIT+ EXP? | DIGIT+ EXP;
-INT: DIGIT+;
-STRING: '"' ('\\' ["\\nrt] | ~["\\\r\n])* '"';
+// A number may hold a single '_' between two digits (1_000_000, 0xFF_FF); the
+// separator changes nothing but how the number reads. An integer literal is
+// decimal, or hexadecimal after 0x or 0X.
+FLOAT: DIGITS '.' DIGITS EXP? | DIGITS EXP;
+INT: DIGITS | '0' [xX] HEX_DIGITS;
+// \u{...} names one Unicode scalar value with one to six hexadecimal digits;
+// LayoutTokenSource checks the value.
+STRING: '"' ('\\' (["\\nrt] | 'u{' HEX_DIGIT+ '}') | ~["\\\r\n])* '"';
+// A closed string with an escape the language does not have. It is not part of
+// the syntax: LayoutTokenSource reports the escape by name, so that the rest
+// of the line is read as written.
+BAD_STRING: '"' ('\\' ~[\r\n] | ~["\\\r\n])* '"';
 IDENT: [a-zA-Z_] [a-zA-Z_0-9]*;
 NEWLINE: '\r\n' | '\n' | '\r' {
     // ANTLR advances physical line/column state only for LF. Bare CR is also
@@ -85,4 +95,7 @@ SPACE: [ ]+ -> channel(HIDDEN);
 TAB: '\t'; // LayoutTokenSource rejects tabs, including inline tabs.
 ERROR_CHAR: .; // LayoutTokenSource rejects unknown characters; never silently skip.
 fragment EXP: [eE] [+-]? DIGIT+;
+fragment DIGITS: DIGIT ('_'? DIGIT)*;
+fragment HEX_DIGITS: HEX_DIGIT ('_'? HEX_DIGIT)*;
 fragment DIGIT: [0-9];
+fragment HEX_DIGIT: [0-9a-fA-F];

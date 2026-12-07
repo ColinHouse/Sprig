@@ -21,9 +21,16 @@ public abstract class Expr extends Node {
         public final java.math.BigInteger value;
         public final String sourceText;
 
-        public IntLit(String sourceText) {
-            this.sourceText = sourceText;
-            this.value = new java.math.BigInteger(sourceText);
+        /**
+         * The token may be hexadecimal ({@code 0xFF}) and may hold digit
+         * separators ({@code 1_000}); {@code sourceText} is its value in plain
+         * decimal digits, which is what the checker and its messages read.
+         */
+        public IntLit(String token) {
+            String digits = token.replace("_", "");
+            this.value = digits.startsWith("0x") || digits.startsWith("0X")
+                    ? new java.math.BigInteger(digits.substring(2), 16) : new java.math.BigInteger(digits);
+            this.sourceText = this.value.toString();
         }
     }
 
@@ -31,9 +38,10 @@ public abstract class Expr extends Node {
         public final double value;
         public final String sourceText;
 
-        public FloatLit(String sourceText) {
-            this.sourceText = sourceText;
-            this.value = Double.parseDouble(sourceText);
+        /** The token may hold digit separators ({@code 1_000.5}); {@code sourceText} is without them. */
+        public FloatLit(String token) {
+            this.sourceText = token.replace("_", "");
+            this.value = Double.parseDouble(this.sourceText);
         }
     }
 

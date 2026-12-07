@@ -1,0 +1,81 @@
+# One branch for several cases (#250): the cases share a body and bind
+# nothing. Every case is still named exactly once; there is no wildcard.
+
+enum Day:
+    Mon
+    Tue
+    Wed
+    Thu
+    Fri
+    Sat
+    Sun
+
+variant Shape:
+    Circle(radius: Int)
+    Square(side: Int)
+    Dot
+    Line(length: Int)
+
+generic T:
+    variant Option:
+        Some(value: T)
+        None
+
+func kind(day: Day) -> String:
+    match day:
+        case Day.Sat, Day.Sun:
+            return "weekend"
+        case Day.Mon, Day.Tue, Day.Wed, Day.Thu:
+            return "workday"
+        case Day.Fri:
+            return "friday"
+
+# cases with a payload share a branch too, as long as it binds nothing
+func flat(shape: Shape) -> Bool:
+    match shape:
+        case Shape.Dot, Shape.Line:
+            return true
+        case Shape.Circle, Shape.Square:
+            return false
+
+# the expression form, next to branches that bind
+func area(shape: Shape) -> Int:
+    return match shape:
+        case Shape.Circle as circle:
+            circle.radius * circle.radius * 3
+        case Shape.Square as square:
+            square.side * square.side
+        case Shape.Dot, Shape.Line:
+            0
+
+func hours(day: Day) -> Int:
+    let open = match day:
+        case Day.Sat, Day.Sun:
+            4
+        case Day.Mon, Day.Tue, Day.Wed, Day.Thu, Day.Fri:
+            8
+    return open
+
+# every case of a generic variant in one branch
+func known(option: Option[String]) -> Bool:
+    match option:
+        case Option.Some, Option.None:
+            return true
+
+for day in [Day.Mon, Day.Fri, Day.Sat, Day.Sun]:
+    print(day + " " + kind(day) + " " + hours(day))
+for shape in [Shape.Circle(radius=2), Shape.Square(side=3), Shape.Dot, Shape.Line(length=5)]:
+    print(shape + " " + flat(shape) + " " + area(shape))
+print(known(Option[String].None))
+
+# a branch that does not return: its body runs once for the value's case
+var weekend = 0
+var total = 0
+for day in [Day.Sat, Day.Mon, Day.Sun, Day.Sun]:
+    match day:
+        case Day.Sat, Day.Sun:
+            weekend += 1
+        case Day.Mon, Day.Tue, Day.Wed, Day.Thu, Day.Fri:
+            pass
+    total += 1
+print(weekend + " of " + total)

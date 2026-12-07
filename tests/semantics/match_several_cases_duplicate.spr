@@ -1,0 +1,11 @@
+# A case named twice in one branch is a duplicate, as it is across branches (#250).
+enum Day:
+    Sat
+    Sun
+
+func rest(day: Day) -> Bool:
+    match day:
+        case Day.Sat, Day.Sat:
+            return true
+        case Day.Sun:
+            return false

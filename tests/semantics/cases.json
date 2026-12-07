@@ -945,5 +945,15 @@
     "source": "#226 review: a nullable type argument is Equatable through its base, so U? needs the same requires U does"
   },
   {"file": "parse_or_null_unchecked.spr", "expected_diagnostic": "SPR-TYPE-NULLABLE", "status": "implemented", "source": "#245: Decimal.parseOrNull returns Decimal?"},
-  {"file": "to_float_or_null_unchecked.spr", "expected_diagnostic": "SPR-TYPE-NULLABLE", "status": "implemented", "source": "#245: text.toFloatOrNull() returns Float?"}
+  {"file": "to_float_or_null_unchecked.spr", "expected_diagnostic": "SPR-TYPE-NULLABLE", "status": "implemented", "source": "#245: text.toFloatOrNull() returns Float?"},
+  {"file": "match_several_cases_binder.spr", "expected_diagnostic": "SPR-MATCH-SHARED-BINDER", "status": "implemented", "source": "#250: a branch for several cases binds nothing"},
+  {"file": "match_several_cases_duplicate.spr", "expected_diagnostic": "SPR-MATCH-DUPLICATE", "status": "implemented", "source": "#250: a case named twice in one branch"},
+  {"file": "match_several_cases_missing.spr", "expected_diagnostic": "SPR-MATCH-NONEXHAUSTIVE", "status": "implemented", "source": "#250: several cases in a branch are not a default"},
+  {"file": "match_several_cases_wrong_type.spr", "expected_diagnostic": "SPR-MATCH-WRONG-TYPE", "status": "implemented", "source": "#250: every case of a branch belongs to the matched type"},
+  {"file": "hex_literal_range.spr", "expected_diagnostic": "SPR-NUM-RANGE", "status": "implemented", "source": "#249: a hexadecimal literal has the Int range"},
+  {"file": "hex_literal_int32_range.spr", "expected_diagnostic": "SPR-NUM-RANGE", "status": "implemented", "source": "#249: a hexadecimal literal is a value, not a bit pattern"},
+  {"file": "modulo_assign_text.spr", "expected_diagnostic": "SPR-TYPE-OPERAND", "status": "implemented", "source": "#249: %= has the rules of %"},
+  {"file": "string_escape_surrogate.spr", "expected_diagnostic": "SPR-LEX-STRING", "status": "implemented", "source": "#249: \\u{...} names a Unicode scalar value"},
+  {"file": "string_escape_range.spr", "expected_diagnostic": "SPR-LEX-STRING", "status": "implemented", "source": "#249: \\u{...} names a Unicode scalar value"},
+  {"file": "string_escape_unknown.spr", "expected_diagnostic": "SPR-LEX-STRING", "status": "implemented", "source": "#249: an unknown escape"}
 ]

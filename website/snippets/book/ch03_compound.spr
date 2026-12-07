@@ -6,3 +6,5 @@ var count = 7
 count += 3
 count -= 1
 print(count)
+count %= 4
+print(count)

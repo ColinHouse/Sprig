@@ -1,0 +1,9 @@
+# A branch for several cases binds nothing (#250): the cases have different fields.
+variant Shape:
+    Circle(radius: Int)
+    Square(side: Int)
+
+func size(shape: Shape) -> Int:
+    match shape:
+        case Shape.Circle, Shape.Square as found:
+            return 1

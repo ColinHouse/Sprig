@@ -47,6 +47,7 @@ new behavior gets a new code. See also `sprig explain <code>`.
 | SPR-LEX-UNMATCHED | A closing delimiter has no matching opener. |
 | SPR-MATCH-DUPLICATE | A match branch repeats a case. |
 | SPR-MATCH-ENUM-BINDER | Payloadless enum cases cannot bind 'as name'. |
+| SPR-MATCH-SHARED-BINDER | A match branch that names several cases cannot bind 'as name'. |
 | SPR-MATCH-INFERENCE | An expression match needs an explicit result type because its branches establish no non-null type. |
 | SPR-MATCH-NONEXHAUSTIVE | Every enum/variant case must have a match branch; there is no default. |
 | SPR-MATCH-RESULT | An expression-match branch has an incompatible result type. |
