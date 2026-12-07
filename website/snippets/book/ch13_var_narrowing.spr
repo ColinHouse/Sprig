@@ -1,0 +1,24 @@
+class Node:
+    let label: String
+    let next: Node?
+
+func labels(head: Node?) -> String:
+    var out = ""
+    var node: Node? = head
+    while node != null:
+        out += node.label
+        node = node.next
+    return out
+
+func first_long(words: List[String]) -> String:
+    var found: String? = null
+    for word in words:
+        if found == null and word.length() > 3:
+            found = word
+    if found == null:
+        return "(none)"
+    return found.toUpperCase()
+
+print(labels(Node(label="a", next=Node(label="b", next=Node(label="c", next=null)))))
+print(first_long(["a", "bb", "cccc"]))
+print(first_long(["a"]))

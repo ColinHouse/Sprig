@@ -86,8 +86,12 @@ false: after `if count == null:`, an `elif verbose:` branch and the `else` use
 in a function body and at the top level alike; with a chain, the conditions of
 every branch that exits before the first one that can complete count. A name
 declared `T?` may be compared with `null` again while it is narrowed; the check
-is redundant and accepted. Only `let` bindings narrow; copy a `var` into a `let`
-to check it.
+is redundant and accepted. A `let`, a parameter and a loop variable always
+narrow. A `var` declared in a function, a method or a block narrows until its
+next assignment: a loop or a `try` block that assigns it keeps no check made
+before it, for its later passes or its `catch` and `finally` blocks. A
+module-level `var` and a field never narrow, since a call can assign them;
+copy one into a `let` to check it.
 `List[T]`/`Map[K,V]` are read-only; `MutableList`/`MutableMap` can change. A
 mutable collection goes where the read-only type is expected, as the same
 collection seen read-only (no copy; `toList()`/`toMap()` snapshot). The reverse

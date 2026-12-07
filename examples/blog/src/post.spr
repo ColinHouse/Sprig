@@ -96,15 +96,13 @@ func parse_post(file_name: String, source: String) -> Post throws ParseError:
             current.append(trimmed)
     if current.size() > 0:
         paragraphs.append(text.join(current, " "))
-    let found_title = title
-    if found_title == null:
+    if title == null:
         throw ParseError(message="missing 'title:' line in " + file_name, file=file_name)
-    let found_date = date
-    if found_date == null:
+    if date == null:
         throw ParseError(message="missing 'date:' line in " + file_name, file=file_name)
-    if found_date.length() != 10 or found_date[4] != "-" or found_date[7] != "-":
-        throw ParseError(message="date must be YYYY-MM-DD in " + file_name + ", got '" + found_date + "'", file=file_name)
-    return Post(slug=slug_of(file_name), title=found_title, date=found_date, paragraphs=paragraphs.toList())
+    if date.length() != 10 or date[4] != "-" or date[7] != "-":
+        throw ParseError(message="date must be YYYY-MM-DD in " + file_name + ", got '" + date + "'", file=file_name)
+    return Post(slug=slug_of(file_name), title=title, date=date, paragraphs=paragraphs.toList())
 
 func page(title: String, body: String) -> String:
     return "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>" + escape_html(title) + "</title>\n<link rel=\"stylesheet\" href=\"style.css\">\n</head>\n<body>\n" + body + "</body>\n</html>\n"

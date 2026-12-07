@@ -684,13 +684,13 @@
     "file": "if_expression_elif_narrowing.spr",
     "expected_diagnostic": "SPR-TYPE-OPERAND",
     "status": "implemented",
-    "source": "if expressions; #125: a var never narrows in an elif"
+    "source": "if expressions; #125: a module-level var never narrows in an elif"
   },
   {
     "file": "if_expression_else_after_elif.spr",
     "expected_diagnostic": "SPR-TYPE-NULLABLE",
     "status": "implemented",
-    "source": "if expressions; #125: a var never narrows in an else after an elif"
+    "source": "if expressions; #125: a module-level var never narrows in an else after an elif"
   },
   {
     "file": "toplevel_initializer_error_continues.spr",
@@ -955,5 +955,31 @@
   {"file": "modulo_assign_text.spr", "expected_diagnostic": "SPR-TYPE-OPERAND", "status": "implemented", "source": "#249: %= has the rules of %"},
   {"file": "string_escape_surrogate.spr", "expected_diagnostic": "SPR-LEX-STRING", "status": "implemented", "source": "#249: \\u{...} names a Unicode scalar value"},
   {"file": "string_escape_range.spr", "expected_diagnostic": "SPR-LEX-STRING", "status": "implemented", "source": "#249: \\u{...} names a Unicode scalar value"},
-  {"file": "string_escape_unknown.spr", "expected_diagnostic": "SPR-LEX-STRING", "status": "implemented", "source": "#249: an unknown escape"}
+  {"file": "string_escape_unknown.spr", "expected_diagnostic": "SPR-LEX-STRING", "status": "implemented", "source": "#249: an unknown escape"},
+  {"file": "var_narrowing_ends_at_assignment.spr", "expected_diagnostic": "SPR-TYPE-NULLABLE", "status": "implemented", "source": "#251: a check on a local var holds until its next assignment"},
+  {"file": "var_narrowing_assignment_does_not_narrow.spr", "expected_diagnostic": "SPR-TYPE-NULLABLE", "status": "implemented", "source": "#251: an assignment does not narrow, even of a non-null value"},
+  {"file": "var_narrowing_compound_ends.spr", "expected_diagnostic": "SPR-TYPE-NULLABLE", "status": "implemented", "source": "#251: a compound assignment is an assignment"},
+  {"file": "var_narrowing_loop_assigns.spr", "expected_diagnostic": "SPR-TYPE-NULLABLE", "status": "implemented", "source": "#251: a for loop that assigns the variable keeps no check made before it"},
+  {"file": "var_narrowing_while_assigns.spr", "expected_diagnostic": "SPR-TYPE-NULLABLE", "status": "implemented", "source": "#251: a while loop that assigns the variable keeps no check made before it"},
+  {"file": "var_narrowing_while_condition.spr", "expected_diagnostic": "SPR-TYPE-NULLABLE", "status": "implemented", "source": "#251: a while condition is read on every pass"},
+  {"file": "var_narrowing_nested_loop.spr", "expected_diagnostic": "SPR-TYPE-NULLABLE", "status": "implemented", "source": "#251: an assignment anywhere in a loop body counts, also in an inner loop"},
+  {"file": "var_narrowing_continue_assigns.spr", "expected_diagnostic": "SPR-TYPE-NULLABLE", "status": "implemented", "source": "#251: a branch that assigns and continues reaches the next pass"},
+  {"file": "var_narrowing_break_assigns.spr", "expected_diagnostic": "SPR-TYPE-NULLABLE", "status": "implemented", "source": "#251: a branch that assigns and breaks reaches the code after the loop"},
+  {"file": "var_narrowing_branch_assigns.spr", "expected_diagnostic": "SPR-TYPE-NULLABLE", "status": "implemented", "source": "#251: after an if, the check holds only if every branch that continues kept it"},
+  {"file": "var_narrowing_elif_assigns.spr", "expected_diagnostic": "SPR-TYPE-NULLABLE", "status": "implemented", "source": "#251: an early exit narrows only if no continuing branch assigns the variable"},
+  {"file": "var_narrowing_else_assigns.spr", "expected_diagnostic": "SPR-TYPE-NULLABLE", "status": "implemented", "source": "#251: an early exit narrows only if no continuing branch assigns the variable"},
+  {"file": "var_narrowing_match_assigns.spr", "expected_diagnostic": "SPR-TYPE-NULLABLE", "status": "implemented", "source": "#251: after a match, the check holds only if every branch that continues kept it"},
+  {"file": "var_narrowing_try_assigns_catch.spr", "expected_diagnostic": "SPR-TYPE-NULLABLE", "status": "implemented", "source": "#251: a catch block keeps no check for a variable the try block assigns"},
+  {"file": "var_narrowing_try_assigns_finally.spr", "expected_diagnostic": "SPR-TYPE-NULLABLE", "status": "implemented", "source": "#251: a finally block keeps no check for a variable the try block assigns"},
+  {"file": "var_narrowing_catch_assigns_finally.spr", "expected_diagnostic": "SPR-TYPE-NULLABLE", "status": "implemented", "source": "#251: a finally block keeps no check for a variable a catch block assigns"},
+  {"file": "var_narrowing_leaving_branch_in_try.spr", "expected_diagnostic": "SPR-TYPE-NULLABLE", "status": "implemented", "source": "#251: a branch that assigns and leaves can still reach a catch block"},
+  {"file": "var_narrowing_module_var.spr", "expected_diagnostic": "SPR-TYPE-NULLABLE", "status": "implemented", "source": "#251: a module-level var never narrows: a function can assign it"},
+  {"file": "var_narrowing_field.spr", "expected_diagnostic": "SPR-TYPE-NULLABLE", "status": "implemented", "source": "#251: a field never narrows: a method can assign it"},
+  {"file": "var_narrowing_leaving_branch_in_catch.spr", "expected_diagnostic": "SPR-TYPE-NULLABLE", "status": "implemented", "source": "#251: a finally block runs after a catch branch that assigns and returns"},
+  {"file": "var_narrowing_leaving_branch_before_finally.spr", "expected_diagnostic": "SPR-TYPE-NULLABLE", "status": "implemented", "source": "#251: a finally block runs after a try branch that assigns and returns"},
+  {"file": "var_narrowing_nested_branch_assigns.spr", "expected_diagnostic": "SPR-TYPE-NULLABLE", "status": "implemented", "source": "#251: an assignment in a nested branch that continues reaches the code after both ifs"},
+  {"file": "var_narrowing_finally_assigns.spr", "expected_diagnostic": "SPR-TYPE-NULLABLE", "status": "implemented", "source": "#251: a finally block that assigns the variable ends the check for the code after the try"},
+  {"file": "var_narrowing_catch_assigns.spr", "expected_diagnostic": "SPR-TYPE-NULLABLE", "status": "implemented", "source": "#251: a catch block that assigns the variable ends the check for the code after the try"},
+  {"file": "var_narrowing_inner_finally_assigns.spr", "expected_diagnostic": "SPR-TYPE-NULLABLE", "status": "implemented", "source": "#251: an assignment in an inner finally block counts for the outer catch block"},
+  {"file": "var_narrowing_assigned_in_pass.spr", "expected_diagnostic": "SPR-TYPE-NULLABLE", "status": "implemented", "source": "#251: the loop condition checks the variable once for each pass"}
 ]

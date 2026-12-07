@@ -486,8 +486,39 @@ def escape_reports_once():
         check("escape-in-an-unclosed-string-is-unterminated", messages == ["Unterminated string literal"], messages)
 
 
+# Each file under tests/semantics that a local var's check must not reach, with the
+# line of its one use that needs the check (#251).
+VAR_NARROWING_REJECTED = {
+    "ends_at_assignment": 6, "assignment_does_not_narrow": 5, "compound_ends": 7,
+    "loop_assigns": 8, "while_assigns": 8, "while_condition": 7, "nested_loop": 8,
+    "continue_assigns": 12, "break_assigns": 11,
+    "branch_assigns": 8, "elif_assigns": 8, "else_assigns": 10, "match_assigns": 15,
+    "try_assigns_catch": 15, "try_assigns_finally": 14, "catch_assigns_finally": 15,
+    "leaving_branch_in_try": 17, "leaving_branch_in_catch": 17, "leaving_branch_before_finally": 16,
+    "module_var": 9, "field": 11,
+    "nested_branch_assigns": 12, "finally_assigns": 13, "catch_assigns": 13, "inner_finally_assigns": 15,
+    "assigned_in_pass": 10,
+}
+
+
+def local_var_narrowing_rejections():
+    """A check on a local var ends where an assignment can reach the use (#251).
+
+    The semantic cases assert the code; a wrong program that is rejected for another
+    reason, or on another line, would still pass there. Here each file has exactly one
+    diagnostic, on the line of the use, so every other read in it is an accepted one."""
+    for name, line in VAR_NARROWING_REJECTED.items():
+        checked = run("check", "--json", ROOT / "tests" / "semantics" / f"var_narrowing_{name}.spr")
+        try:
+            found = [(d["code"], d["range"]["start"]["line"] + 1) for d in json.loads(checked.stdout)["diagnostics"]]
+        except (json.JSONDecodeError, KeyError, TypeError):
+            found = checked.stdout + checked.stderr
+        check(f"local-var-narrowing-rejects-{name.replace('_', '-')}", found == [("SPR-TYPE-NULLABLE", line)], found)
+
+
 def main():
     byte_order_mark()
+    local_var_narrowing_rejections()
     escape_reports_once()
     sealed_variant_lowering()
     yield_values_never_start_with_a_parenthesis()

@@ -1,4 +1,5 @@
-# Only immutable names narrow in an elif chain, as in a then branch.
+# A module-level var never narrows, in an elif chain as in a then branch: any
+# function can assign it. (A var in a function narrows until its next assignment.)
 var count: Int? = 3
 if count == null:
     print("none")

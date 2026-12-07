@@ -217,12 +217,34 @@ CASES = [
      "sum.toFloatExact() / count.toFloatExact()"),
     ("nullable-operand", "let n = \"3\".toIntOrNull()\nprint(n + 1)\n", "SPR-TYPE-NULLABLE", "check it first with 'if n != null:'"),
     ("nullable-ordering", "let n = \"3\".toIntOrNull()\nif n > 2:\n    print(1)\n", "SPR-TYPE-OPERAND", "'if n != null:'"),
-    ("nullable-var", "var v = \"3\".toIntOrNull()\nprint(v + 1)\n", "SPR-TYPE-NULLABLE", "a var never narrows"),
+    # A module-level var and a field never narrow; a local var narrows until its next
+    # assignment, and the hint says what ended a check that was made (#251).
+    ("nullable-var", "var v = \"3\".toIntOrNull()\nprint(v + 1)\n", "SPR-TYPE-NULLABLE",
+     "v is a module-level var, which any function can assign, so it never narrows"),
+    ("nullable-var-field", "class Box:\n    var word: String? = null\n    func size() -> Int:\n"
+     "        if word != null:\n            return word.length()\n        return 0\n", "SPR-TYPE-NULLABLE",
+     "word is a var field, which any method can assign, so it never narrows"),
+    ("nullable-local-var-unchecked", "func f() -> Int:\n    var v = \"3\".toIntOrNull()\n    return v + 1\n",
+     "SPR-TYPE-NULLABLE", "Check it first with 'if v != null:'; the check holds until v is assigned again."),
+    ("nullable-local-var-assigned-since", "func f(s: String?) -> Int:\n    var w = s\n    if w == null:\n"
+     "        return 0\n    w = s\n    return w.length()\n", "SPR-TYPE-NULLABLE",
+     "w was checked, but it is assigned after the check"),
+    ("nullable-local-var-loop", "func f(s: String?) -> Int:\n    var w = s\n    var n = 0\n    if w == null:\n"
+     "        return 0\n    for i in range(2):\n        n += w.length()\n        w = null\n    return n\n",
+     "SPR-TYPE-NULLABLE", "w was checked, but the loop assigns it"),
+    ("nullable-local-var-try", "func g() -> Unit throws Error:\n    throw Error(\"x\")\nfunc f(s: String?) -> Int:\n"
+     "    var w = s\n    if w == null:\n        return 0\n    try:\n        w = null\n        g()\n"
+     "    catch e: Error:\n        return w.length()\n    return 1\n", "SPR-TYPE-NULLABLE",
+     "w was checked, but the try block assigns it"),
+    ("nullable-local-var-argument", "func use(text: String) -> Int:\n    return text.length()\n"
+     "func f(s: String?) -> Int:\n    var w = s\n    return use(w)\n", "SPR-TYPE-NULLABLE",
+     "Check it first with 'if w != null:'"),
     ("nullable-var-in-while-element", "import \"@std/concurrent.spr\" as concurrent\n"
      "let words = concurrent.channel[String](4)\nwords.send(\"a\")\nwords.close()\n"
      "let seen: MutableList[String] = []\nvar next = words.receive()\nwhile next != null:\n"
      "    seen.append(next)\n    next = words.receive()\n",
-     "SPR-TYPE-NULLABLE", "next is a var, which never narrows; copy it into a let (`let word = next`) and check `word`"),
+     "SPR-TYPE-NULLABLE", "next is a module-level var, which any function can assign, so it never narrows: "
+     "copy it into a let (let current = next)"),
     ("module-member", "import \"@std/text.spr\" as text\nprint(text.format(\"a\"))\n", "SPR-NAME-UNRESOLVED",
      "Module 'text' has: join"),
     ("read-only-list", "let words: MutableList[String] = \"a b\".split(\" \")\n", "SPR-TYPE-ASSIGN", "toMutableList()"),
@@ -230,7 +252,7 @@ CASES = [
     ("int-conversion", "let n = Int(\"3\")\n", "SPR-TYPE-NOT-CALLABLE", "toIntOrNull()"),
     ("string-conversion", "let s = String(3)\n", "SPR-TYPE-NOT-CALLABLE", "toString()"),
     ("java-result-join", "import java.time.LocalDate as LocalDate\n\nprint(\"year \" + LocalDate.of(2024, 1, 2))\n",
-     "SPR-TYPE-NULLABLE", "only a let narrows"),
+     "SPR-TYPE-NULLABLE", "a check narrows a name, not a call, a field or an index: write 'let value = "),
     ("nullable-var-compound-join", "var s: String? = \"a\"\ns += \"b\"\n", "SPR-TYPE-NULLABLE", "s may be null"),
     ("nullable-join", "let n = \"x\".toIntOrNull()\nprint(\"n=\" + n)\n", "SPR-TYPE-NULLABLE",
      "check it first with 'if n != null:'"),

@@ -4,10 +4,10 @@ In this chapter you will learn:
 
 - the difference between `Int` and `Int?`: the latter may hold a value, or `null`;
 - **narrowing**: where the compiler believes you have checked for `null`;
-- that only `let` bindings, parameters and loop variables narrow, and what to do about `var`s and fields;
+- that `let` bindings, parameters and loop variables always narrow, that a `var` in a function narrows until its next assignment, and what to do about module-level `var`s and fields;
 - that `continue` and `break` narrow too;
 - `or_else` from `@std/nulls` and what it means that its fallback is evaluated eagerly;
-- three deliberate mistakes: using a value without checking, narrowing a `var`, and putting `null` into an `Int`.
+- a few deliberate mistakes: using a value without checking, assigning after the check, narrowing a module-level `var`, and putting `null` into an `Int`.
 
 ## 13.1 A value that may be missing: the question-mark type
 
@@ -79,22 +79,51 @@ hi
 3. **The right side of `and`.** In `value != null and value > 0`, the right side only runs when the left is true, so `value` has a value there. `first_positive(5)` is `true`, `first_positive(none)` is `false`.
 4. **The right side of `or`.** In `text == null or text.length() == 0`, the right side only runs when `text` is not `null`. `label("")` prints `empty`, `label("hi")` prints `hi`.
 
-All of this has one condition: the name being checked must be **unchangeable** — a `let` binding, a parameter or a loop variable. `describe`'s `count` is a parameter; `double`'s `value` is too.
+A `let` binding, a parameter and a loop variable never change, so a check on one of them always holds. `describe`'s `count` is a parameter; `double`'s `value` is too. A `var` comes in two kinds, which the next section covers.
 
-## 13.4 Deliberate mistake: a `var` does not narrow
+## 13.4 A `var` narrows until its next assignment
 
-With the same check, a `var` is refused:
+A `var` inside a function narrows too, for a while: from the check until the **next assignment** to it.
+
+<<< @/snippets/book/ch13_var_narrowing.spr
+
+```text
+abc
+CCCC
+(none)
+```
+
+- `labels` walks a linked list one node at a time. `while node != null:` checks on every pass, so the body can use `node.label` and `node.next` directly. `node = node.next` is an assignment, so this pass's check ends there, and the loop condition checks again for the next pass.
+- `first_long` searches in the loop and checks `found == null` once afterwards. After the early return, `found` is a `String` and `toUpperCase()` can be called on it.
+
+Why does this work for a `var` in a function? Only that function can change it: no other function reaches a local variable, and a lambda can't capture a local `var`. So the compiler sees every assignment between the check and the use.
+
+### Deliberate mistake: assigning after the check
+
+<<< @/snippets/book/ch13_var_assigned.spr
+
+```text
+SPR-TYPE-NULLABLE [TYPE] main.spr:6:17: Cannot access 'length' on a value that may be null (receiver type String?)
+  hint: word was checked, but it is assigned after the check, and a check holds until the next assignment: check it again here, or keep the checked value in a let.
+```
+
+After `word = second`, `word` may be `null` again, so check again before using it. That's the whole rule: an assignment ends the check, even when the assigned value plainly isn't `null`. Loops and `try` follow the same rule:
+
+- If a loop's body assigns the variable anywhere, a check made before the loop doesn't hold inside it, because the second pass reads what the first one assigned.
+- If a `try` block assigns it, the check doesn't hold in `catch` or `finally`, because an error can leave the `try` block after any of its lines.
+
+### Deliberate mistake: a module-level `var`
 
 <<< @/snippets/book/ch08_var_narrowing.spr
 
 ```text
 SPR-TYPE-NULLABLE [TYPE] main.spr:3:11: Operator '+' cannot use a value that may be null (expected non-null operands, actual Int? and Int)
-  hint: count may be null (Int?), and a var never narrows: copy it into a let (let current = count), check 'if current != null:', and use current inside that block.
+  hint: count may be null (Int?). count is a module-level var, which any function can assign, so it never narrows: copy it into a let (let current = count), check 'if current != null:', and use current inside that block.
 ```
 
-Why? A `var` may have been changed somewhere between the check and the use (for example by a function call that modifies it). The compiler assumes nothing. The fix is the hint's: first `let current = count`, then check `current`.
+This `count` is written outside any function, so it belongs to the whole module and any function can change it. One function call between the check and the use is enough to change it, so the compiler assumes nothing. The fix is the hint's: first `let current = count`, then check `current`.
 
-**Class fields behave the same way**: a field does not narrow either, and the compiler's hint is the same one it gives for a `var`: copy it into a `let` first. This is one more reason chapter 3 suggested `let` as the default.
+**Class fields behave the same way**: any method can assign a field, so a field doesn't narrow either, and the hint again says to copy it into a `let` first. This is one more reason chapter 3 suggested `let` as the default.
 
 ## 13.5 Deliberate mistake: putting `null` into an `Int`
 
@@ -169,7 +198,7 @@ This "eager" evaluation means that if the second argument is expensive, or has a
 
 - `T?` may be `null`; `T` always has a value; the two are not interchangeable, and `null` cannot go into a type without the question mark.
 - The four narrowing positions: early return, an `if != null` branch (with `elif`/`else`), the right of `and`, the right of `or`; `continue` and `break` narrow too.
-- Only unchangeable names (`let`, parameters, loop variables) narrow; copy a `var` or a field into a `let` before checking it.
+- `let` bindings, parameters and loop variables always narrow; a `var` in a function narrows until its next assignment; a module-level `var` or a field doesn't narrow, so copy it into a `let` before checking it.
 - There is no `?.` and no `??`; defaults come from `nulls.or_else` (whose second argument is always evaluated), and "must have a value" from `nulls.require`.
 
 ## Exercises
@@ -205,7 +234,7 @@ hello
 ```
 :::
 
-**Exercise 4 (fix the `var`).** This does not compile; make it print `40`:
+**Exercise 4 (a module-level `var`).** This is written outside any function and does not compile; make it print `40`:
 
 ```sprig
 var maybe: Int? = 4
@@ -220,7 +249,7 @@ if maybe != null:
 40
 ```
 
-Read `maybe` into `let value = maybe`, then check `value != null`.
+`maybe` is a module-level `var`, which doesn't narrow. Read it into `let value = maybe`, then check `value != null`.
 :::
 
 Next chapter: [Handling errors](/en/tutorial/ch14-errors).

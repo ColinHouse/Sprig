@@ -1,0 +1,11 @@
+# The loop condition checks the variable at the start of a pass; an assignment
+# later in the pass ends that check (#251).
+func count(start: String?) -> Int:
+    var word: String? = start
+    var passes = 0
+    while word != null:
+        passes += 1
+        if passes > 2:
+            word = null
+        passes += word.length()
+    return passes

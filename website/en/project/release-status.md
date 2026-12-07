@@ -46,7 +46,8 @@ On `main` and not in v0.9.0-beta.1 yet:
 - a source file with a UTF-8 byte order mark compiles;
 - the errors for `not in`, `?.`, `??` and `for i, x in` say how to write it in Sprig;
 - numbers can be written `1_000_000` and `0xFF`, a string can name a character by its code point with `\u{1F600}`, and compound assignment gains `%=`; a wrong escape is reported by name, with what to write instead;
-- one `match` branch can name several cases: `case Day.Sat, Day.Sun:`.
+- one `match` branch can name several cases: `case Day.Sat, Day.Sun:`;
+- a null check narrows a `var` in a function until its next assignment, so a loop like `while node != null:` needs no copy into a `let`; a module-level `var` and a field still never narrow.
 
 ## How it was verified
 

@@ -63,7 +63,9 @@ earlier condition false, its own condition included; the `else` sees every
 condition false. After `if value == null:`, an `elif value > 100:` branch and
 the `else` use `value` as non-null. A name declared `T?` may still be compared
 with `null` while it is narrowed (`elif value != null and value > 100:`); the
-check is redundant and accepted. Only immutable bindings narrow.
+check is redundant and accepted. Immutable bindings narrow, and so does a
+local `var` (no assignment can occur inside an expression); a module-level
+`var` and a field do not.
 
 Result typing is the expression-match typing. An expected type (an annotation,
 an assignment target, a return type or a lambda's expected result) checks every

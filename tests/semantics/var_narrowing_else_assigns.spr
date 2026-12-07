@@ -1,0 +1,10 @@
+# The same when the else assigns it (#251).
+func size(start: String?, keep: Bool) -> Int:
+    var word: String? = start
+    if word == null:
+        return 0
+    elif keep:
+        pass
+    else:
+        word = null
+    return word.length()

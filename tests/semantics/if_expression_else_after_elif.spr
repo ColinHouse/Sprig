@@ -1,5 +1,5 @@
 # The else sees every condition false, so after `if name == null` the else
-# uses name as String. Only immutable names narrow: a var stays String?.
+# uses name as String. A module-level var never narrows: it stays String?.
 var name: String? = "Ada"
 let greeting = if name == null:
     "Hello"

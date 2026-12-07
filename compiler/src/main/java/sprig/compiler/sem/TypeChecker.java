@@ -136,6 +136,42 @@ public final class TypeChecker {
     private int loopDepth;
     private int lambdaDepth;
     private final Deque<Map<Symbol, Type>> narrowing = new ArrayDeque<>();
+    /**
+     * What an assignment to a local var took out of {@link #narrowing}, in
+     * order, so that it can be put back for code the assignment does not
+     * reach: the other branches of an if or a match, and what follows a
+     * branch that leaves. See {@link #forget}.
+     */
+    private final List<Forgotten> forgotten = new ArrayList<>();
+    /** The local vars assigned in the branch being checked, innermost first. */
+    private final Deque<Set<Symbol>> assignedInBranch = new ArrayDeque<>();
+    /** Why a local var that was checked no longer narrows, for the hint of a use that needs the check. */
+    private final Map<Symbol, Forgotten> staleChecks = new HashMap<>();
+
+    /** A fact about a local var that an assignment ended: where it stood, and what ended it. */
+    private static final class Forgotten {
+        final Map<Symbol, Type> frame;
+        final Symbol symbol;
+        final Type type;
+        /** Its place among everything forgotten in this body, to tell what a try block ended. */
+        final int order;
+        String why;
+
+        Forgotten(Map<Symbol, Type> frame, Symbol symbol, Type type, int order, String why) {
+            this.frame = frame;
+            this.symbol = symbol;
+            this.type = type;
+            this.order = order;
+            this.why = why;
+        }
+    }
+
+    private int forgottenCount;
+
+    private static final String ASSIGNED_SINCE = "it is assigned after the check, and a check holds until the next assignment";
+    private static final String ASSIGNED_IN_LOOP = "the loop assigns it, and a later pass reads what an earlier one assigned";
+    private static final String ASSIGNED_IN_TRY = "the try block assigns it, and an error can leave that block after any statement";
+    private static final String ASSIGNED_IN_CATCH = "a catch block assigns it, and the finally block runs after that block too";
     private final Deque<List<Type>> caughtStack = new ArrayDeque<>();
     /** Per open try, innermost first: the types its block can throw that no inner catch handles. */
     private final Deque<List<Type>> tryThrown = new ArrayDeque<>();
@@ -274,7 +310,7 @@ public final class TypeChecker {
         currentClass = null;
         activeTypeParams = Map.of();
         loopDepth = 0;
-        narrowing.clear();
+        clearNarrowing();
         caughtStack.clear();
         tryThrown.clear();
         effectCollectors.clear();
@@ -349,7 +385,7 @@ public final class TypeChecker {
         currentFunction = null;
         currentClass = owner;
         activeTypeParams = owner.typeParamTypes;
-        narrowing.clear();
+        clearNarrowing();
         caughtStack.clear();
         tryThrown.clear();
         List<Type> effects = new ArrayList<>();
@@ -447,7 +483,7 @@ public final class TypeChecker {
         currentClass = owner;
         activeTypeParams = func.typeParamTypes;
         loopDepth = 0;
-        narrowing.clear();
+        clearNarrowing();
         caughtStack.clear();
         tryThrown.clear();
         escaping = new ArrayList<>();
@@ -507,6 +543,8 @@ public final class TypeChecker {
         } else if (stmt instanceof Stmt.IfStmt ifStmt) {
             checkIf(ifStmt);
         } else if (stmt instanceof Stmt.WhileStmt whileStmt) {
+            // The condition and the body run again after the body's assignments.
+            forgetAssignedIn(whileStmt.body, ASSIGNED_IN_LOOP);
             checkCondition(whileStmt.cond);
             loopDepth++;
             narrowing.push(narrowTrue(whileStmt.cond));
@@ -560,11 +598,23 @@ public final class TypeChecker {
             varDecl.symbol.type = initType;
         } else {
             Type initType = checkExpr(varDecl.init, declared);
-            requireAssignable(declared, initType, varDecl.init.span, Codes.TYPE_ASSIGN, "initializer");
+            requireAssignable(declared, initType, varDecl.init.span, Codes.TYPE_ASSIGN, "initializer", varDecl.init);
         }
     }
 
     private void checkAssign(Stmt.Assign assign) {
+        try {
+            checkAssignment(assign);
+        } finally {
+            // The value is read before the variable changes: a check on a
+            // local var holds for the right-hand side and ends here.
+            if (assign.target instanceof Expr.Name name) {
+                forget(name.symbol, ASSIGNED_SINCE);
+            }
+        }
+    }
+
+    private void checkAssignment(Stmt.Assign assign) {
         Expr target = assign.target;
         Type targetType = null;
         Type javaWriteType = null; // a Java field whose write type differs from its read type
@@ -693,18 +743,26 @@ public final class TypeChecker {
                     && valueType == NativeType.INT) {
                 return; // an Int written to an int/Integer Java field narrows with a run-time check
             }
-            requireAssignable(targetType, valueType, assign.value.span, Codes.TYPE_ASSIGN, "assignment");
+            requireAssignable(targetType, valueType, assign.value.span, Codes.TYPE_ASSIGN, "assignment", assign.value);
         } else {
             String op = assign.op.substring(0, 1);
+            // `x += v` is `x = x + v`: the operation reads x as a use of the name
+            // does, so a local var that was checked for null reads as checked,
+            // and the result is assigned to the variable's declared type.
+            Type operandType = targetType;
+            if (target instanceof Expr.Name name && narrowsUntilAssigned(name.symbol)) {
+                operandType = narrowedType(name.symbol);
+                name.type = operandType;
+            }
             // The left-hand side supplies the context, exactly like plain `=`
             // and arithmetic: `Int32 += 1` follows the same literal rule as
-            // `x = x + 1`. Variables still never narrow implicitly. A String's
+            // `x = x + 1`. Numbers still never narrow implicitly. A String's
             // `+=` joins its operand instead, so an if or match expression there
             // is a join operand, typed on its own as `s += 2` is.
-            boolean joined = op.equals("+") && targetType == NativeType.STRING
+            boolean joined = op.equals("+") && operandType == NativeType.STRING
                     && (assign.value instanceof Expr.If || assign.value instanceof Expr.Match);
-            Type valueType = checkExpr(assign.value, joined ? null : targetType);
-            Type result = checkArithmetic(op, targetType, valueType, assign.span, true, target, assign.value);
+            Type valueType = checkExpr(assign.value, joined ? null : operandType);
+            Type result = checkArithmetic(op, operandType, valueType, assign.span, true, target, assign.value);
             requireAssignable(targetType, result, assign.value.span, Codes.TYPE_ASSIGN, "assignment");
         }
     }
@@ -740,20 +798,23 @@ public final class TypeChecker {
             }
             return;
         }
-        requireAssignable(expected, actual, ret.value.span, Codes.TYPE_RETURN, "return");
+        requireAssignable(expected, actual, ret.value.span, Codes.TYPE_RETURN, "return", ret.value);
     }
 
     /**
      * An if chain narrows by every condition that is known to be false on
      * the way to a branch: each {@code elif}, its condition included, and the
      * {@code else} see every earlier condition false, in addition to what
-     * their own condition establishes. Only immutable names narrow, so a
-     * condition's result does not change between the branches.
+     * their own condition establishes. A condition's result does not change
+     * between the branches: an immutable name never changes, and a local var
+     * changes only by an assignment, which no condition holds.
      */
     private void checkIf(Stmt.IfStmt ifStmt) {
+        // The local vars assigned by a branch that can reach the code after the chain.
+        Set<Symbol> assignedOnTheWay = new LinkedHashSet<>();
         checkCondition(ifStmt.cond);
         narrowing.push(narrowTrue(ifStmt.cond));
-        checkSequence(ifStmt.thenBody);
+        checkBranch(ifStmt.thenBody, assignedOnTheWay);
         narrowing.pop();
         Map<Symbol, Type> earlierFalse = narrowFalse(ifStmt.cond);
         for (Stmt.IfStmt.Elif elif : ifStmt.elifs) {
@@ -763,22 +824,25 @@ public final class TypeChecker {
             Map<Symbol, Type> branch = new HashMap<>(earlierFalse);
             branch.putAll(narrowTrue(elif.cond));
             narrowing.push(branch);
-            checkSequence(elif.body);
+            checkBranch(elif.body, assignedOnTheWay);
             narrowing.pop();
             earlierFalse = new HashMap<>(earlierFalse);
             earlierFalse.putAll(narrowFalse(elif.cond));
         }
         if (ifStmt.elseBody != null) {
-            narrowing.push(earlierFalse);
-            checkSequence(ifStmt.elseBody);
+            narrowing.push(new HashMap<>(earlierFalse));
+            checkBranch(ifStmt.elseBody, assignedOnTheWay);
             narrowing.pop();
         }
+        forgetAll(assignedOnTheWay, ASSIGNED_SINCE);
         // Early-exit narrowing: if (x == null) { ...exits... } -> x is non-null
         // after the statement. With a chain, the code after it was reached
         // through the first branch whose body can complete, or through no
-        // branch at all, so every condition before that branch was false.
+        // branch at all, so every condition before that branch was false. A
+        // local var that such a branch assigns is no longer what the
+        // condition read.
         if (!narrowing.isEmpty()) {
-            Map<Symbol, Type> after = narrowing.peek();
+            Map<Symbol, Type> after = new HashMap<>();
             if (definitelyExitsSequence(ifStmt.thenBody)) {
                 after.putAll(narrowFalse(ifStmt.cond));
                 for (Stmt.IfStmt.Elif elif : ifStmt.elifs) {
@@ -788,7 +852,170 @@ public final class TypeChecker {
                     after.putAll(narrowFalse(elif.cond));
                 }
             }
+            after.keySet().removeAll(assignedOnTheWay);
+            narrowing.peek().putAll(after);
         }
+    }
+
+    /**
+     * Checks one branch of an if or a match statement. The branches are
+     * alternatives, so what this one assigns ends no check for the next one:
+     * the facts its assignments removed are put back, and the local vars it
+     * assigned are added to {@code assignedOnTheWay} when the branch can reach
+     * the code after the statement. A branch that always leaves (return,
+     * throw, break, continue) adds nothing: a loop has already forgotten what
+     * its body assigns, and a try block does so for its catch blocks.
+     */
+    private void checkBranch(List<Stmt> body, Set<Symbol> assignedOnTheWay) {
+        int mark = forgotten.size();
+        Set<Symbol> assigned = new LinkedHashSet<>();
+        assignedInBranch.push(assigned);
+        try {
+            checkSequence(body);
+        } finally {
+            assignedInBranch.pop();
+        }
+        while (forgotten.size() > mark) {
+            Forgotten fact = forgotten.remove(forgotten.size() - 1);
+            fact.frame.put(fact.symbol, fact.type);
+            if (staleChecks.get(fact.symbol) == fact) {
+                staleChecks.remove(fact.symbol);
+            }
+        }
+        if (!definitelyExitsSequence(body)) {
+            assignedOnTheWay.addAll(assigned);
+        }
+    }
+
+    /**
+     * An assignment to a local var ends every check made on it. Nothing else
+     * can: no other function reaches a local, and a lambda cannot capture a
+     * local var (SPR-TYPE-CAPTURE), so between a check and a use only the
+     * statements in between assign it, and each of them comes through here.
+     */
+    private void forget(Symbol symbol, String why) {
+        if (!narrowsUntilAssigned(symbol)) {
+            return;
+        }
+        if (!assignedInBranch.isEmpty()) {
+            assignedInBranch.peek().add(symbol);
+        }
+        for (Map<Symbol, Type> frame : narrowing) {
+            Type narrowed = frame.remove(symbol);
+            if (narrowed != null) {
+                Forgotten fact = new Forgotten(frame, symbol, narrowed, forgottenCount++, why);
+                forgotten.add(fact);
+                staleChecks.put(symbol, fact);
+            }
+        }
+    }
+
+    private void forgetAll(Set<Symbol> symbols, String why) {
+        for (Symbol symbol : symbols) {
+            forget(symbol, why);
+        }
+    }
+
+    /** Ends the checks on every local var that the statements assign, at any depth. */
+    private void forgetAssignedIn(List<Stmt> body, String why) {
+        forgetAssignedIn(body, why, Integer.MAX_VALUE);
+    }
+
+    /**
+     * As above, for statements that have been checked: a check that one of
+     * them ended, from {@code since} on, is reported with this reason, which
+     * says more than the assignment alone.
+     */
+    private void forgetAssignedIn(List<Stmt> body, String why, int since) {
+        Set<Symbol> assigned = new LinkedHashSet<>();
+        collectAssignedLocals(body, assigned);
+        forgetAll(assigned, why);
+        for (Symbol symbol : assigned) {
+            Forgotten stale = staleChecks.get(symbol);
+            if (stale != null && stale.order >= since) {
+                stale.why = why;
+            }
+        }
+    }
+
+    private static void collectAssignedLocals(List<Stmt> body, Set<Symbol> out) {
+        for (Stmt stmt : body) {
+            if (stmt instanceof Stmt.Assign assign) {
+                if (assign.target instanceof Expr.Name name && narrowsUntilAssigned(name.symbol)) {
+                    out.add(name.symbol);
+                }
+            } else if (stmt instanceof Stmt.IfStmt ifStmt) {
+                collectAssignedLocals(ifStmt.thenBody, out);
+                for (Stmt.IfStmt.Elif elif : ifStmt.elifs) {
+                    collectAssignedLocals(elif.body, out);
+                }
+                if (ifStmt.elseBody != null) {
+                    collectAssignedLocals(ifStmt.elseBody, out);
+                }
+            } else if (stmt instanceof Stmt.WhileStmt whileStmt) {
+                collectAssignedLocals(whileStmt.body, out);
+            } else if (stmt instanceof Stmt.ForStmt forStmt) {
+                collectAssignedLocals(forStmt.body, out);
+            } else if (stmt instanceof Stmt.Try tryStmt) {
+                collectAssignedLocals(tryStmt.body, out);
+                for (Stmt.Try.CatchClause clause : tryStmt.catches) {
+                    collectAssignedLocals(clause.body, out);
+                }
+                if (tryStmt.finallyBody != null) {
+                    collectAssignedLocals(tryStmt.finallyBody, out);
+                }
+            } else if (stmt instanceof Stmt.Match match) {
+                for (Stmt.Match.Branch branch : match.branches) {
+                    collectAssignedLocals(branch.body, out);
+                }
+            }
+        }
+    }
+
+    /** A var declared in a function, a method or a block: a null check narrows it until its next assignment. */
+    private static boolean narrowsUntilAssigned(Symbol symbol) {
+        return symbol != null && symbol.mutable && symbol.kind == Symbol.Kind.LOCAL;
+    }
+
+    /**
+     * What to do about a var that may be null where its value is needed, or
+     * null when the expression is not the name of a var. A module-level var
+     * and a field never narrow; a local var narrows until its next
+     * assignment, so the hint says what ended a check that was made.
+     */
+    private String nullableVarHint(Expr expr) {
+        if (!(expr instanceof Expr.Name name) || name.symbol == null || !name.symbol.mutable) {
+            return null;
+        }
+        Symbol symbol = name.symbol;
+        String copied = name.name.equals("current") ? "value" : "current";
+        String copy = "copy it into a let (let " + copied + " = " + name.name + "), check 'if " + copied
+                + " != null:', and use " + copied + " inside that block.";
+        if (symbol.kind == Symbol.Kind.TOP_VAR) {
+            return name.name + " is a module-level var, which any function can assign, so it never narrows: " + copy;
+        }
+        if (!narrowsUntilAssigned(symbol)) {
+            return name.name + " is a var field, which any method can assign, so it never narrows: " + copy;
+        }
+        Forgotten stale = staleChecks.get(symbol);
+        if (stale != null) {
+            for (Map<Symbol, Type> frame : narrowing) {
+                if (frame == stale.frame) {
+                    return name.name + " was checked, but " + stale.why
+                            + ": check it again here, or keep the checked value in a let.";
+                }
+            }
+        }
+        return "Check it first with 'if " + name.name + " != null:'; the check holds until " + name.name
+                + " is assigned again.";
+    }
+
+    private void clearNarrowing() {
+        narrowing.clear();
+        forgotten.clear();
+        forgottenCount = 0;
+        assignedInBranch.clear();
+        staleChecks.clear();
     }
 
     private void checkCondition(Expr cond) {
@@ -831,6 +1058,9 @@ public final class TypeChecker {
         if (forStmt.symbol != null) {
             forStmt.symbol.type = element == null ? NativeType.ERROR : element;
         }
+        // What the loop walks over was read once, above; the body runs again
+        // after its own assignments.
+        forgetAssignedIn(forStmt.body, ASSIGNED_IN_LOOP);
         loopDepth++;
         narrowing.push(new HashMap<>());
         checkSequence(forStmt.body);
@@ -867,6 +1097,7 @@ public final class TypeChecker {
         }
         caughtStack.push(caught);
         tryThrown.push(new ArrayList<>());
+        int beforeBody = forgottenCount;
         narrowing.push(new HashMap<>());
         checkSequence(tryStmt.body);
         narrowing.pop();
@@ -881,6 +1112,10 @@ public final class TypeChecker {
                         .withHint("Remove this catch clause; catch Error if the block calls Sprig functions that fail with Error."));
             }
         }
+        // An error can leave the try block after any of its statements, also
+        // from inside a branch that then returns, so a catch or finally block
+        // keeps no check for a local var the block assigns anywhere.
+        forgetAssignedIn(tryStmt.body, ASSIGNED_IN_TRY, beforeBody);
         for (Stmt.Try.CatchClause clause : tryStmt.catches) {
             narrowing.push(new HashMap<>());
             if (clause.symbol != null) {
@@ -890,6 +1125,10 @@ public final class TypeChecker {
             narrowing.pop();
         }
         if (tryStmt.finallyBody != null) {
+            // A finally block also runs after a catch block, wherever that one stopped.
+            for (Stmt.Try.CatchClause clause : tryStmt.catches) {
+                forgetAssignedIn(clause.body, ASSIGNED_IN_CATCH);
+            }
             narrowing.push(new HashMap<>());
             checkSequence(tryStmt.finallyBody);
             narrowing.pop();
@@ -1067,7 +1306,9 @@ public final class TypeChecker {
     }
 
     private void checkMatch(Stmt.Match match) {
-        checkMatch(match, branch -> checkSequence(branch.body));
+        Set<Symbol> assignedOnTheWay = new LinkedHashSet<>();
+        checkMatch(match, branch -> checkBranch(branch.body, assignedOnTheWay));
+        forgetAll(assignedOnTheWay, ASSIGNED_SINCE);
     }
 
     private void checkMatch(Stmt.Match match, java.util.function.Consumer<Stmt.Match.Branch> checkBody) {
@@ -2387,7 +2628,7 @@ public final class TypeChecker {
      * The concrete repair for two numeric operands that do not combine: a
      * nullable one is checked first, an Int next to a Float is converted.
      */
-    private static String operandHint(Type left, Type right, Expr leftExpr, Expr rightExpr) {
+    private String operandHint(Type left, Type right, Expr leftExpr, Expr rightExpr) {
         for (int side = 0; side < 2; side++) {
             Type type = side == 0 ? left : right;
             // A Java result is nullable as a platform JavaType, not a NullableType.
@@ -2397,14 +2638,15 @@ public final class TypeChecker {
                     // Only a binding narrows; a field, an index or a call is read again.
                     String text = operandText(operand, null);
                     return (text == null ? "This value" : text) + " may be null (" + type.display()
-                            + "), and only a let narrows: write 'let value = " + (text == null ? "..." : text)
+                            + "), and a check narrows a name, not a call, a field or an index: write 'let value = "
+                            + (text == null ? "..." : text)
                             + "', check 'if value != null:', and use value inside that block"
                             + ", or give a fallback with or_else from @std/nulls.spr.";
                 }
                 String name = operandText(operand, "the value");
-                if (operand instanceof Expr.Name binding && binding.symbol != null && binding.symbol.mutable) {
-                    return name + " may be null (" + type.display() + "), and a var never narrows: copy it into a let "
-                            + "(let current = " + name + "), check 'if current != null:', and use current inside that block.";
+                String varHint = nullableVarHint(operand);
+                if (varHint != null) {
+                    return name + " may be null (" + type.display() + "). " + varHint;
                 }
                 return name + " may be null (" + type.display() + "): check it first with 'if " + name
                         + " != null:', and inside that block it is " + type.nonNull().display()
@@ -3588,7 +3830,7 @@ public final class TypeChecker {
         if (inference != null && expected != null && TypeArgumentInference.containsUnknown(expected)) {
             if (inference.mismatched.contains(value)) {
                 Type actual = known != null ? known : checkExpr(value, expected);
-                requireAssignable(expected, actual, value.span, Codes.TYPE_MISMATCH, what);
+                requireAssignable(expected, actual, value.span, Codes.TYPE_MISMATCH, what, value);
                 return actual;
             }
             String unit = inference.units.get(value);
@@ -3618,7 +3860,7 @@ public final class TypeChecker {
         int start = diagnostics.all().size();
         Type actual = known != null ? known : checkExpr(value, expected);
         int before = diagnostics.all().size();
-        requireAssignable(expected, actual, value.span, Codes.TYPE_MISMATCH, what);
+        requireAssignable(expected, actual, value.span, Codes.TYPE_MISMATCH, what, value);
         String note = inference == null ? null : inference.notes.get(value);
         if (note != null) {
             List<Diagnostic> all = diagnostics.all();
@@ -3684,7 +3926,7 @@ public final class TypeChecker {
             Type expected = func.params.get(i).type;
             Type actual = checkExpr(args.get(i).value, expected);
             requireAssignable(expected, actual, args.get(i).value.span, Codes.TYPE_MISMATCH,
-                    "argument " + (i + 1) + " of " + label);
+                    "argument " + (i + 1) + " of " + label, args.get(i).value);
         }
         for (int i = count; i < args.size(); i++) {
             checkExpr(args.get(i).value, null);
@@ -3717,7 +3959,7 @@ public final class TypeChecker {
             Type expected = functionType.params.get(i);
             Type actual = checkExpr(call.args.get(i).value, expected);
             requireAssignable(expected, actual, call.args.get(i).value.span, Codes.TYPE_MISMATCH,
-                    "argument " + (i + 1) + " of function value");
+                    "argument " + (i + 1) + " of function value", call.args.get(i).value);
         }
         requireCallableEffects(functionType, call.callee, call.span);
     }
@@ -4121,12 +4363,14 @@ public final class TypeChecker {
         } else if (receiver.isNullable()) {
             // Point at the member: in a chain such as a.b().c() every access
             // shares the chain's span, so the name tells the errors apart.
+            String varHint = nullableVarHint(access.receiver);
             diagnostics.add(Diagnostic.error(Codes.TYPE_NULLABLE, Phase.TYPE,
                     "Cannot access '" + access.name + "' on a value that may be null (receiver type "
                             + receiver.display() + ")",
                     module.uri, access.nameSpan != null ? access.nameSpan : access.span)
-                    .withHint("Bind the receiver to a let and check it with 'if value != null:' before using '"
-                            + access.name + "'."));
+                    .withHint(varHint != null ? varHint
+                            : "Bind the receiver to a let and check it with 'if value != null:' before using '"
+                                    + access.name + "'."));
             receiver = receiver.nonNull();
             resolved = memberOf(receiver, access);
         } else {
@@ -6209,10 +6453,12 @@ public final class TypeChecker {
     }
 
     private void addNarrowing(Symbol symbol, boolean nonNull, Map<Symbol, Type> out) {
-        if (symbol == null || symbol.mutable) {
+        // A module-level var and a var field never narrow: a call can assign them.
+        // A local var narrows until its next assignment (see forget).
+        if (symbol == null || (symbol.mutable && !narrowsUntilAssigned(symbol))) {
             return;
         }
-        // Immutable locals, parameters and immutable top-level bindings can narrow.
+        // Locals, parameters and immutable top-level bindings can narrow.
         if (symbol.kind != Symbol.Kind.LOCAL && symbol.kind != Symbol.Kind.PARAM
                 && symbol.kind != Symbol.Kind.TOP_VAR) {
             return;
@@ -6231,12 +6477,7 @@ public final class TypeChecker {
     }
 
     private void requireAssignable(Type target, Type actual, Span span, String code, String what, Expr actualExpr) {
-        String nullableHint = null;
-        if (actual != null && actual.isNullable() && actualExpr instanceof Expr.Name name
-                && name.symbol != null && name.symbol.mutable) {
-            nullableHint = name.name + " is a var, which never narrows; copy it into a let (`let word = "
-                    + name.name + "`) and check `word`.";
-        }
+        String nullableHint = actual != null && actual.isNullable() ? nullableVarHint(actualExpr) : null;
         requireAssignable(target, actual, span, code, what, null, nullableHint);
     }
 

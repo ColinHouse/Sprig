@@ -1,0 +1,10 @@
+# The same for a while loop (#251).
+func total(start: String?) -> Int:
+    var word: String? = start
+    var sum = 0
+    if word == null:
+        return 0
+    while sum < 3:
+        sum += word.length()
+        word = null
+    return sum

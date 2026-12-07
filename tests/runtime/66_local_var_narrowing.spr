@@ -1,0 +1,283 @@
+# A null check narrows a local var until its next assignment (#251).
+# Nothing outside the function reaches a local, and a lambda cannot capture
+# a local var, so only the statements in between can change it. A
+# module-level var and a field never narrow: a call can assign them.
+
+class Node:
+    let label: String
+    let next: Node?
+
+class Item:
+    let name: String
+    let score: Int
+
+enum Mode:
+    Keep
+    Drop
+
+func noisy() -> Unit:
+    print("called")
+
+func risky(text: String) -> Unit throws Error:
+    if text.length() > 3:
+        throw Error("long")
+
+# the walk over a linked structure: the condition is checked on every pass
+func labels(head: Node?) -> String:
+    var out = ""
+    var node: Node? = head
+    while node != null:
+        out += node.label
+        node = node.next
+    return out
+
+# a search result, checked once after the loop
+func first_long(words: List[String]) -> String:
+    var found: String? = null
+    for word in words:
+        if found == null and word.length() > 3:
+            found = word
+    if found == null:
+        return "(none)"
+    return found.toUpperCase()
+
+# an elif sees the earlier condition false
+func best(items: List[Item]) -> String:
+    var top: Item? = null
+    for item in items:
+        if top == null:
+            top = item
+        elif item.score > top.score:
+            top = item
+    if top != null:
+        return top.name + " " + top.score
+    return "empty"
+
+# a compound assignment reads the checked value
+func bump(start: Int?) -> Int:
+    var count: Int? = start
+    if count == null:
+        count = 10
+    else:
+        count += 5
+    if count == null:
+        return -1
+    return count * 2
+
+func halve(start: Float?) -> Float:
+    var value: Float? = start
+    if value != null and value > 1.0:
+        value /= 2.0
+        if value != null:
+            return value
+    return 0.0
+
+func exclaim(start: String?) -> String:
+    var text: String? = start
+    if text != null:
+        text += "!"
+    if text == null:
+        return "(null)"
+    return text
+
+func widen(start: Int32?) -> Int:
+    var small: Int32? = start
+    if small == null:
+        return 0
+    return small + 1
+
+func switch_text(start: Bool?) -> String:
+    var on: Bool? = start
+    if on == null:
+        return "unset"
+    if on:
+        return "on"
+    return "off"
+
+func total_and_size(start: List[Int]?) -> Int:
+    var items: List[Int]? = start
+    if items != null:
+        var total = 0
+        for item in items:
+            total += item
+        return total + items.size()
+    return 0
+
+# the check ends at an assignment, and a new check starts again
+func recheck(first: String?, second: String?) -> Int:
+    var word: String? = first
+    var total = 0
+    if word != null:
+        total += word.length()
+        word = second
+        if word != null:
+            total += word.length() * 10
+    return total
+
+# an assignment in a branch that leaves does not end the check after the if
+func leaves(start: String?, stop: Bool) -> Int:
+    var word: String? = start
+    if word == null:
+        return 0
+    if stop:
+        word = null
+        return -1
+    return word.length()
+
+# branches are alternatives: what one assigns, the other does not see
+func countdown(start: Int?) -> Int:
+    var n: Int? = start
+    var steps = 0
+    while n != null:
+        if n <= 0:
+            n = null
+        else:
+            n = n - 1
+            steps += 1
+    return steps
+
+# a loop that does not assign the variable keeps a check made before it
+func repeated(start: String?, times: Int) -> String:
+    var word: String? = start
+    if word == null:
+        return ""
+    var out = ""
+    for i in range(times):
+        out += word
+    return out
+
+# what a for loop walks over is read once, before the first pass
+func letters(start: String?) -> Int:
+    var word: String? = start
+    if word == null:
+        return 0
+    var count = 0
+    for letter in word:
+        word = null
+        count += 1
+    return count
+
+# inside one pass, a check holds up to the assignment
+func drain(queue: List[String?]) -> Int:
+    var total = 0
+    var next: String? = null
+    for entry in queue:
+        next = entry
+        if next == null:
+            continue
+        if next == "skip":
+            next = null
+            continue
+        total += next.length()
+    return total
+
+# a catch block keeps a check for a variable the try block leaves alone
+func guarded(start: String?) -> Int:
+    var word: String? = start
+    var other: String? = start
+    if word == null or other == null:
+        return 0
+    try:
+        other = null
+        risky(word)
+    catch problem: Error:
+        return word.length() * 100
+    return word.length()
+
+func by_mode(start: String?, mode: Mode) -> Int:
+    var word: String? = start
+    if word == null:
+        return 0
+    match mode:
+        case Mode.Keep:
+            return word.length()
+        case Mode.Drop:
+            word = null
+            return -1
+
+# an if expression and the short-circuit operators read the check too
+func describe(start: Int?) -> String:
+    var n: Int? = start
+    let size = if n == null:
+        "none"
+    elif n > 5:
+        "big"
+    else:
+        "small"
+    let positive = n != null and n > 0
+    return size + " " + positive
+
+# each variable has its own check
+func second_size(a: String?, b: String?) -> Int:
+    var first: String? = a
+    var second: String? = b
+    if first != null and second != null:
+        first = null
+        return second.length()
+    return 0
+
+func must(start: String?) -> Int throws Error:
+    var word: String? = start
+    if word == null:
+        throw Error("missing")
+    return word.length()
+
+# a call between the check and the use cannot reach a local
+func across_call(start: String?) -> Int:
+    var word: String? = start
+    if word != null:
+        noisy()
+        return word.length()
+    return 0
+
+print(labels(Node(label="a", next=Node(label="b", next=Node(label="c", next=null)))))
+print(labels(null) == "")
+print(first_long(["a", "bb", "cccc", "ddddd"]))
+print(first_long(["a"]))
+print(best([Item(name="x", score=1), Item(name="y", score=5), Item(name="z", score=3)]))
+print(best([]))
+print(bump(null))
+print(bump(3))
+print(halve(5.0))
+print(halve(0.5))
+print(halve(null))
+print(exclaim("hi"))
+print(exclaim(null))
+print(widen(7))
+print(switch_text(null))
+print(switch_text(true))
+print(switch_text(false))
+print(total_and_size([1, 2, 3]))
+print(total_and_size(null))
+print(recheck("ab", "cde"))
+print(recheck("ab", null))
+print(recheck(null, "x"))
+print(leaves("abc", false))
+print(leaves("abc", true))
+print(leaves(null, false))
+print(countdown(3))
+print(countdown(null))
+print(repeated("ab", 3))
+print(letters("abc"))
+print(drain(["ab", null, "skip", "cde"]))
+print(guarded("ab"))
+print(guarded("abcde"))
+print(guarded(null))
+print(by_mode("abc", Mode.Keep))
+print(by_mode("abc", Mode.Drop))
+print(describe(null))
+print(describe(9))
+print(describe(-2))
+print(second_size("a", "bcd"))
+try:
+    print(must("abcd"))
+    print(must(null))
+catch problem: Error:
+    print(problem.message)
+print(across_call("ab"))
+
+# a var declared in a block of the program itself is a local too
+if true:
+    var greeting: String? = "hello"
+    if greeting != null:
+        print(greeting.length())

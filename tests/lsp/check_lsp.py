@@ -1077,6 +1077,35 @@ def check_several_case_branch(directory):
             client.proc.kill()
 
 
+LOCAL_VAR_NARROWING = '''func size(start: String?) -> Int:
+    var word: String? = start
+    if word == null:
+        return 0
+    let first = word.length()
+    word = start
+    return first
+'''
+
+
+def check_local_var_narrowing(directory):
+    """Hover shows a local var as its checked type until the next assignment (#251)."""
+    path = directory / "size.spr"
+    path.write_text(LOCAL_VAR_NARROWING, encoding="utf-8")
+    client = Client(directory)
+    try:
+        initialize(client, directory)
+        client.open(path, LOCAL_VAR_NARROWING)
+        check("local-var-narrowing-clean", client.wait_diagnostics(path) == [])
+        checked = hover_text(client, path, 4, position(LOCAL_VAR_NARROWING, 4, "word"))
+        check("local-var-narrowing-hover-checked", "word: String?" in checked and "Here: `String`" in checked, checked)
+        assigned = hover_text(client, path, 5, position(LOCAL_VAR_NARROWING, 5, "word"))
+        check("local-var-narrowing-hover-assigned", "word: String?" in assigned and "Here:" not in assigned, assigned)
+        check("local-var-narrowing-shutdown", client.stop() == 0, "".join(client.stderr))
+    finally:
+        if client.proc.poll() is None:
+            client.proc.kill()
+
+
 def main():
     if not SPRIG.exists():
         print("Build first: python3 scripts/build.py", file=sys.stderr)
@@ -1103,7 +1132,8 @@ def main():
         check_project(Path(temp).resolve())
         for name, suite in [("signatures", check_signature_help), ("tokens", check_semantic_tokens),
                             ("reference limit", check_reference_limit),
-                            ("several cases", check_several_case_branch)]:
+                            ("several cases", check_several_case_branch),
+                            ("local var narrowing", check_local_var_narrowing)]:
             directory = Path(temp).resolve() / name
             directory.mkdir()
             suite(directory)

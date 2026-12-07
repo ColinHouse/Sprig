@@ -86,16 +86,14 @@ func consume(s: concurrent.Scope) -> Int throws Error:
     let producer = concurrent.spawn(s, fn() => produce())
     var next = words.receive()
     while next != null:
-        let word = next
-        if word != null:
-            print(word)
+        print(next)
         next = words.receive()
     return producer.await()
 
 print(concurrent.scope(consume))
 ```
 
-`next` is a `var`, so `while next != null` does not narrow it. Copy it to `let word` and check `word`; inside that check, the value can be used as a non-null string.
+`next` is a `var` in a function. `while next != null` checks it on every pass, so the body can use it as a non-null string; after `next = words.receive()`, the loop condition checks it again for the next pass.
 
 - `channel[T](capacity)` is a bounded queue. `send` blocks while it is full; `receive()` blocks while it is empty and returns `null` once the channel is closed and drained. A channel never carries `null`, so `null` means one thing: the end.
 - `try_send` never blocks and returns `false` when the channel is full or closed; `receive_within(millis)` waits at most `millis` and returns `null` on timeout (check `is_closed()` to tell timeout from closed).

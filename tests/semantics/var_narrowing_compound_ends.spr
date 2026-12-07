@@ -1,0 +1,7 @@
+# A compound assignment reads the checked value and is an assignment: the check ends (#251).
+func twice(start: Int?) -> Int:
+    var count: Int? = start
+    if count == null:
+        return 0
+    count += 1
+    return count

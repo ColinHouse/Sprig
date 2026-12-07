@@ -1,0 +1,12 @@
+# The inner branch assigns and continues, so the outer branch continues with
+# the variable assigned; the inner else leaves and changes nothing (#251).
+func size(start: String?, outer: Bool, inner: Bool) -> Int:
+    var word: String? = start
+    if word == null:
+        return 0
+    if outer:
+        if inner:
+            word = null
+        else:
+            return 1
+    return word.length()
