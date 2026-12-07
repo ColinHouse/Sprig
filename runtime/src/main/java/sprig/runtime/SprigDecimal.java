@@ -9,9 +9,18 @@ public final class SprigDecimal implements Comparable<SprigDecimal> {
 
     private SprigDecimal(BigDecimal value) { this.value = value; }
 
+    /** Decimal text (see {@link NumberText}), whitespace around it ignored. The failure is the built-in Error. */
     public static SprigDecimal parse(String text) {
-        try { return new SprigDecimal(new BigDecimal(text)); }
-        catch (NumberFormatException e) { throw new SprigNumericError("Invalid Decimal: " + text); }
+        String number = text.trim();
+        if (!NumberText.isDecimal(number)) throw new SprigError("not a decimal: \"" + text + "\"");
+        try { return new SprigDecimal(new BigDecimal(number)); }
+        catch (NumberFormatException e) { throw new SprigError("decimal out of range: \"" + text + "\""); }
+    }
+    public static SprigDecimal parseOrNull(String text) {
+        String number = text.trim();
+        if (!NumberText.isDecimal(number)) return null;
+        try { return new SprigDecimal(new BigDecimal(number)); }
+        catch (NumberFormatException e) { return null; }
     }
     public static SprigDecimal fromInt(long value) { return new SprigDecimal(BigDecimal.valueOf(value)); }
     public static SprigDecimal fromJava(BigDecimal value) { return new SprigDecimal(value); }

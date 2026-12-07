@@ -1,0 +1,3 @@
+# text.toFloatOrNull() returns Float?: its result is checked before use (#245).
+let half: Float = "0.5".toFloatOrNull()
+print(half)

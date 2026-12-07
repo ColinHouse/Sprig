@@ -943,5 +943,7 @@
     "expected_diagnostic": "SPR-GENERIC-CONSTRAINT",
     "status": "implemented",
     "source": "#226 review: a nullable type argument is Equatable through its base, so U? needs the same requires U does"
-  }
+  },
+  {"file": "parse_or_null_unchecked.spr", "expected_diagnostic": "SPR-TYPE-NULLABLE", "status": "implemented", "source": "#245: Decimal.parseOrNull returns Decimal?"},
+  {"file": "to_float_or_null_unchecked.spr", "expected_diagnostic": "SPR-TYPE-NULLABLE", "status": "implemented", "source": "#245: text.toFloatOrNull() returns Float?"}
 ]

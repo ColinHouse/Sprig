@@ -136,7 +136,7 @@ Hello, Sprig
 
 ```text
 SPR-NAME-UNRESOLVED [NAME] main.spr:1:7: Type String has no method 'toUppercase'
-  hint: String methods: length, isEmpty, charAt, codeAt, substring, indexOf, contains, startsWith, endsWith, compareTo, toUpperCase, toLowerCase, trim, split, replace, repeat, lastIndexOf, toInt, toIntOrNull, toFloat, toString.
+  hint: String methods: length, isEmpty, charAt, codeAt, substring, indexOf, contains, startsWith, endsWith, compareTo, toUpperCase, toLowerCase, trim, split, replace, repeat, lastIndexOf, toInt, toIntOrNull, toFloat, toFloatOrNull, toString.
 1 error(s); run 'sprig explain <code>' for details on a diagnostic code.
 ```
 
@@ -237,7 +237,7 @@ sprig api @std/text.spr
 - 常用方法：`length`、`isEmpty`、`charAt`、`codeAt`、`substring`（结尾不含）、`indexOf`、`lastIndexOf`、`contains`、`startsWith`、`endsWith`、`toUpperCase`、`toLowerCase`、`trim`、`split`、`replace`、`repeat`、`toString`。
 - 静态写法 `String.join(list, sep)`、`String.fromCode(code)`。
 - 长度和下标按 Unicode 码点数；“字符”是长度为 1 的 `String`，没有 `Char` 类型。
-- `"a" in "abc"` 判断子串；文字转数字用 `toInt` / `toIntOrNull` / `toFloat`。
+- `"a" in "abc"` 判断子串；文字转数字用 `toInt` / `toIntOrNull` / `toFloat` / `toFloatOrNull`。
 - `import "@std/text.spr" as text` 引进标准库。
 
 ## 动手练习

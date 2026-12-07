@@ -1,0 +1,80 @@
+# Text that becomes a number follows one rule (#245).
+# Integer text is an optional sign and ASCII digits. Decimal text may hold one
+# '.' among its digits (12.5, and also 5. and .5 as other programs write
+# them) and an exponent after them. Whitespace around the text is ignored.
+# Nothing else is a number: no digits of another script, no separators, no
+# hexadecimal form, no type suffix, no NaN or Infinity.
+# A failure is an Error that names the text; the OrNull twin returns null.
+
+func int_of(text: String) -> String:
+    let value = text.toIntOrNull()
+    if value == null:
+        return "null"
+    return "" + value
+
+func big_of(text: String) -> String:
+    let value = BigInt.parseOrNull(text)
+    if value == null:
+        return "null"
+    return "" + value
+
+func float_of(text: String) -> String:
+    let value = text.toFloatOrNull()
+    if value == null:
+        return "null"
+    return "" + value
+
+func decimal_of(text: String) -> String:
+    let value = Decimal.parseOrNull(text)
+    if value == null:
+        return "null"
+    return "" + value
+
+func int_error(text: String) -> String:
+    try:
+        return "" + text.toInt()
+    catch problem: Error:
+        return problem.message
+
+func float_error(text: String) -> String:
+    try:
+        return "" + text.toFloat()
+    catch problem: Error:
+        return problem.message
+
+func decimal_error(text: String) -> String:
+    try:
+        return "" + Decimal.parse(text)
+    catch problem: Error:
+        return problem.message
+
+func big_error(text: String) -> String:
+    try:
+        return "" + BigInt.parse(text)
+    catch problem: Error:
+        return problem.message
+
+print("-- integer text")
+for text in ["12", "+5", "-0", " 5 ", "007", "٣", "１２", "1_000", "0x10", "1e3", "1.0", "", "-", "+", "9223372036854775807", "9223372036854775808", "-9223372036854775808", "-9223372036854775809"]:
+    print("[" + text + "] " + int_of(text) + " | " + big_of(text))
+
+print("-- decimal text")
+for text in ["1.5", "-0.25", "+3", " 2.50 ", "1e3", "1.5E-2", "1e+2", ".5", "5.", "5.e3", ".", "+.", ".e5", "1.5f", "2d", "0x1p3", "NaN", "Infinity", "-Infinity", "1,5", "١٫٥", "1_000.5", "1e", "e5", "--1", ""]:
+    print("[" + text + "] " + float_of(text) + " | " + decimal_of(text))
+
+print("-- a Float is finite")
+print(float_of("1e400"))
+print(float_of("1e-400"))
+print(Decimal.parseOrNull("1e400") != null)
+
+print("-- failures are Errors")
+print(int_error("abc"))
+print(int_error("9223372036854775808"))
+print(float_error("1.5f"))
+print(float_error("1e400"))
+print(decimal_error("abc"))
+print(big_error("12.5"))
+print("12".toInt())
+print("1.5".toFloat())
+print(Decimal.parse("12.50"))
+print(BigInt.parse("12"))

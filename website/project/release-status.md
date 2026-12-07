@@ -36,11 +36,15 @@ Sprig 源码不用改。这次 MINOR 升级要改的是 Gradle 项目（包括 F
 
 ## 网站、源码和发布版
 
-网站随 `main` 分支维护。当前教程使用的功能已经发布；后续源码可能先于下次 SDK 发布增加改动。`sprig version` 确认 SDK/编译器版本，`sprig capabilities --json` 确认语言版本和实际功能。`languageVersion: 0.8-dev` 不代表 SDK 没有发布。
+网站随 `main` 分支维护，所以教程里会用到几项还没发布的功能，下面的列表逐项写明了。`sprig version` 确认 SDK/编译器版本，`sprig capabilities --json` 确认语言版本和实际功能。`languageVersion: 0.8-dev` 不代表 SDK 没有发布。
 
-下面这项已经在 `main` 上，但还不在 v0.9.0-beta.1 里：
+下面这些已经在 `main` 上，但还不在 v0.9.0-beta.1 里：
 
 - Java 直接调用生成的函数或 `new` 一个生成的类时，模块的顶层语句会先运行，所以顶层的 `let`、`var` 已经有值，见 [Gradle 集成](/guide/gradle#calling-from-java)。v0.9.0-beta.1 里它们还是 `null` 或 `0`，而 Fabric 模组的入口就是这样调用的。
+- 文本转数字只认一种写法：整数是可选的正负号加 ASCII 数字，小数再加可选的小数部分和指数。`"1.5f"`、`"0x1p3"`、`"NaN"`、`"٣"` 这些以前能混过去的文本现在会被拒绝。`Decimal.parse` 和 `BigInt.parse` 失败时抛的是能 `catch` 的 `Error`，另外新增了 `toFloatOrNull`、`Decimal.parseOrNull` 和 `BigInt.parseOrNull`。
+- 打印带环的对象（比如节点有指回父节点的字段）不再栈溢出，重复出现的对象显示成 `Node(...)`。
+- 带 UTF-8 BOM 的源文件可以直接编译。
+- `not in`、`?.`、`??`、`for i, x in` 这几种写法的报错会告诉你 Sprig 里怎么写。
 
 ## 怎么验证的
 

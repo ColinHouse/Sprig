@@ -4,7 +4,6 @@
 # it validates JSON kinds, carries a deterministic path for diagnostics and
 # never coerces values. Missing and present-null are distinct in `Field`.
 import "@std/json.spr" as json
-import java.lang.ArithmeticException as ArithmeticException
 
 # A value together with the JSON path it was reached through, e.g. "$",
 # "$.projects[1]", "$.projects[1].amount".
@@ -221,10 +220,10 @@ func as_decimal(reader: Reader) -> Decimal throws Error:
         case json.Value.Number as node:
             if not number_lexeme(node.text):
                 throw Error(reader.path + ": expected decimal, found number " + node.text)
-            try:
-                return Decimal.parse(node.text)
-            catch problem: ArithmeticException:
+            let parsed = Decimal.parseOrNull(node.text)
+            if parsed == null:
                 throw Error(reader.path + ": expected decimal in range, found number " + node.text)
+            return parsed
         case json.Value.Null:
             throw Error(reader.path + ": expected decimal, found null")
         case json.Value.Boolean:

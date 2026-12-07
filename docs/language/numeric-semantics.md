@@ -13,10 +13,10 @@ binary64 name; `Float64` is **not** an alias.
 |---|---|---|
 | `Int` | signed 64-bit, −2^63 through 2^63−1 | unsuffixed integer literal, `text.toInt()`, checked conversion |
 | `Int32` | signed 32-bit, −2^31 through 2^31−1 | contextual integer literal, `Int.toInt32Exact` |
-| `BigInt` | arbitrary-precision integer (`BigInteger` wrapper) | `BigInt.parse(text)`, `BigInt.fromInt(value)`, `BigInt.fromJava(value)` |
+| `BigInt` | arbitrary-precision integer (`BigInteger` wrapper) | `BigInt.parse(text)`, `BigInt.parseOrNull(text)`, `BigInt.fromInt(value)`, `BigInt.fromJava(value)` |
 | `Float` | IEEE 754 binary64 (`double`) | floating literal, contextual integer literal, conversion |
 | `Float32` | IEEE 754 binary32 (`float`) | contextual floating/integer literal, checked conversion |
-| `Decimal` | arbitrary-precision base-10 (`BigDecimal` wrapper) | `Decimal.parse(text)`, `value.toDecimal()`, `Decimal.fromJava(value)` |
+| `Decimal` | arbitrary-precision base-10 (`BigDecimal` wrapper) | `Decimal.parse(text)`, `Decimal.parseOrNull(text)`, `value.toDecimal()`, `Decimal.fromJava(value)` |
 
 The parser preserves original literal text and source span. Integer literals
 are parsed as arbitrary precision before checking the target range; the
@@ -27,11 +27,35 @@ integer value is exactly representable**. Thus `let x: Float = 1` is legal;
 `let x: Float = 9007199254740993` is rejected. A floating literal defaults
 to `Float`; a `Float32` target rounds the decimal token directly to binary32.
 Floating literal overflow and nonzero underflow to zero are compile errors.
-Representable subnormal values are allowed. Runtime parsing via `String.toFloat`
-uses Java's parser and is a separate, potentially overflowing API.
-`String.toInt`, `toIntOrNull` and `toFloat` trim leading and trailing
-whitespace before parsing (`" 12 ".toIntOrNull()` is `12`), where
-`Long.parseLong` would reject the text; a sign is accepted as in Java.
+Representable subnormal values are allowed.
+
+## Text that becomes a number
+
+Every conversion from text follows one rule. It is narrower than what Java's
+parsers accept: text that a user typed or a file held is data, not Java
+source.
+
+| Text | Shape | Conversions |
+|---|---|---|
+| integer text | an optional `+` or `-`, then ASCII digits | `text.toInt()`, `text.toIntOrNull()`, `BigInt.parse(text)`, `BigInt.parseOrNull(text)` |
+| decimal text | an optional `+` or `-`, then ASCII digits with at most one `.` among them, then optionally an exponent: `e` or `E`, an optional sign, digits | `text.toFloat()`, `text.toFloatOrNull()`, `Decimal.parse(text)`, `Decimal.parseOrNull(text)` |
+
+- **Whitespace around the text is ignored:** `" 12 ".toIntOrNull()` is `12`.
+- **Nothing else is a number.** Digits of another script (`"٣"`), a separator
+  (`"1_000"`), a hexadecimal form (`"0x10"`), a type suffix (`"1.5f"`),
+  `"NaN"` and `"Infinity"` are rejected.
+- **The digits may all stand on one side of the point.** Other programs write
+  `"5."` and `".5"`, so both are decimal text; a point with no digit (`"."`)
+  is not.
+- **Range.** `toInt` and `toIntOrNull` reject integer text outside the `Int`
+  range. `toFloat` rounds to the nearest `Float` and rejects text whose value
+  overflows, as a literal that overflows is rejected, so a `Float` from text is
+  finite. Text too small to represent rounds to zero.
+- **Failure.** A conversion without `OrNull` throws the built-in `Error`, with
+  a message that names the text: `not an integer: "abc"`,
+  `integer out of range for Int: "9223372036854775808"`,
+  `not a float: "1.5f"`, `float out of range: "1e400"`,
+  `not a decimal: "abc"`. Its `OrNull` twin returns `null` for the same text.
 
 ## Conversion contract
 

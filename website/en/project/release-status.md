@@ -36,11 +36,15 @@ Sprig source needs no change. What this MINOR upgrade asks for is in the Java co
 
 ## Website, source and released SDK
 
-The site follows `main`. The current tutorial's features are published; later source changes may precede the next SDK. `sprig version` identifies the SDK/compiler release, and `sprig capabilities --json` reports its language version and features. `languageVersion: 0.8-dev` does not mean that the SDK is unpublished.
+The site follows `main`, so the tutorial uses a few features that aren't released yet; the list below names each one. `sprig version` identifies the SDK/compiler release, and `sprig capabilities --json` reports its language version and features. `languageVersion: 0.8-dev` does not mean that the SDK is unpublished.
 
 On `main` and not in v0.9.0-beta.1 yet:
 
-- a module's top-level statements run first when Java calls a generated function or makes a generated class with `new`, so top-level `let`s and `var`s have their values; see [Gradle integration](/en/guide/gradle#calling-from-java). In v0.9.0-beta.1 they are still `null` or `0` there, and a Fabric mod's entry point calls Sprig exactly that way.
+- a module's top-level statements run first when Java calls a generated function or makes a generated class with `new`, so top-level `let`s and `var`s have their values; see [Gradle integration](/en/guide/gradle#calling-from-java). In v0.9.0-beta.1 they are still `null` or `0` there, and a Fabric mod's entry point calls Sprig exactly that way;
+- text becomes a number by one rule: an integer is an optional sign and ASCII digits, and a decimal adds an optional fraction and exponent. Text that used to slip through, such as `"1.5f"`, `"0x1p3"`, `"NaN"` and `"٣"`, is rejected. A failure of `Decimal.parse` or `BigInt.parse` is an `Error` you can `catch`, and `toFloatOrNull`, `Decimal.parseOrNull` and `BigInt.parseOrNull` are new;
+- printing an object that leads back to itself, such as a node with a parent field, no longer overflows the stack: the repeated object shows as `Node(...)`;
+- a source file with a UTF-8 byte order mark compiles;
+- the errors for `not in`, `?.`, `??` and `for i, x in` say how to write it in Sprig.
 
 ## How it was verified
 

@@ -136,33 +136,85 @@ public final class SprigRuntime {
             return s;
         }
         if (value instanceof SprigList<?> list) {
-            StringBuilder sb = new StringBuilder("[");
-            boolean first = true;
-            for (Object item : list) {
-                if (!first) {
-                    sb.append(", ");
+            // The list is marked from its first element that can lead back to it.
+            boolean marked = false;
+            try {
+                StringBuilder sb = new StringBuilder("[");
+                boolean first = true;
+                for (Object item : list) {
+                    if (!first) {
+                        sb.append(", ");
+                    }
+                    first = false;
+                    if (!marked && !plainText(item)) {
+                        if (!beginText(list)) {
+                            return "[...]";
+                        }
+                        marked = true;
+                    }
+                    sb.append(format(item));
                 }
-                first = false;
-                sb.append(format(item));
+                return sb.append("]").toString();
+            } finally {
+                if (marked) {
+                    endText(list);
+                }
             }
-            return sb.append("]").toString();
         }
         if (value instanceof SprigMap<?, ?> map) {
-            StringBuilder sb = new StringBuilder("{");
-            boolean first = true;
-            for (var entry : map.entries.entrySet()) {
-                if (!first) {
-                    sb.append(", ");
+            boolean marked = false;
+            try {
+                StringBuilder sb = new StringBuilder("{");
+                boolean first = true;
+                for (var entry : map.entries.entrySet()) {
+                    if (!first) {
+                        sb.append(", ");
+                    }
+                    first = false;
+                    if (!marked && !(plainText(entry.getKey()) && plainText(entry.getValue()))) {
+                        if (!beginText(map)) {
+                            return "{...}";
+                        }
+                        marked = true;
+                    }
+                    sb.append(format(entry.getKey())).append(": ").append(format(entry.getValue()));
                 }
-                first = false;
-                sb.append(format(entry.getKey())).append(": ").append(format(entry.getValue()));
+                return sb.append("}").toString();
+            } finally {
+                if (marked) {
+                    endText(map);
+                }
             }
-            return sb.append("}").toString();
         }
         if (value instanceof SprigError error) {
             return String.valueOf(error.getMessage());
         }
         return String.valueOf(value);
+    }
+
+    /** The objects, lists and maps whose text is being built on this thread. */
+    private static final ThreadLocal<java.util.IdentityHashMap<Object, Boolean>> TEXT_IN_PROGRESS =
+            ThreadLocal.withInitial(java.util.IdentityHashMap::new);
+
+    /**
+     * Marks {@code value} as being turned into text on this thread, and
+     * returns false when it already is. The caller then writes a short
+     * stand-in ({@code Node(...)}, {@code [...]}, {@code {...}}) in place of
+     * its contents: that is what ends the text of a structure that leads back
+     * to itself. A true result is paired with {@link #endText}.
+     */
+    public static boolean beginText(Object value) {
+        return TEXT_IN_PROGRESS.get().put(value, Boolean.TRUE) == null;
+    }
+
+    public static void endText(Object value) {
+        TEXT_IN_PROGRESS.get().remove(value);
+    }
+
+    /** A value whose text has no parts, so it cannot lead back to the value that holds it. */
+    private static boolean plainText(Object value) {
+        return value == null || value instanceof String || value instanceof Number || value instanceof Boolean
+                || value instanceof SprigDecimal || value instanceof SprigBigInt || value instanceof Enum<?>;
     }
 
     /** {@code String.split} helper returning a Sprig list. */
@@ -242,28 +294,58 @@ public final class SprigRuntime {
         return start > end ? Long.divideUnsigned(start - end - 1, -step) + 1 : 0L;
     }
 
+    /**
+     * {@code text.toInt()}: integer text (see {@link NumberText}) with the
+     * whitespace around it ignored. The failure is the built-in Error.
+     */
     public static long parseInt(String text) {
-        try {
-            return Long.parseLong(text.trim());
-        } catch (NumberFormatException e) {
+        String digits = text.trim();
+        if (!NumberText.isInteger(digits)) {
             throw new SprigError("not an integer: \"" + text + "\"");
+        }
+        try {
+            return Long.parseLong(digits);
+        } catch (NumberFormatException e) {
+            throw new SprigError("integer out of range for Int: \"" + text + "\"");
         }
     }
 
     public static Long parseIntOrNull(String text) {
+        String digits = text.trim();
+        if (!NumberText.isInteger(digits)) {
+            return null;
+        }
         try {
-            return Long.parseLong(text.trim());
+            return Long.parseLong(digits);
         } catch (NumberFormatException e) {
             return null;
         }
     }
 
+    /**
+     * {@code text.toFloat()}: decimal text with the whitespace around it
+     * ignored, rounded to the nearest Float. The result is finite: text whose
+     * value overflows is an error, as a literal that overflows is.
+     */
     public static double parseFloat(String text) {
-        try {
-            return Double.parseDouble(text.trim());
-        } catch (NumberFormatException e) {
+        String number = text.trim();
+        if (!NumberText.isDecimal(number)) {
             throw new SprigError("not a float: \"" + text + "\"");
         }
+        double value = Double.parseDouble(number);
+        if (Double.isInfinite(value)) {
+            throw new SprigError("float out of range: \"" + text + "\"");
+        }
+        return value;
+    }
+
+    public static Double parseFloatOrNull(String text) {
+        String number = text.trim();
+        if (!NumberText.isDecimal(number)) {
+            return null;
+        }
+        double value = Double.parseDouble(number);
+        return Double.isInfinite(value) ? null : value;
     }
 
     public static void assertTrue(boolean condition) {

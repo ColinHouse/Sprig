@@ -76,7 +76,7 @@ public final class TypeChecker {
             Map.entry("Float32.toString", new int[]{0, 0}), Map.entry("Float32.toFloat", new int[]{0, 0}),
             Map.entry("Float32.isNaN", new int[]{0, 0}), Map.entry("Float32.isInfinite", new int[]{0, 0}),
             Map.entry("Float32.isFinite", new int[]{0, 0}),
-            Map.entry("Decimal.parse", new int[]{1, 1}),
+            Map.entry("Decimal.parse", new int[]{1, 1}), Map.entry("Decimal.parseOrNull", new int[]{1, 1}),
             Map.entry("Decimal.fromJava", new int[]{1, 1}),
             Map.entry("Decimal.divide", new int[]{3, 3}),
             Map.entry("Decimal.toString", new int[]{0, 0}),
@@ -84,7 +84,8 @@ public final class TypeChecker {
             Map.entry("Decimal.toFloatExact", new int[]{0, 0}),
             Map.entry("Decimal.toFloatLossy", new int[]{0, 0}),
             Map.entry("Decimal.toJava", new int[]{0, 0}),
-            Map.entry("BigInt.parse", new int[]{1, 1}), Map.entry("BigInt.fromInt", new int[]{1, 1}),
+            Map.entry("BigInt.parse", new int[]{1, 1}), Map.entry("BigInt.parseOrNull", new int[]{1, 1}),
+            Map.entry("BigInt.fromInt", new int[]{1, 1}),
             Map.entry("BigInt.fromJava", new int[]{1, 1}),
             Map.entry("BigInt.divTrunc", new int[]{1, 1}),
             Map.entry("BigInt.toString", new int[]{0, 0}), Map.entry("BigInt.toIntExact", new int[]{0, 0}),
@@ -103,6 +104,7 @@ public final class TypeChecker {
             Map.entry("String.split", new int[]{1, 1}), Map.entry("String.replace", new int[]{2, 2}),
             Map.entry("String.repeat", new int[]{1, 1}), Map.entry("String.toInt", new int[]{0, 0}),
             Map.entry("String.toIntOrNull", new int[]{0, 0}), Map.entry("String.toFloat", new int[]{0, 0}),
+            Map.entry("String.toFloatOrNull", new int[]{0, 0}),
             Map.entry("String.toString", new int[]{0, 0}), Map.entry("String.join", new int[]{2, 2}),
             Map.entry("String.fromCode", new int[]{1, 1}),
             Map.entry("List.size", new int[]{0, 0}), Map.entry("List.isEmpty", new int[]{0, 0}),
@@ -4582,6 +4584,10 @@ public final class TypeChecker {
                 requireString(first);
                 return NativeType.DECIMAL;
             }
+            case "Decimal.parseOrNull" -> {
+                requireString(first);
+                return NullableType.of(NativeType.DECIMAL);
+            }
             case "Decimal.fromJava" -> {
                 Type actual = checkExpr(first.value, null);
                 requireAssignable(new JavaType(BigDecimal.class), actual,
@@ -4603,6 +4609,10 @@ public final class TypeChecker {
             case "BigInt.parse" -> {
                 requireString(first);
                 return NativeType.BIGINT;
+            }
+            case "BigInt.parseOrNull" -> {
+                requireString(first);
+                return NullableType.of(NativeType.BIGINT);
             }
             case "BigInt.fromInt" -> {
                 requireInt(first);
@@ -4693,6 +4703,10 @@ public final class TypeChecker {
             case "String.toFloat" -> {
                 checkArity(call, 0, 0, id);
                 return NativeType.FLOAT;
+            }
+            case "String.toFloatOrNull" -> {
+                checkArity(call, 0, 0, id);
+                return NullableType.of(NativeType.FLOAT);
             }
             case "List.size", "Map.size" -> {
                 checkArity(call, 0, 0, id);

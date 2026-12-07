@@ -428,7 +428,39 @@ def java_to_string():
                 "head [a]\nff\n255\n")
 
 
+def byte_order_mark():
+    """A file saved as UTF-8 with a byte order mark is the same program (#247)."""
+    program = 'print("with a mark")\nprint(missing)\n'
+    with tempfile.TemporaryDirectory(prefix="sprig-bom-") as work:
+        plain = Path(work) / "plain.spr"
+        marked = Path(work) / "marked.spr"
+        plain.write_bytes(program.encode("utf-8"))
+        marked.write_bytes(b"\xef\xbb\xbf" + program.encode("utf-8"))
+        results = []
+        for path in (plain, marked):
+            checked = run("check", "--json", path)
+            try:
+                found = [(d["code"], d["range"]["start"]) for d in json.loads(checked.stdout)["diagnostics"]]
+            except (json.JSONDecodeError, KeyError, TypeError):
+                found = checked.stdout + checked.stderr
+            results.append(found)
+        check("byte-order-mark-same-diagnostics",
+              results[0] == results[1] == [("SPR-NAME-UNRESOLVED", {"line": 1, "character": 6})], results)
+        runnable = Path(work) / "runnable.spr"
+        runnable.write_bytes(b"\xef\xbb\xbf" + 'if true:\n    print("ran")\n'.encode("utf-8"))
+        ran = run("run", runnable)
+        check("byte-order-mark-runs", ran.returncode == 0 and ran.stdout == "ran\n", f"{ran.stdout!r} {ran.stderr!r}")
+        formatted = run("fmt", "--check", runnable)
+        check("byte-order-mark-formatter", formatted.returncode == 0, f"{formatted.stdout!r} {formatted.stderr!r}")
+        # Only the start of a file may carry the mark; anywhere else it is a character the lexer rejects.
+        inside = Path(work) / "inside.spr"
+        inside.write_bytes('print(1)\n\ufeffprint(2)\n'.encode("utf-8"))
+        rejected = run("check", "--json", inside)
+        check("byte-order-mark-only-at-start", "SPR-LEX-CHAR" in diagnostic_codes(rejected), rejected.stdout)
+
+
 def main():
+    byte_order_mark()
     sealed_variant_lowering()
     yield_values_never_start_with_a_parenthesis()
     string_join_lowering()

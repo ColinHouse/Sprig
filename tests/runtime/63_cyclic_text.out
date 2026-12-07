@@ -1,0 +1,10 @@
+Node(next=Node(next=Node(...), label=b), label=a)
+joined: Node(next=Node(next=Node(...), label=b), label=a)
+true
+Node(next=Node(...), label=alone)
+[Node(next=Node(next=null, label=shared), label=first), Node(next=null, label=shared)]
+Branch(children=[Leaf(name=leaf), Branch(...)])
+[Leaf(name=leaf), Branch(children=[...])]
+Folder(name=sub, parent=Folder(name=top, parent=null, children=[Folder(...)], tags={self: Folder(...)}), children=[], tags={})
+Folder(name=top, parent=null, children=[Folder(name=sub, parent=Folder(...), children=[], tags={})], tags={self: Folder(...)})
+Node(next=Node(next=Node(...), label=b), label=a)

@@ -9,9 +9,15 @@ public final class SprigBigInt implements Comparable<SprigBigInt> {
 
     private SprigBigInt(BigInteger value) { this.value = value; }
 
+    /** Integer text (see {@link NumberText}), whitespace around it ignored. The failure is the built-in Error. */
     public static SprigBigInt parse(String text) {
-        try { return new SprigBigInt(new BigInteger(text)); }
-        catch (NumberFormatException e) { throw new SprigNumericError("Invalid BigInt: " + text); }
+        SprigBigInt value = parseOrNull(text);
+        if (value == null) throw new SprigError("not an integer: \"" + text + "\"");
+        return value;
+    }
+    public static SprigBigInt parseOrNull(String text) {
+        String digits = text.trim();
+        return NumberText.isInteger(digits) ? new SprigBigInt(new BigInteger(digits)) : null;
     }
     public static SprigBigInt fromInt(long value) { return new SprigBigInt(BigInteger.valueOf(value)); }
     public static SprigBigInt fromJava(BigInteger value) { return new SprigBigInt(value); }
