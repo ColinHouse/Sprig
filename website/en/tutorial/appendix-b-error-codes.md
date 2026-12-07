@@ -154,6 +154,7 @@ The tables below group the codes by prefix. Each line says only when the code ap
 |---|---|
 | `SPR-MATCH-DUPLICATE` | A `match` branch repeats a case. |
 | `SPR-MATCH-ENUM-BINDER` | A payloadless enum case cannot bind `as name`. |
+| `SPR-MATCH-SHARED-BINDER` | A `match` branch that names several cases cannot bind `as name`. |
 | `SPR-MATCH-INFERENCE` | An expression `match` cannot settle on a non-null result type without an explicit annotation. |
 | `SPR-MATCH-NONEXHAUSTIVE` | Every enum/variant case needs a branch; there is no default. |
 | `SPR-MATCH-RESULT` | An expression `match` branch's result type disagrees with the expected type (or the first non-null branch). |

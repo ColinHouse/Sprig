@@ -92,13 +92,14 @@ Should `7 / 2` be 3 or 3.5? Languages disagree. Sprig refuses to choose for you:
 
 ## 3.3 Changing a variable: compound assignment
 
-A `var` can be updated with `+=`, `-=` and `*=`; decimals also get `/=`:
+A `var` can be updated with `+=`, `-=`, `*=` and `%=`; decimals also get `/=`:
 
 <<< @/snippets/book/ch03_compound.spr
 
 ```text
 3.0
 9
+1
 ```
 
 Follow the values through:
@@ -111,11 +112,12 @@ Follow the values through:
 | `var count = 7` | 3.0 | 7 |
 | `count += 3` | 3.0 | 10 |
 | `count -= 1` | 3.0 | 9 |
+| `count %= 4` | 3.0 | 1 |
 
-`total *= 2.0` is simply `total = total * 2.0`; `count -= 1` is `count = count - 1`. There is no `%=`, and no `++` or `--`: `count++` is rejected, and the error tells you to write `count += 1`.
+`total *= 2.0` is simply `total = total * 2.0`; `count -= 1` is `count = count - 1`; `count %= 4` replaces `count` with its remainder after dividing by 4, and 9 leaves 1. There is no `++` or `--`: `count++` is rejected, and the error tells you to write `count += 1`.
 
 ::: tip Coming from another language?
-Sprig's `let` / `var` are like `const` / `let` (or `final` / a plain variable) elsewhere. There is no `++`/`--` and no `%=`; `/=` exists only for decimals, since integer `/` itself is not allowed. None of this is missing functionality: every change to a value stays visible.
+Sprig's `let` / `var` are like `const` / `let` (or `final` / a plain variable) elsewhere. There is no `++`/`--`; `/=` exists only for decimals, since integer `/` itself is not allowed. None of this is missing functionality: every change to a value stays visible.
 :::
 
 ## 3.4 Integers and decimals don't mix
@@ -232,7 +234,7 @@ This is a **runtime error**: the program passed `sprig check` and failed when it
 - `let` binds once, `var` can change; prefer `let`. Types are inferred, or written as `height: Float`.
 - The basic types are `Int` (64-bit integer), `Float` (double-precision decimal), `Bool` and `String`.
 - Divide integers with `divTrunc`; take remainders with `%`, whose sign follows the left operand.
-- Compound assignment `+= -= *=` works on numbers, plus `/=` for decimals; there is no `++`, `--` or `%=`.
+- Compound assignment `+= -= *= %=` works on numbers, plus `/=` for decimals; there is no `++` or `--`.
 - `Int` and `Float` never mix; conversion names say whether information can be lost (`Exact` fails, `Lossy`/`Trunc` lose).
 - `and`, `or`, `not` accept `Bool` only, and `and`/`or` short-circuit.
 - `*` before `+`, parentheses first, comparisons never chain.

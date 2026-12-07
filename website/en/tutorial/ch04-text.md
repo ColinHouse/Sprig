@@ -3,7 +3,7 @@
 In this chapter you will:
 
 - work with strings and join them together;
-- use escapes: `\n`, `\t`, `\"`, `\\`;
+- use escapes: `\n`, `\t`, `\"`, `\\`, and `\u{...}` for a character by its code point;
 - call the common string methods;
 - count "characters" the Sprig way (code points);
 - convert between text and numbers;
@@ -48,6 +48,7 @@ second line
 tab	between
 a "quote" inside
 a backslash: \
+café 😀
 ```
 
 | Escape | Meaning |
@@ -56,10 +57,22 @@ a backslash: \
 | `\t` | tab |
 | `\"` | a double quote (otherwise it would end the string early) |
 | `\\` | a backslash |
+| `\u{E9}` | the character whose code point is hexadecimal E9, which is `é`; one to six hexadecimal digits go between the braces |
 
 Note the first line: `print("first line\nsecond line")` calls `print` once, but the output takes two lines because of the `\n`.
 
-That is the whole escape set: **no `\u` Unicode escapes**, and **no multi-line strings**. A string must be closed with a double quote on the same line. For several lines, join pieces with `\n`.
+The last line's `\u{E9}` and `\u{1F600}` write a character by its code point. Use it for a character your keyboard doesn't have, or one you'd rather not leave invisible in the source, such as the zero-width space `\u{200B}`. The braces are required: `\u00E9`, as Java and JavaScript write it, isn't an escape here.
+
+That's the whole set, plus the rarely needed carriage return `\r`. Write anything else and the compiler names it and says what to write instead:
+
+<<< @/snippets/book/ch04_bad_escape.spr
+
+```text
+SPR-LEX-STRING [LEX] main.spr:1:10: Unknown escape '\'' in a string literal
+  hint: A single quote needs no backslash in a string: write it alone. A string has the escapes \" \\ \n \r \t and \u{...} (a code point in hexadecimal).
+```
+
+A string also **can't span lines**: it must be closed with a double quote on the same line. For several lines, join pieces with `\n`.
 
 ## 4.3 Joining text, and its trap
 
@@ -233,7 +246,7 @@ It lists every function with its signature and a sentence of documentation. No r
 
 - A string is Unicode text between double quotes; `+` joins when either side is a string, turning the other value into text automatically.
 - Joining runs left to right: `1 + 2 + " then " + 1 + 2` is `3 then 12`; there is no string interpolation.
-- Escapes are `\n`, `\t`, `\"`, `\\` and friends; no multi-line strings.
+- Escapes are `\n`, `\t`, `\"`, `\\`, and `\u{...}` for a character by its code point; no multi-line strings.
 - Common methods: `length`, `isEmpty`, `charAt`, `codeAt`, `substring` (end excluded), `indexOf`, `lastIndexOf`, `contains`, `startsWith`, `endsWith`, `toUpperCase`, `toLowerCase`, `trim`, `split`, `replace`, `repeat`, `toString`.
 - Static forms: `String.join(list, sep)` and `String.fromCode(code)`.
 - Length and indexing count Unicode code points; a "character" is a one-code-point `String`, and there is no `Char` type.

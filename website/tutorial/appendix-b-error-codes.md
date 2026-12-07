@@ -154,6 +154,7 @@ Bad:
 |---|---|
 | `SPR-MATCH-DUPLICATE` | match 分支重复了同一个 case。 |
 | `SPR-MATCH-ENUM-BINDER` | 不带载荷的 enum case 不能写 `as name`。 |
+| `SPR-MATCH-SHARED-BINDER` | 写了好几种 case 的分支不能写 `as name`。 |
 | `SPR-MATCH-INFERENCE` | match 表达式的分支给不出非空结果类型，需要显式标注。 |
 | `SPR-MATCH-NONEXHAUSTIVE` | 每个 enum/variant case 都必须有分支；没有 default。 |
 | `SPR-MATCH-RESULT` | match 表达式的分支结果类型和期望（或第一个非空分支）不一致。 |

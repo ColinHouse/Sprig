@@ -93,6 +93,7 @@ public final class Codes {
     public static final String MATCH_DUPLICATE = "SPR-MATCH-DUPLICATE";
     public static final String MATCH_WRONG_TYPE = "SPR-MATCH-WRONG-TYPE";
     public static final String MATCH_ENUM_BINDER = "SPR-MATCH-ENUM-BINDER";
+    public static final String MATCH_SHARED_BINDER = "SPR-MATCH-SHARED-BINDER";
     public static final String MATCH_SCRUTINEE = "SPR-MATCH-SCRUTINEE";
     public static final String MATCH_UNKNOWN_CASE = "SPR-MATCH-UNKNOWN-CASE";
 

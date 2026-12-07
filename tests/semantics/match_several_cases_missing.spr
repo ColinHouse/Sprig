@@ -1,0 +1,10 @@
+# Several cases in a branch do not make a default: every case is still named (#250).
+enum Day:
+    Sat
+    Sun
+    Mon
+
+func rest(day: Day) -> Bool:
+    match day:
+        case Day.Sat, Day.Sun:
+            return true

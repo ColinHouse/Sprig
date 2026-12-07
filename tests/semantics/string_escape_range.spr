@@ -1,0 +1,2 @@
+# \u{...} names a Unicode scalar value; the last one is 10FFFF (#249).
+print("\u{110000}")

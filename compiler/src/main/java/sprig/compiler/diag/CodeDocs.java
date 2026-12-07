@@ -77,6 +77,7 @@ public final class CodeDocs {
             Map.entry(Codes.MATCH_DUPLICATE, "A match branch repeats a case."),
             Map.entry(Codes.MATCH_WRONG_TYPE, "A match branch belongs to a different enum/variant."),
             Map.entry(Codes.MATCH_ENUM_BINDER, "Payloadless enum cases cannot bind 'as name'."),
+            Map.entry(Codes.MATCH_SHARED_BINDER, "A match branch that names several cases cannot bind 'as name'."),
             Map.entry(Codes.MATCH_SCRUTINEE, "match requires a non-nullable enum or variant value."),
             Map.entry(Codes.MATCH_UNKNOWN_CASE, "The case name does not exist on the matched type."),
             Map.entry(Codes.FLOW_MISSING_RETURN, "A non-Unit function must return on every path."),

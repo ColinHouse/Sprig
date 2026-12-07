@@ -1,0 +1,2 @@
+# A backslash starts one of the escapes the language has (#249).
+print("a\qb")

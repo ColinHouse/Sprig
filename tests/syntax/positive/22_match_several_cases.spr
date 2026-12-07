@@ -1,0 +1,18 @@
+enum Day:
+    Sat
+    Sun
+    Mon
+
+func rest(day: Day) -> Bool:
+    match day:
+        case Day.Sat, Day.Sun:
+            return true
+        case Day.Mon:
+            return false
+
+func hours(day: Day) -> Int:
+    return match day:
+        case Day.Sat, Day.Sun:
+            4
+        case Day.Mon:
+            8

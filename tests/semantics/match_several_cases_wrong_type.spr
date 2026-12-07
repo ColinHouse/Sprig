@@ -1,0 +1,14 @@
+# Every case of a branch belongs to the matched type (#250).
+enum Day:
+    Sat
+    Sun
+
+enum Level:
+    Low
+
+func rest(day: Day) -> Bool:
+    match day:
+        case Day.Sat, Level.Low:
+            return true
+        case Day.Sun:
+            return false

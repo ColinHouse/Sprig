@@ -11,7 +11,9 @@ let value = match result:
         0
 ```
 
-Every reachable case must be listed. No default/wildcard is supported. Case
+Every reachable case must be listed. No default/wildcard is supported. A
+branch may name several cases that share its expression (`case Result.Empty,
+Result.Error:`); it binds nothing. Case
 ownership and binders obey the statement match rules. Binders exist only in
 that branch. Expressions propagate throws from all branches conservatively.
 The scrutinee executes once; only the selected branch expression executes.

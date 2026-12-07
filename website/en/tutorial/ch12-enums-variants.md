@@ -5,6 +5,7 @@ In this chapter you will learn:
 - how to use an `enum` for values that can only be one of a fixed set of names, such as a direction or a season;
 - how to use a `variant` when each case carries data, such as "a circle has a radius";
 - how to handle every case at once with `match`; miss one and the compiler stops you;
+- how to let several cases share a branch when they do the same thing;
 - how the expression form and the statement form of `match` differ;
 - a trap beginners hit: `var v = Shape.Dot` has type `Shape.Dot`, not `Shape`;
 - recursive variants: a variant whose fields are the variant itself, which is how you build a tree.
@@ -152,12 +153,37 @@ SPR-SYNTAX-ERROR [SYNTAX] main.spr:7:30: A match case has no 'if' guard
   hint: Match the case, then put 'if condition:' inside the case's body.
 ```
 
-There is also **no multi-case branch**: `case Shape.Circle, Shape.Dot:` is not allowed; each case gets its own line.
+## 12.7 Several cases, one branch
+
+Sometimes several cases do exactly the same thing. Write them after one `case`, separated by commas:
+
+<<< @/snippets/book/ch12_several_cases.spr
+
+```text
+true
+false
+4
+```
+
+- `case Day.Sat, Day.Sun:` means "Saturday or Sunday". It works in both the expression form and the statement form.
+- Each name is written in full as `Type.Case`. `case Day.Sat, Sun:` is an error, and its hint tells you to write `Day.Sun`.
+- Exhaustiveness is unchanged: every case appears in some branch, exactly once. This isn't a fallback: add a case to `Day` later and the compiler still tells you it's missing here.
+
+Such a branch can't bind with `as`:
+
+<<< @/snippets/book/ch12_several_cases_binder.spr
+
+```text
+SPR-MATCH-SHARED-BINDER [TYPE] main.spr:8:42: A branch for several cases cannot bind 'as found'
+  hint: Give the case whose fields the body reads a branch of its own, or remove 'as found'.
+```
+
+`Circle` has a `radius` and `Rect` has a `width` and a `height`, so there's no telling which one `found` would be, and the compiler won't bind it. To read fields, give that case a branch of its own.
 
 ## Summary
 
 - An `enum` lists names; a `variant` lists cases with fields. Construction writes field names, and the `as` binding is read-only.
-- `match` handles every case, must be exhaustive, and has no fallback, no guards and no type tests.
+- `match` handles every case, must be exhaustive, and has no fallback, no guards and no type tests; cases that do the same thing can share a branch as `case A, B:`, which then binds nothing with `as`.
 - Used where a value is needed, `match` is an expression (one expression per branch); as a statement, branches can hold several lines and `return` themselves.
 - Variants compare by content and can be recursive: a field may have the variant's own type.
 - The trap: a single case's value has the singleton case type; annotate with `: Shape` when the variable must hold several cases.

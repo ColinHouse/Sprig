@@ -584,12 +584,15 @@ public final class Explanations {
                         "Change the function result type contract upstream."));
                 out.put("relatedCodes", List.of(Codes.TYPE_NULLABLE, Codes.MATCH_WRONG_TYPE));
             }
-            case Codes.MATCH_DUPLICATE, Codes.MATCH_WRONG_TYPE, Codes.MATCH_UNKNOWN_CASE, Codes.MATCH_ENUM_BINDER -> {
+            case Codes.MATCH_DUPLICATE, Codes.MATCH_WRONG_TYPE, Codes.MATCH_UNKNOWN_CASE, Codes.MATCH_ENUM_BINDER,
+                    Codes.MATCH_SHARED_BINDER -> {
                 out.put("whyMatters", "Match branches are a closed, checked enumeration of cases.");
                 out.put("commonCauses", List.of("A case is repeated, belongs to another enum/variant, or is misspelled.",
-                        "A payloadless enum case binds 'as name'."));
+                        "A payloadless enum case binds 'as name'.",
+                        "A branch that names several cases binds 'as name': the cases have different fields."));
                 out.put("safeFixes", List.of("Compare against the declared enum/variant cases.",
-                        "Remove duplicate/foreign branches and binders on payloadless cases."));
+                        "Remove duplicate/foreign branches and binders on payloadless cases.",
+                        "Give a case that needs its fields a branch of its own."));
                 out.put("relatedCodes", List.of(Codes.MATCH_NONEXHAUSTIVE, Codes.MATCH_RESULT));
             }
             case Codes.FLOW_MISSING_RETURN -> {

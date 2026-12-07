@@ -121,7 +121,7 @@ simpleStatement
 requiresStatement: REQUIRES IDENT COLON qualifiedName;
 assignment: assignmentTarget assignmentOperator expression;
 assignmentTarget: IDENT (DOT IDENT | LBRACK expression RBRACK)*;
-assignmentOperator: ASSIGN | PLUS_ASSIGN | MINUS_ASSIGN | STAR_ASSIGN | SLASH_ASSIGN;
+assignmentOperator: ASSIGN | PLUS_ASSIGN | MINUS_ASSIGN | STAR_ASSIGN | SLASH_ASSIGN | PERCENT_ASSIGN;
 
 ifStatement: IF expression COLON suite
     (ELIF expression COLON suite)* (ELSE COLON suite)?;
@@ -134,16 +134,18 @@ tryStatement
 catchClause: CATCH IDENT COLON typeRef COLON suite;
 suite: NEWLINE INDENT (NEWLINE | statement)+ DEDENT;
 
-// Statement match retains its existing suites. A branch matches exactly one
-// enum case or variant case, with an optional binding of the entire payload.
-// The type checker rejects non-variant/non-enum scrutinees, duplicate branches,
-// missing cases, and bindings on payloadless enum cases. No wildcard/default.
+// Statement match retains its existing suites. A branch names one enum case
+// or variant case, with an optional binding of the entire payload, or several
+// cases that share its body and bind nothing.
+// The type checker rejects non-variant/non-enum scrutinees, duplicate cases,
+// missing cases, bindings on payloadless enum cases and a binding on a branch
+// for several cases. No wildcard/default: every case is named.
 matchStatement: MATCH expression COLON matchSuite;
 matchSuite: NEWLINE INDENT (NEWLINE | matchBranch)+ DEDENT;
-matchBranch: CASE qualifiedName (AS IDENT)? COLON suite;
+matchBranch: CASE qualifiedName (COMMA qualifiedName)* (AS IDENT)? COLON suite;
 
 matchExpression: MATCH expression COLON NEWLINE INDENT (NEWLINE | matchExpressionBranch)+ DEDENT;
-matchExpressionBranch: CASE qualifiedName (AS IDENT)? COLON NEWLINE INDENT NEWLINE* expression statementEnd NEWLINE* DEDENT;
+matchExpressionBranch: CASE qualifiedName (COMMA qualifiedName)* (AS IDENT)? COLON NEWLINE INDENT NEWLINE* expression statementEnd NEWLINE* DEDENT;
 
 // An if expression chooses one value. Like an expression-match branch, every
 // branch is exactly one expression on its own indented line, and 'elif' and

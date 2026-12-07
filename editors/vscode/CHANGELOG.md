@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Highlighting follows the lexer for the literal forms the compiler gains
+  after v0.9.0-beta.1: hexadecimal integers (`0xFF`), one `_` between two
+  digits (`1_000_000`) and the string escape `\u{1F600}`. An escape the
+  language does not have is still marked as invalid.
+
 ## 0.3.1
 
 - Compilers that advertise signature help now provide parameter hints for

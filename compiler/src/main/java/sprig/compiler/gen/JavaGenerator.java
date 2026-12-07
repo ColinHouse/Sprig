@@ -1466,16 +1466,11 @@ public final class JavaGenerator {
         boolean first = true;
         for (Stmt.Match.Branch branch : match.branches) {
             String condition;
-            if (match.matchedType instanceof EnumType enumType) {
-                condition = temp + " == " + typeNames.get(enumType.decl) + "." + mangle(branch.caseName);
-            } else if (concreteScrutinee) {
+            if (concreteScrutinee) {
                 condition = null;
                 unconditional = true;
             } else {
-                condition = temp + " instanceof " + javaType(branch.binderType);
-            }
-            if (condition != null && branch.binderSymbol != null) {
-                condition += " " + localName(branch.binderSymbol);
+                condition = matchCondition(match, branch, temp);
             }
             w.map(branch.caseTypeRef.span);
             if (first) {
@@ -1644,6 +1639,29 @@ public final class JavaGenerator {
      * one branch is primitive and another is boxed, and unboxes the boxed
      * branch, throwing on a null it should have yielded.
      */
+    /**
+     * The test that selects a match branch: its case, or any of the several
+     * cases it names. Only a branch for one case binds the value, as a Java
+     * type pattern.
+     */
+    private String matchCondition(Stmt.Match match, Stmt.Match.Branch branch, String temp) {
+        StringBuilder condition = new StringBuilder(caseTest(match, temp, branch.caseName, branch.binderType));
+        if (branch.binderSymbol != null) {
+            condition.append(' ').append(localName(branch.binderSymbol));
+        }
+        for (Stmt.Match.Branch.Alternative alternative : branch.alternatives) {
+            condition.append(" || ").append(caseTest(match, temp, alternative.caseName, alternative.caseType));
+        }
+        return condition.toString();
+    }
+
+    private String caseTest(Stmt.Match match, String temp, String caseName, Type caseType) {
+        if (match.matchedType instanceof EnumType enumType) {
+            return temp + " == " + typeNames.get(enumType.decl) + "." + mangle(caseName);
+        }
+        return temp + " instanceof " + javaType(caseType);
+    }
+
     private String emitMatchExpression(Expr.Match expr) {
         Stmt.Match match = expr.cases;
         String resultJava = javaType(expr.type);
@@ -1652,14 +1670,8 @@ public final class JavaGenerator {
             .append(javaType(match.scrutinee.type)).append(" ").append(temp).append(" = ").append(emitExpr(match.scrutinee)).append("; ");
         boolean concrete = match.matchedType instanceof VariantCaseType;
         for (var branch : match.branches) {
-            if (match.matchedType instanceof EnumType enumType) {
-                code.append("if (").append(temp).append(" == ").append(typeNames.get(enumType.decl)).append(".").append(mangle(branch.caseName)).append(") { ");
-            } else if (concrete) code.append("{ ");
-            else {
-                code.append("if (").append(temp).append(" instanceof ").append(javaType(branch.binderType));
-                if (branch.binderSymbol != null) code.append(" ").append(localName(branch.binderSymbol));
-                code.append(") { ");
-            }
+            if (concrete) code.append("{ ");
+            else code.append("if (").append(matchCondition(match, branch, temp)).append(") { ");
             if (concrete && branch.binderSymbol != null) code.append(javaType(branch.binderType)).append(" ").append(localName(branch.binderSymbol)).append(" = ").append(temp).append("; ");
             Expr value = ((Stmt.ExprStmt)branch.body.get(0)).expr;
             code.append(yieldStatement(ifBranchValue(value, expr.type, resultJava), resultJava)).append("} ");

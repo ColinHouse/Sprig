@@ -1,0 +1,2 @@
+# \u{...} names a Unicode scalar value; a surrogate is not one (#249).
+print("\u{D800}")

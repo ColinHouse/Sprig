@@ -444,26 +444,40 @@ public final class AstBuilder {
     private Stmt buildMatch(SprigParser.MatchStatementContext ctx) {
         List<Stmt.Match.Branch> branches = new ArrayList<>();
         for (SprigParser.MatchBranchContext branchCtx : ctx.matchSuite().matchBranch()) {
-            List<TerminalNode> idents = branchCtx.qualifiedName().IDENT();
-            List<String> parts = new ArrayList<>();
-            for (TerminalNode ident : idents) {
-                parts.add(ident.getText());
-            }
-            String caseName = parts.get(parts.size() - 1);
-            List<String> typeParts = parts.subList(0, parts.size() - 1);
-            TypeRef caseType = new TypeRef(typeParts, List.of(), false);
-            caseType.span = span(branchCtx.qualifiedName());
-            caseType.nameSpan = idents.size() < 2 ? null : span(idents.get(idents.size() - 2));
-            Stmt.Match.Branch branch = new Stmt.Match.Branch(caseType, caseName,
-                    branchCtx.IDENT() == null ? null : branchCtx.IDENT().getText(),
-                    buildSuite(branchCtx.suite()));
-            branch.caseSpan = span(idents.get(idents.size() - 1));
-            branch.binderSpan = branchCtx.IDENT() == null ? null : span(branchCtx.IDENT());
-            branches.add(branch);
+            branches.add(buildBranch(branchCtx.qualifiedName(), branchCtx.IDENT(), buildSuite(branchCtx.suite())));
         }
         Stmt.Match stmt = new Stmt.Match(buildExpression(ctx.expression()), branches);
         stmt.span = span(ctx);
         return stmt;
+    }
+
+    /** A branch of either match form: {@code case Type.Case, Type.Other as name}. */
+    private Stmt.Match.Branch buildBranch(List<SprigParser.QualifiedNameContext> names, TerminalNode binder,
+                                          List<Stmt> body) {
+        List<Stmt.Match.Branch.Alternative> alternatives = new ArrayList<>();
+        for (SprigParser.QualifiedNameContext name : names.subList(1, names.size())) {
+            List<TerminalNode> idents = name.IDENT();
+            Stmt.Match.Branch.Alternative alternative = new Stmt.Match.Branch.Alternative(
+                    caseOwner(name), idents.get(idents.size() - 1).getText());
+            alternative.caseSpan = span(idents.get(idents.size() - 1));
+            alternatives.add(alternative);
+        }
+        List<TerminalNode> idents = names.get(0).IDENT();
+        Stmt.Match.Branch branch = new Stmt.Match.Branch(caseOwner(names.get(0)),
+                idents.get(idents.size() - 1).getText(), binder == null ? null : binder.getText(), body, alternatives);
+        branch.caseSpan = span(idents.get(idents.size() - 1));
+        branch.binderSpan = binder == null ? null : span(binder);
+        return branch;
+    }
+
+    /** The type part of {@code Type.Case}: every identifier but the last. */
+    private TypeRef caseOwner(SprigParser.QualifiedNameContext name) {
+        List<TerminalNode> idents = name.IDENT();
+        List<String> parts = idents.stream().map(TerminalNode::getText).toList();
+        TypeRef owner = new TypeRef(new ArrayList<>(parts.subList(0, parts.size() - 1)), List.of(), false);
+        owner.span = span(name);
+        owner.nameSpan = idents.size() < 2 ? null : span(idents.get(idents.size() - 2));
+        return owner;
     }
 
     // ---- expressions ----
@@ -476,18 +490,9 @@ public final class AstBuilder {
             var matchCtx = ctx.matchExpression();
             List<Stmt.Match.Branch> branches = new ArrayList<>();
             for (var branchCtx : matchCtx.matchExpressionBranch()) {
-                List<TerminalNode> idents = branchCtx.qualifiedName().IDENT();
-                List<String> parts = idents.stream().map(TerminalNode::getText).toList();
-                TypeRef owner = new TypeRef(parts.subList(0,parts.size()-1),List.of(),false);
-                owner.span = span(branchCtx.qualifiedName());
-                owner.nameSpan = idents.size() < 2 ? null : span(idents.get(idents.size() - 2));
                 Stmt.ExprStmt value = new Stmt.ExprStmt(buildExpression(branchCtx.expression()));
                 value.span = span(branchCtx.expression());
-                Stmt.Match.Branch branch = new Stmt.Match.Branch(owner, parts.get(parts.size() - 1),
-                        branchCtx.IDENT() == null ? null : branchCtx.IDENT().getText(), List.of(value));
-                branch.caseSpan = span(idents.get(idents.size() - 1));
-                branch.binderSpan = branchCtx.IDENT() == null ? null : span(branchCtx.IDENT());
-                branches.add(branch);
+                branches.add(buildBranch(branchCtx.qualifiedName(), branchCtx.IDENT(), List.of(value)));
             }
             Stmt.Match cases = new Stmt.Match(buildExpression(matchCtx.expression()),branches);
             cases.span = span(matchCtx);
@@ -748,6 +753,16 @@ public final class AstBuilder {
                     case 't' -> sb.append('\t');
                     case '"' -> sb.append('"');
                     case '\\' -> sb.append('\\');
+                    case 'u' -> {
+                        int close = body.indexOf('}', i);
+                        if (close < 0 || i + 1 >= body.length() || body.charAt(i + 1) != '{') {
+                            // Reported by LayoutTokenSource; the text is never used.
+                            sb.append(next);
+                        } else {
+                            sb.appendCodePoint(StringEscapes.scalar(body.substring(i + 2, close)));
+                            i = close;
+                        }
+                    }
                     default -> sb.append(next);
                 }
             } else {

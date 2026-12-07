@@ -96,6 +96,20 @@ public final class LayoutTokenSource implements TokenSource {
         diagnostics.add(diagnostic);
     }
 
+    /** An escape is reported where it stands in the literal, not at the literal's quote. */
+    private void escapeError(Token string, StringEscapes.Problem problem) {
+        String text = string.getText();
+        // Token positions count code points; the problem counts chars of the text.
+        int start = text.codePointCount(0, problem.start());
+        int end = text.codePointCount(0, problem.end());
+        int line = Math.max(0, string.getLine() - 1);
+        int column = Math.max(0, string.getCharPositionInLine());
+        Span span = new Span(line, column + start, line, column + end,
+                string.getStartIndex() + start, string.getStartIndex() + end);
+        diagnostics.add(Diagnostic.error(Codes.LEX_STRING, Phase.LEX, problem.message(), uri, span)
+                .withHint(problem.hint()).withRelatedHelp("language"));
+    }
+
     private void newline(Token near) {
         if (output.isEmpty()) {
             return;
@@ -117,6 +131,19 @@ public final class LayoutTokenSource implements TokenSource {
                 error(Codes.LEX_TAB, "Tabs are not allowed for indentation or inline whitespace",
                         token, "Sprig code blocks use spaces only; replace the tab with spaces.");
                 continue;
+            }
+            if (type == SprigLexer.STRING || type == SprigLexer.BAD_STRING) {
+                StringEscapes.Problem problem = StringEscapes.firstProblem(token.getText());
+                if (problem != null) {
+                    escapeError(token, problem);
+                }
+                if (type == SprigLexer.BAD_STRING) {
+                    // The escape is reported; the parser reads the literal as a string.
+                    CommonToken string = new CommonToken(token);
+                    string.setType(SprigLexer.STRING);
+                    token = string;
+                    type = SprigLexer.STRING;
+                }
             }
             if (type == SprigLexer.ERROR_CHAR) {
                 if ("\"".equals(token.getText())) {

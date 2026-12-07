@@ -13,6 +13,7 @@ This appendix is a reference sheet: every Sprig operator in one place, with its 
 | `-=` | `total -= 1` | subtract, then assign |
 | `*=` | `total *= 2` | multiply, then assign |
 | `/=` | `ratio /= 2.0` | divide, then assign; integer `/` is still not allowed |
+| `%=` | `count %= 4` | take the remainder, then assign |
 
 **Logic**: `and`, `or`, `not`; the operands must be `Bool`.
 

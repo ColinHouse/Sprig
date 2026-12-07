@@ -1,0 +1,13 @@
+variant Shape:
+    Circle(radius: Float)
+    Rect(width: Float, height: Float)
+    Dot
+
+func size(shape: Shape) -> Float:
+    match shape:
+        case Shape.Circle, Shape.Rect as found:
+            return 1.0
+        case Shape.Dot:
+            return 0.0
+
+print(size(Shape.Dot))

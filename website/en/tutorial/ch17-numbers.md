@@ -24,6 +24,23 @@ In this chapter you will learn:
 
 Day to day, `Int` and `Float` are enough. `Int32` and `Float32` exist mainly for the Java boundary (chapter 21); `Decimal` is for money; `BigInt` handles integers past 64 bits. They all obey chapter 3's general rule: **different numeric families never convert implicitly**.
 
+### Two ways to write a number literal
+
+<<< @/snippets/book/ch17_literal_forms.spr
+
+```text
+8100000000
+16755200
+255
+1016.5
+```
+
+- `8_100_000_000`: one `_` may stand between two digits. It makes the number easier to read and changes nothing else. It goes between digits only, one at a time, so `1__000` and `1_000_` aren't numbers. Decimals work the same way: `1_000.5` is `1000.5`.
+- `0xFFAA00`: an integer can be written in hexadecimal after `0x`. Letters can be upper or lower case, and `_` works here too (`0xFF_AA_00`). For colors and masks it reads better than decimal.
+- A hexadecimal literal is a **value**, not a bit pattern. `0xFF` is 255 and fits an `Int32`; `0xFFFFFFFF` is 4294967295 and doesn't, so `let argb: Int32 = 0xFFFFFFFF` is a compile-time `SPR-NUM-RANGE`, by the same rule as a decimal literal.
+- `1_000.5 + 0x10`: a hexadecimal literal is an ordinary integer literal. Like `16`, it can go where a `Float` is needed.
+- There are no octal (`0o17`) or binary (`0b1010`) literals, and no type suffixes such as `10L` or `1.5f`: for another type, write the type on the declaration.
+
 ## 17.2 Int32 and Float32: the narrow types that match Java
 
 <<< @/snippets/book_en/ch02_int32_float32.spr
