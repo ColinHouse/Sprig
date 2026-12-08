@@ -108,6 +108,7 @@
     "tests/release_hardening/check_hardening.py": {},
     "tests/bundle/check_bundle.py": {},
     "tests/test_map/check_test_map.py": {},
+    "tests/build_downloads/check_build_downloads.py": {},
     "scripts/test-grammar.py": {
       "full": false
     },
@@ -508,6 +509,14 @@
       ],
       "gates": [
         "tests/project_deps/check_refresh_locks.py"
+      ]
+    },
+    {
+      "paths": [
+        "scripts/internal/download_retry.py"
+      ],
+      "gates": [
+        "tests/build_downloads/check_build_downloads.py"
       ]
     },
     {

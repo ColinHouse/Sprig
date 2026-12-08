@@ -5,11 +5,19 @@ import io
 import json
 import os
 from pathlib import Path
+import sys
 import tempfile
 import urllib.request
 import zipfile
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from download_retry import with_retries  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[2]
+
+def download(url):
+    with urllib.request.urlopen(url, timeout=60) as response:
+        return response.read()
 
 def main():
     spec = json.loads((ROOT / 'scripts/internal/resolver-libraries.json').read_text(encoding='utf-8'))
@@ -22,8 +30,7 @@ def main():
         raise RuntimeError('Unexpected resolver JARs; remove unlisted files before building')
     if all(valid(n, d) for n, d in spec['jars'].items()) and (target / 'legal/LICENSE').is_file():
         return
-    with urllib.request.urlopen(spec['url'], timeout=60) as response:
-        data = response.read()
+    data = with_retries(lambda: download(spec['url']))
     if hashlib.sha512(data).hexdigest() != spec['sha512']:
         raise RuntimeError('Apache distribution SHA-512 mismatch')
     archive = zipfile.ZipFile(io.BytesIO(data))
@@ -40,8 +47,7 @@ def main():
                 os.unlink(temp)
     for name, digest in spec['jars'].items():
         if name in spec.get('external', {}):
-            with urllib.request.urlopen(spec['external'][name], timeout=60) as response:
-                content = response.read()
+            content = with_retries(lambda: download(spec['external'][name]))
         else:
             content = archive.read(prefix + 'lib/' + name)
         if hashlib.sha256(content).hexdigest() != digest:

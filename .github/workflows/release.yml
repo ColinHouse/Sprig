@@ -33,6 +33,10 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
+      # No Actions cache here, unlike the jobs that test: a cache is not signed,
+      # and unpacking one can write any file of the checkout, not only
+      # build/deps. The SDK is built from what this job downloads and checks
+      # against the pinned checksums.
       - name: Build compiler
         run: python scripts/build.py
       - name: Build release archive

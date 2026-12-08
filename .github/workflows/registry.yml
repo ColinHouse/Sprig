@@ -66,9 +66,25 @@ jobs:
         if: needs.changes.outputs.registry == 'true'
         with:
           python-version: '3.12'
+      # The build's pinned downloads (build/deps) come from the Actions cache;
+      # the build checks each restored JAR against its pinned SHA-256, as it
+      # checks a downloaded one. ci.yml explains the key.
+      - name: Restore the pinned build libraries
+        id: build-deps
+        if: needs.changes.outputs.registry == 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: build/deps
+          key: build-deps-${{ runner.os }}-${{ hashFiles('scripts/build.py', 'scripts/internal/fetch-resolver.py', 'scripts/internal/resolver-libraries.json') }}
       - name: Build the compiler
         if: needs.changes.outputs.registry == 'true'
         run: python scripts/build.py
+      - name: Save the pinned build libraries
+        if: needs.changes.outputs.registry == 'true' && steps.build-deps.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: build/deps
+          key: ${{ steps.build-deps.outputs.cache-primary-key }}
       - name: Validate entries, immutability and new releases
         if: needs.changes.outputs.registry == 'true'
         shell: bash

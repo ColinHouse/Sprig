@@ -72,9 +72,34 @@ jobs:
         if: needs.changes.outputs.registry_only != 'true'
         with:
           python-version: '3.12'
+      # scripts/build.py downloads ANTLR and the Maven Resolver libraries into
+      # build/deps. They come from the Actions cache while the three files that
+      # decide what lands there are unchanged: the pins in scripts/build.py and
+      # resolver-libraries.json, and fetch-resolver.py. A version bump changes
+      # the key and starts from an empty directory. There are no restore-keys,
+      # because fetch-resolver.py refuses the JARs of another version, and the
+      # hash ends the key, because GitHub also matches a key as a prefix. The
+      # build checks every restored JAR against its pinned SHA-256, as it
+      # checks a downloaded one (the license texts beside them only for
+      # presence, as in any second local build). The libraries are saved as
+      # soon as it has, whatever the later steps do. release.yml takes no part
+      # in this and says why.
+      - name: Restore the pinned build libraries
+        id: build-deps
+        if: needs.changes.outputs.registry_only != 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: build/deps
+          key: build-deps-${{ runner.os }}-${{ hashFiles('scripts/build.py', 'scripts/internal/fetch-resolver.py', 'scripts/internal/resolver-libraries.json') }}
       - name: Build parser, compiler, and runtime
         if: needs.changes.outputs.registry_only != 'true'
         run: python scripts/build.py
+      - name: Save the pinned build libraries
+        if: needs.changes.outputs.registry_only != 'true' && steps.build-deps.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: build/deps
+          key: ${{ steps.build-deps.outputs.cache-primary-key }}
       - name: Run syntax, semantics, runtime, numeric, recovery, and acceptance tests
         if: needs.changes.outputs.registry_only != 'true'
         run: python scripts/test.py
@@ -114,9 +139,23 @@ jobs:
           node-version: '20'
           cache: npm
           cache-dependency-path: website/package-lock.json
+      # The build's pinned downloads, cached as in the test job above.
+      - name: Restore the pinned build libraries
+        id: build-deps
+        if: needs.changes.outputs.registry_only != 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: build/deps
+          key: build-deps-${{ runner.os }}-${{ hashFiles('scripts/build.py', 'scripts/internal/fetch-resolver.py', 'scripts/internal/resolver-libraries.json') }}
       - name: Build compiler for snippet verification
         if: needs.changes.outputs.registry_only != 'true'
         run: ./scripts/build.sh
+      - name: Save the pinned build libraries
+        if: needs.changes.outputs.registry_only != 'true' && steps.build-deps.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: build/deps
+          key: ${{ steps.build-deps.outputs.cache-primary-key }}
       - name: Check snippets, release metadata, and VitePress site
         if: needs.changes.outputs.registry_only != 'true'
         run: ./scripts/check-docs.sh
@@ -143,7 +182,20 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: editors/vscode/package-lock.json
+      # The build's pinned downloads, cached as in the test job above.
+      - name: Restore the pinned build libraries
+        id: build-deps
+        uses: actions/cache/restore@v6
+        with:
+          path: build/deps
+          key: build-deps-${{ runner.os }}-${{ hashFiles('scripts/build.py', 'scripts/internal/fetch-resolver.py', 'scripts/internal/resolver-libraries.json') }}
       - run: python scripts/build.py
+      - name: Save the pinned build libraries
+        if: steps.build-deps.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: build/deps
+          key: ${{ steps.build-deps.outputs.cache-primary-key }}
       - run: npm ci
         working-directory: editors/vscode
       - run: python scripts/check-editor.py

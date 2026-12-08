@@ -8,6 +8,9 @@ import subprocess
 import sys
 import urllib.request
 
+sys.path.insert(0, str(Path(__file__).resolve().parent / 'internal'))
+from download_retry import with_retries  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 ANTLR_NAME = 'antlr-4.13.2-complete.jar'
 ANTLR_SHA256 = 'eae2dfa119a64327444672aff63e9ec35a20180dc5b8090b7a6ab85125df4d76'
@@ -73,7 +76,7 @@ def main():
         antlr.parent.mkdir(parents=True, exist_ok=True)
         temporary = antlr.with_suffix('.download')
         try:
-            urllib.request.urlretrieve('https://repo.maven.apache.org/maven2/org/antlr/antlr4/4.13.2/antlr4-4.13.2-complete.jar', temporary)
+            with_retries(lambda: urllib.request.urlretrieve('https://repo.maven.apache.org/maven2/org/antlr/antlr4/4.13.2/antlr4-4.13.2-complete.jar', temporary))
             if hashlib.sha256(temporary.read_bytes()).hexdigest() != ANTLR_SHA256:
                 raise RuntimeError('Downloaded ANTLR JAR checksum mismatch')
             temporary.replace(antlr)
