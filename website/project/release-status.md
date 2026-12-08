@@ -54,6 +54,7 @@ Sprig 源码不用改。这次 MINOR 升级要改的是 Gradle 项目（包括 F
 - 打包时 `lib/sprig-runtime.jar` 只带你的程序用到的运行时类，所以没用到 SQLite、HTTP 客户端和 Web 服务的程序只链接 `java.base`：教程里的 hello 包从 63 MB 降到 57 MB。
 - sprig-sqlite 新增 `sqlite.int(...)`、`sqlite.text(...)`、`sqlite.bool(...)`，参数可以写得更短。
 - Java 从多个线程调用生成的代码时，模块的顶层语句运行完之后，不管哪个线程调进来，都能看到全部顶层变量。
+- sprig-http 的 `Response.status` 改成了 `Int`，和 sprig-web 一致。以前是 `Int32`，代码里给它写了 `Int32` 的地方要改成 `Int`。
 
 ## 怎么验证的
 

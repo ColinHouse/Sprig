@@ -53,7 +53,8 @@ On `main` and not in v0.9.0-beta.1 yet:
 - the JVM's own warnings and output go to standard error, so `--json` output and a program's standard output hold nothing else;
 - a bundle's `lib/sprig-runtime.jar` holds only the runtime classes your program uses, so a program without SQLite, an HTTP client or a web server links `java.base` alone: the tutorial's hello bundle goes from 63 MB to 57 MB;
 - sprig-sqlite gains `sqlite.int(...)`, `sqlite.text(...)` and `sqlite.bool(...)`, the short way to write a parameter;
-- when Java calls generated code from several threads, a call that arrives after a module's top-level statements have finished sees every top-level variable, whichever thread makes it.
+- when Java calls generated code from several threads, a call that arrives after a module's top-level statements have finished sees every top-level variable, whichever thread makes it;
+- sprig-http's `Response.status` is an `Int`, as sprig-web's is. It was an `Int32`, so code that wrote `Int32` for it needs `Int`.
 
 ## How it was verified
 
