@@ -64,7 +64,22 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: editors/vscode/package-lock.json
+      # The build's pinned downloads (build/deps) come from the Actions cache;
+      # the build checks each restored JAR against its pinned SHA-256, as it
+      # checks a downloaded one. ci.yml explains the key.
+      - name: Restore the pinned build libraries
+        id: build-deps
+        uses: actions/cache/restore@v6
+        with:
+          path: build/deps
+          key: build-deps-${{ runner.os }}-${{ hashFiles('scripts/build.py', 'scripts/internal/fetch-resolver.py', 'scripts/internal/resolver-libraries.json') }}
       - run: python scripts/build.py
+      - name: Save the pinned build libraries
+        if: steps.build-deps.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: build/deps
+          key: ${{ steps.build-deps.outputs.cache-primary-key }}
       - run: npm ci
         working-directory: editors/vscode
       - name: Unit tests, package and VSIX contents
