@@ -2,6 +2,7 @@
 """Black-box Sprig HTTP contract against a deterministic loopback server."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+import json
 import socket
 import subprocess
 import os
@@ -148,6 +149,9 @@ try:
 catch problem: Error:
     connection_failed = text.starts_with(problem.message, "HTTP transport failure (")
 print(connection_failed)
+# status is an Int, the integer type of everything else: a list of statuses is a List[Int].
+let codes: List[Int] = [basic, status, empty, patched].map(fn(response: http.Response) => response.status)
+print(codes)
 '''
 
 
@@ -182,9 +186,14 @@ def main():
                 "true", "雪✓", "true", "still a response", "arrived", "你好 🪴", "true",
                 "one,two", "true", "empty=", "true", "redirect", "true", "patch",
                 "true", "true", "true", "true", "true", "true", "true",
+                "[200, 418, 204, 200]",
             ]
             assert result.stdout.splitlines() == expected, repr(result.stdout)
-            print("http: 21 local loopback assertions passed through a real Sprig consumer")
+            api = json.loads(run(project, "api", "@http/http.spr", "--json").stdout)
+            response = next(d for d in api["declarations"] if d["name"] == "Response")
+            status_type = next(f["type"] for f in response["fields"] if f["name"] == "status")
+            assert status_type == "Int", status_type
+            print("http: 23 local loopback assertions passed through a real Sprig consumer")
     finally:
         server.shutdown()
         server.server_close()

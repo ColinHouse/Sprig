@@ -38,7 +38,8 @@ Requests block the calling thread. `get` and `post_text` are small conveniences;
   other method again, because the server may have received the request: that
   call raises `Error`.
 - Non-2xx status codes are ordinary `Response` values. Callers choose how to
-  handle them.
+  handle them. `Response.status` is an `Int`, as the status of a sprig-web
+  response is.
 - Request and response bodies are UTF-8 text. Binary and streaming bodies are
   outside this API. JSON is not decoded automatically; use `@std/json` and a
   JSON codec explicitly.
