@@ -276,7 +276,7 @@ func operation_json(route: Route) -> jsonlib.Value throws Error:
 # time and serves GET /openapi.json (with title and version) and GET /docs
 # itself; a non-empty cors_origin adds CORS headers and answers OPTIONS. A
 # request body longer than max_body_bytes (1 MiB unless you set it) is answered
-# with 413: the server does not read it, and no handler is called.
+# with 413: the server does not keep it, and no handler is called.
 class App:
     let title: String
     let version: String = "1.0.0"
@@ -360,7 +360,7 @@ class App:
     # then the routes in order, else 404) and lets failures escape; dispatch()
     # wraps it for the server that run(port) starts.
     func respond(raw: HostRequest) -> Response throws Error:
-        # The server did not read a body over the limit. The refusal comes before
+        # The server did not keep a body over the limit. The refusal comes before
         # routing, so no handler meets a request without its body.
         if raw.bodyTooLarge():
             return text("Request body too large", 413)

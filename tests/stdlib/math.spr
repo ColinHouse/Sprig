@@ -19,6 +19,10 @@ print(math.isqrt(0))
 print(math.isqrt(1))
 print(math.isqrt(15))
 print(math.isqrt(1000000))
+# The largest Int, and the two sides of the largest square below it.
+print(math.isqrt(9223372036854775807))
+print(math.isqrt(9223372030926249001))
+print(math.isqrt(9223372030926249000))
 
 var clamp_rejected = false
 try:

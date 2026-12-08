@@ -3,6 +3,7 @@ package sprig.runtime.web;
 import com.sun.net.httpserver.HttpServer;
 import com.sun.net.httpserver.HttpExchange;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -28,10 +29,16 @@ public final class HostServer {
     }
 
     /**
-     * As above, with the longest request body the server reads, in bytes. The
+     * After its answer, the server reads and throws away a refused body that is
+     * at most this much longer than the limit, so that a client which sends
+     * its whole body before it reads gets to the answer: 8 MiB.
+     */
+    private static final long DISCARDED_PAST_LIMIT = 8L << 20;
+
+    /**
+     * As above, with the longest request body the server keeps, in bytes. The
      * request of a longer body reaches the handler without it
-     * ({@link HostRequest#bodyTooLarge()}), and what is left of the body is
-     * not read.
+     * ({@link HostRequest#bodyTooLarge()}): the body is never held in memory.
      */
     public HostServer(String host, long port, long maxBodyBytes, Fn1<HostRequest, HostResponse> handler) {
         if (port < 0 || port > 65535) throw new SprigError("port must be 0..65535");
@@ -48,16 +55,15 @@ public final class HostServer {
     private static void handle(HttpExchange exchange, long maxBodyBytes, Fn1<HostRequest, HostResponse> handler) throws IOException {
         try {
             HostResponse response;
-            boolean unread = false;
+            Body body = null;
             try {
                 String method = exchange.getRequestMethod();
                 String path = exchange.getRequestURI().getRawPath();
                 String query = exchange.getRequestURI().getRawQuery() == null ? "" : exchange.getRequestURI().getRawQuery();
-                byte[] body = readBody(exchange, maxBodyBytes);
-                unread = body == null;
-                response = handler.apply(unread
+                body = readBody(exchange, maxBodyBytes);
+                response = handler.apply(body.bytes() == null
                         ? HostRequest.withBodyTooLarge(method, path, query, exchange.getRequestHeaders())
-                        : new HostRequest(method, path, query, HostCodec.utf8(body), exchange.getRequestHeaders()));
+                        : new HostRequest(method, path, query, HostCodec.utf8(body.bytes()), exchange.getRequestHeaders()));
                 if (response == null) throw new IllegalStateException("null HTTP response");
             } catch (java.nio.charset.CharacterCodingException | BadRequest error) {
                 response = new HostResponse(400, "Bad request", "text/plain; charset=utf-8");
@@ -68,40 +74,70 @@ public final class HostServer {
                 response = new HostResponse(500, "Internal server error", "text/plain; charset=utf-8");
             }
             for (var header : response.headers.entrySet()) exchange.getResponseHeaders().set(header.getKey(), header.getValue());
-            // What is left of an unread body is still on its way, so this connection carries no further request.
-            if (unread) exchange.getResponseHeaders().set("Connection", "close");
+            boolean refused = body != null && body.bytes() == null;
+            // What is left of a refused body is still on its way, so this connection carries no further request.
+            if (refused) exchange.getResponseHeaders().set("Connection", "close");
             byte[] bytes = response.body.getBytes(StandardCharsets.UTF_8);
             if (response.status == 204 || response.status == 304 || exchange.getRequestMethod().equals("HEAD")) {
                 exchange.sendResponseHeaders(response.status, -1);
             } else {
                 exchange.sendResponseHeaders(response.status, bytes.length);
                 exchange.getResponseBody().write(bytes);
-                // On the wire before close(): closing an exchange first reads some of an
-                // unread request body, and a client that waits for the answer sends none.
+                // On the wire before anything more is read: a client that waits for the
+                // answer before it sends its body would wait for a server that waits for it.
                 exchange.getResponseBody().flush();
             }
+            // The answer is out, but a client that sends its whole body before it reads
+            // has not seen it yet. What it is still sending is read and thrown away, up
+            // to the bound, so that it gets there; past the bound the connection is cut.
+            if (refused) discard(exchange.getRequestBody(), body.toDiscard());
         } finally { exchange.close(); }
     }
 
     /**
-     * The request body, or null when it is longer than the limit. A length
+     * A request body as the server took it: its bytes, or none for a body
+     * longer than the limit, with how much of what is still coming is read
+     * and thrown away after the answer.
+     */
+    private record Body(byte[] bytes, long toDiscard) {}
+
+    /**
+     * The request body, or none when it is longer than the limit. A length
      * that the request declares is compared before a byte of the body is
      * read. A body sent in chunks declares none: it is read up to one byte
      * past the limit, which is enough to know. A Java array holds fewer than
      * 2^31 bytes, so no limit above that is of use.
      */
-    private static byte[] readBody(HttpExchange exchange, long maxBodyBytes) throws IOException {
+    private static Body readBody(HttpExchange exchange, long maxBodyBytes) throws IOException {
+        long bound = maxBodyBytes > Long.MAX_VALUE - DISCARDED_PAST_LIMIT
+                ? Long.MAX_VALUE : maxBodyBytes + DISCARDED_PAST_LIMIT;
         String declared = exchange.getRequestHeaders().getFirst("Content-Length");
         if (declared != null) {
             try {
-                if (Long.parseLong(declared.trim()) > maxBodyBytes) return null;
+                long length = Long.parseLong(declared.trim());
+                // Too long to keep. Within the bound all of it is thrown away later; beyond it, none is read.
+                if (length > maxBodyBytes) return new Body(null, length <= bound ? length : 0);
             } catch (NumberFormatException notANumber) {
                 // Nothing to compare: the bytes that arrive are counted instead.
             }
         }
         int most = (int) Math.min(maxBodyBytes, Integer.MAX_VALUE - 1L);
-        byte[] body = exchange.getRequestBody().readNBytes(most + 1);
-        return body.length > most ? null : body;
+        byte[] bytes = exchange.getRequestBody().readNBytes(most + 1);
+        return bytes.length > most ? new Body(null, bound - bytes.length) : new Body(bytes, 0);
+    }
+
+    /** Reads and throws away up to {@code most} bytes of a request body; its end or a failure stops it. */
+    private static void discard(InputStream body, long most) {
+        byte[] buffer = new byte[8192];
+        try {
+            for (long left = most; left > 0; ) {
+                int count = body.read(buffer, 0, (int) Math.min(buffer.length, left));
+                if (count < 0) return;
+                left -= count;
+            }
+        } catch (IOException gone) {
+            // The client went away, or the exchange is closed already: nobody is left to answer.
+        }
     }
     public long port() { return server.getAddress().getPort(); }
     public synchronized void stop() {

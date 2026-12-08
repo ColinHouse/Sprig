@@ -263,6 +263,7 @@ def main():
     assert math_result.stdout.splitlines() == [
         '0', '17', '17', '3', '7', '-1', '0', '1', '10', '0', '5',
         '1', '-2', '-2', '1', '0', '1', '3', '1000',
+        '3037000499', '3037000499', '3037000498',
         'clamp rejected', 'division rejected', 'negative sqrt rejected',
     ], repr(math_result.stdout)
     lists_result = subprocess.run([launcher, 'run', str(ROOT / 'tests/stdlib/lists.spr')],

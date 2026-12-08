@@ -1,0 +1,33 @@
+# An index may itself be an indexing: names[order[i]]. The brackets hold a
+# name followed by brackets, which is also how a generic type is written.
+let names = ["a", "b", "c"]
+let order = [2, 1, 0]
+let i = 0
+print(names[order[i]])
+print(names[order[order[i]]])
+
+let grid = [[1, 2], [3, 4]]
+print(grid[order[1]][order[2]])
+
+let ages = {"ann": 30}
+let keys = ["ann"]
+print(ages[keys[i]])
+
+var total = 0
+for position in range(order.size()):
+    total += order[order[position]]
+print(total)
+
+let counts: MutableList[Int] = [0, 0, 0]
+counts[order[i]] = 7
+print(counts)
+
+class Table:
+    let rows: List[Int]
+
+let table = Table(rows=[2, 0, 1])
+print(names[table.rows[i]])
+
+func pick(values: List[String], path: List[Int], step: Int) -> String:
+    return values[path[step]]
+print(pick(names, order, 1))

@@ -130,12 +130,18 @@ def main():
             # The refusal comes before routing, so a path without a route gets it too.
             assert request(base, "/missing", "POST", "x" * 65)[0] == 413
             assert request(base, "/missing", "POST", "x" * 64)[0] == 404
+            # A client that sends its whole body before it reads gets the answer too: the
+            # server answers, then reads what is still coming and throws it away.
+            assert request(base, "/echo", "POST", b"x" * 1048576)[::2] == (413, "Request body too large")
             # The handler ran for the three bodies within the limit and for nothing else.
             assert request(base, "/count")[2] == "3"
         with server(project, entry="src/limits.spr") as base:
             # Without a limit of its own an App takes 1 MiB: a body of exactly that is served.
             assert request(base, "/echo", "POST", b"x" * 1048576)[::2] == (200, "1048576")
             assert declared_only(base, "/echo", 1048577) == (413, "Request body too large")
+            assert request(base, "/echo", "POST", b"x" * (5 * 1048576))[::2] == (413, "Request body too large")
+            # More than 8 MiB past the limit is not read at all; the answer is the same.
+            assert declared_only(base, "/echo", 9 * 1048576 + 1) == (413, "Request body too large")
             assert request(base, "/count")[2] == "1"
         negative = subprocess.run([str(SPRIG), "run", "src/limits.spr", "--", "-1"], cwd=project,
                                   capture_output=True, text=True, encoding="utf-8", timeout=90)

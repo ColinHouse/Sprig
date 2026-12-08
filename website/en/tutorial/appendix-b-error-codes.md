@@ -70,7 +70,7 @@ The tables below group the codes by prefix. Each line says only when the code ap
 | `SPR-NAME-DUPLICATE` | Two declarations share one name in one namespace. |
 | `SPR-NAME-DUPLICATE-MEMBER` | A class or variant declares the same member twice. |
 | `SPR-NAME-FIELD-SHADOW` | A parameter or local cannot share the name of a field of the current class. |
-| `SPR-NAME-FORWARD-REFERENCE` | Top-level code uses a top-level binding that only runs below it. |
+| `SPR-NAME-FORWARD-REFERENCE` | Top-level code uses a top-level binding that only runs below it, or a local is read in its own initializer. |
 | `SPR-NAME-IMPORT` | An imported file or class cannot be resolved. |
 | `SPR-NAME-IMPORT-CYCLE` | Sprig modules import each other in a cycle. |
 | `SPR-NAME-LET-ASSIGN` | A `let` binding or `let` field cannot be reassigned. |

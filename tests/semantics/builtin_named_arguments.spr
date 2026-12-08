@@ -1,0 +1,3 @@
+# A built-in method takes its arguments by position, as every function does.
+# With the names accepted and ignored, this call replaced "X" by "h".
+print("hello".replace(replacement="X", target="h"))

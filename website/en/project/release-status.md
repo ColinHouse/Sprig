@@ -55,7 +55,11 @@ On `main` and not in v0.9.0-beta.1 yet:
 - sprig-sqlite gains `sqlite.int(...)`, `sqlite.text(...)` and `sqlite.bool(...)`, the short way to write a parameter;
 - when Java calls generated code from several threads, a call that arrives after a module's top-level statements have finished sees every top-level variable, whichever thread makes it;
 - sprig-http's `Response.status` is an `Int`, as sprig-web's is. It was an `Int32`, so code that wrote `Int32` for it needs `Int`;
-- sprig-web answers a request body over 1 MiB with a 413 and doesn't read it. `web.App(..., max_body_bytes=...)` sets another limit, which a service that takes larger bodies now has to do.
+- sprig-web answers a request body over 1 MiB with a 413 and doesn't keep it. `web.App(..., max_body_bytes=...)` sets another limit, which a service that takes larger bodies now has to do;
+- `==` and `!=` compare two numbers or two `Bool`s by value wherever they come from. When both sides came out of a list or a map, a `for` loop over one, a lambda parameter or a narrowed `T?`, they were compared as objects, so two equal numbers above 127 were unequal: with `xs` and `ys` both `[1000]`, `xs[0] == ys[0]` was `false`. Every release so far has this;
+- an index can be an indexing itself, as in `names[order[i]]`, and an unknown name inside index brackets is reported as one. Both used to end in an internal compiler error;
+- a built-in method rejects named arguments, which it used to accept and ignore: `text.replace(replacement="X", target="h")` ran with the two swapped. The callback of `map`, `filter` and `forEach` has to take the list's element type; `forEach` takes a callback that returns nothing and `map` one that returns a value. A local can't be read in its own initializer;
+- `concurrent.scope` and `scope_run` end their tasks when the body fails with something other than an `Error`, such as an index out of range, and `math.isqrt` works for the largest `Int`.
 
 ## How it was verified
 

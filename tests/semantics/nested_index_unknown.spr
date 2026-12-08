@@ -1,0 +1,4 @@
+# Brackets inside brackets are indexing here, and the names in them are
+# looked up like any other.
+let names = ["a", "b"]
+print(names[missing[other]])

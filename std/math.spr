@@ -55,8 +55,10 @@ func isqrt(value: Int) -> Int throws Error:
         throw Error("isqrt input must not be negative")
     if value < 2:
         return value
+    # Newton's steps from the value itself, downwards. The first step is
+    # (value + 1) / 2 without the sum, which the largest Int would overflow.
     var current = value
-    var next = (current + 1).divTrunc(2)
+    var next = current.divTrunc(2) + current % 2
     while next < current:
         current = next
         next = (current + value.divTrunc(current)).divTrunc(2)

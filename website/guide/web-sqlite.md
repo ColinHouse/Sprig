@@ -60,7 +60,7 @@ app.get("/", fn(req: web.Request) => root(req))
 - 响应用模块函数来构造：`web.text(内容, 状态码)` 和 `web.json_response(值, 状态码)`。没有 `Response.text` 这种静态方法的写法。
 - `req.path_param`、`req.query`、`req.header` 都返回 `String?`，所以「没有这个参数」和「参数是空字符串」能区分开。
 - `req.body` 是 UTF-8 文本，`req.json()` 把请求体解析成 JSON 值。要在 JSON 里找字段，用 `json.find_member`，它能区分键不存在、值是 JSON 的 `null`，以及要查的不是对象这几种情况，见[语言速查](/guide/language-tour)。
-- 请求体最大 1 MiB。超过的请求返回 413：服务器不会去读它，你的处理函数也不会被调用。要接收更大的请求体，创建应用时写明：`web.App(title="Uploads", max_body_bytes=8 * 1048576)`。
+- 请求体最大 1 MiB。超过的请求返回 413：服务器不会把它留在内存里，你的处理函数也不会被调用。要接收更大的请求体，创建应用时写明：`web.App(title="Uploads", max_body_bytes=8 * 1048576)`。
 - 请求体不是合法的 JSON 时，`req.json()` 会抛出 `Error`；`web.json_response` 遇到写不成 JSON 的值，也会抛出 `Error`。客户端只需要知道“请求不对”时，就像上面的 `echo` 一样声明 `throws Error`，让它抛出去；要告诉对方具体哪里不对，就自己返回一个 400 的 `Response`。不要只为了返回一个笼统的 400 或 500 去捕获错误，服务器会做这件事。
 - 请求格式不对时返回 400（`req.json()` 解析失败、处理函数又把错误抛了出去，也是 400），找不到路由时返回 404，处理函数抛出的其他错误，返回一个受控的 500。
 

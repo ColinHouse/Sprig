@@ -70,7 +70,7 @@ Bad:
 | `SPR-NAME-DUPLICATE` | 同一个命名空间里有两个同名声明。 |
 | `SPR-NAME-DUPLICATE-MEMBER` | 类或 variant 声明了重复的成员。 |
 | `SPR-NAME-FIELD-SHADOW` | 参数或局部变量不能和当前类的字段同名。 |
-| `SPR-NAME-FORWARD-REFERENCE` | 顶层代码使用了在它下面才运行的顶层绑定。 |
+| `SPR-NAME-FORWARD-REFERENCE` | 顶层代码使用了在它下面才运行的顶层绑定，或者局部变量在自己的初始化式里读了自己。 |
 | `SPR-NAME-IMPORT` | 导入的文件或类无法解析。 |
 | `SPR-NAME-IMPORT-CYCLE` | Sprig 模块互相导入形成环。 |
 | `SPR-NAME-LET-ASSIGN` | `let` 绑定和 `let` 字段不能再赋值。 |

@@ -1,0 +1,4 @@
+# The callback of map receives the elements, so its parameter has their type:
+# an Int parameter cannot take the null this list holds.
+let values: List[Int?] = [1, null]
+print(values.map(fn(value: Int) => value + 1))

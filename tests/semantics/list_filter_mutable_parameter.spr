@@ -1,0 +1,4 @@
+# The elements are List[Int]; a callback that asks for a MutableList[Int]
+# would be handed a list it may not change.
+let rows: List[List[Int]] = [[1], [2, 3]]
+print(rows.filter(fn(row: MutableList[Int]) => row.size() > 1))
