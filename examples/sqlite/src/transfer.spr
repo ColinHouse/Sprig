@@ -3,12 +3,12 @@ import "@sqlite/sqlite.spr" as sqlite
 import "@std/process.spr" as process
 
 func transfer(tx: sqlite.Transaction, amount: Int) -> Int throws Error:
-    let rows = tx.query("SELECT balance FROM accounts WHERE name = ?", [sqlite.Parameter.Text(value="checking")])
+    let rows = tx.query("SELECT balance FROM accounts WHERE name = ?", [sqlite.text("checking")])
     let available = rows.integer(0, "balance")
     if amount <= 0 or available < amount:
         throw Error("insufficient checking balance or invalid amount")
-    tx.execute("UPDATE accounts SET balance = balance - ? WHERE name = ?", [sqlite.Parameter.Integer(value=amount), sqlite.Parameter.Text(value="checking")])
-    tx.execute("UPDATE accounts SET balance = balance + ? WHERE name = ?", [sqlite.Parameter.Integer(value=amount), sqlite.Parameter.Text(value="savings")])
+    tx.execute("UPDATE accounts SET balance = balance - ? WHERE name = ?", [sqlite.int(amount), sqlite.text("checking")])
+    tx.execute("UPDATE accounts SET balance = balance + ? WHERE name = ?", [sqlite.int(amount), sqlite.text("savings")])
     let after = tx.query("SELECT balance FROM accounts WHERE name = 'checking'", [])
     return after.integer(0, "balance")
 

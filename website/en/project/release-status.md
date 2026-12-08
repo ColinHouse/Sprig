@@ -50,7 +50,10 @@ On `main` and not in v0.9.0-beta.1 yet:
 - a null check narrows a `var` in a function until its next assignment, so a loop like `while node != null:` needs no copy into a `let`; a module-level `var` and a field still never narrow;
 - `@std/nulls` gains `or_else_with`, whose fallback runs only when the value is `null`, and `or_throw`; `@std/lists` gains `flat_map`, `flatten`, `filter_map` and `compact`; the new `@std/maps` has `entries`, `get_or`, `get_or_put` and `add_int`. A method from another language on a list or a map, such as `items.find(...)` or `stock.getOrDefault(...)`, gets a hint that names the function to call, and a parameter without its type, as in `fn(n) => n * 2`, gets one that shows what to write;
 - a test file that leaves out `test.finish()` no longer passes with a failed check: the program ends with status 1;
-- the JVM's own warnings and output go to standard error, so `--json` output and a program's standard output hold nothing else.
+- the JVM's own warnings and output go to standard error, so `--json` output and a program's standard output hold nothing else;
+- a bundle's `lib/sprig-runtime.jar` holds only the runtime classes your program uses, so a program without SQLite, an HTTP client or a web server links `java.base` alone: the tutorial's hello bundle goes from 63 MB to 57 MB;
+- sprig-sqlite gains `sqlite.int(...)`, `sqlite.text(...)` and `sqlite.bool(...)`, the short way to write a parameter;
+- when Java calls generated code from several threads, a call that arrives after a module's top-level statements have finished sees every top-level variable, whichever thread makes it.
 
 ## How it was verified
 

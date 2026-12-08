@@ -15,7 +15,7 @@ class Store:
     func add(title: String) -> Todo throws Error:
         if title.trim().length() == 0:
             throw Error("title must not be empty")
-        let rows = db.query("INSERT INTO todos(title, done) VALUES (?, 0) RETURNING id", [sqlite.Parameter.Text(value=title)])
+        let rows = db.query("INSERT INTO todos(title, done) VALUES (?, 0) RETURNING id", [sqlite.text(title)])
         return Todo(id=rows.integer(0, "id"), title=title, done=false)
 
     func all() -> List[Todo] throws Error:
@@ -26,17 +26,17 @@ class Store:
         return out.toList()
 
     func find(id: Int) -> Todo? throws Error:
-        let rows = db.query("SELECT id, title, done FROM todos WHERE id = ?", [sqlite.Parameter.Integer(value=id)])
+        let rows = db.query("SELECT id, title, done FROM todos WHERE id = ?", [sqlite.int(id)])
         if rows.size() == 0:
             return null
         return Todo(id=rows.integer(0, "id"), title=rows.text(0, "title"), done=rows.boolean(0, "done"))
 
     # True when a row changed.
     func complete(id: Int) -> Bool throws Error:
-        return db.execute("UPDATE todos SET done = 1 WHERE id = ?", [sqlite.Parameter.Integer(value=id)]) == 1
+        return db.execute("UPDATE todos SET done = 1 WHERE id = ?", [sqlite.int(id)]) == 1
 
     func remove(id: Int) -> Bool throws Error:
-        return db.execute("DELETE FROM todos WHERE id = ?", [sqlite.Parameter.Integer(value=id)]) == 1
+        return db.execute("DELETE FROM todos WHERE id = ?", [sqlite.int(id)]) == 1
 
 func open_store(path: String) -> Store throws Error:
     let store = Store(db=sqlite.open(path))

@@ -262,7 +262,7 @@ Built hello.spr -> /private/tmp/sprig-probe/bundle/sprig-build
   Main class:   sprig.user.$M_hello
   Bundle:       /private/tmp/sprig-probe/bundle/sprig-build/hello
     run it with /private/tmp/sprig-probe/bundle/sprig-build/hello/bin/hello (or hello.cmd on Windows)
-    lib/ 87 KB; runtime/ 63 MB, modules java.base, java.net.http, java.sql, jdk.httpserver
+    lib/ 34 KB; runtime/ 57 MB, modules java.base
     the bundle runs only on Mac OS X aarch64, the platform that built it
   Archive:      /private/tmp/sprig-probe/bundle/sprig-build/hello.zip
 ```
@@ -275,7 +275,7 @@ sprig-build/hello/
   bin/hello           Linux、macOS 的启动脚本
   bin/hello.cmd       Windows 的启动脚本
   lib/hello.jar       程序自己的类
-  lib/sprig-runtime.jar
+  lib/sprig-runtime.jar   程序用到的 Sprig 运行时类
   runtime/            jlink 生成的 Java 运行时
 ```
 
@@ -291,7 +291,7 @@ hello from a bundle
 - 程序先被检查、编译；有错误就什么都不写，打包过程也不会运行程序。
 - 运行时镜像**只能**在生成它的操作系统和 CPU 架构上跑（Linux x86-64 上打的包不能拿到 macOS 或 ARM Linux 上用）；要给每个平台各打一次。
 - 打包需要完整的 JDK（有 `jdeps`、`jlink` 和 `jmods/`），`sprig doctor` 能提前告诉你缺不缺；缺了会报 `SPR-BUNDLE-TOOLS` 并说明修法。
-- `--archive` 再打一个 zip 便于分发（上面的例子是 29 MB）；不加时只有目录。
+- `--archive` 再打一个 zip 便于分发（上面的例子是 24 MB）；不加时只有目录。
 - 不做跨平台打包、GraalVM 原生镜像和安装包。
 
 只想看生成的 Java 代码时用 `sprig build app.spr --emit-java-only`：它跑完静态检查就写 Java，不调用 `javac`。

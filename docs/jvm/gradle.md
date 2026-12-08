@@ -88,14 +88,19 @@ through `main`, and not at their Java defaults (`null`, `0`, `false`).
   call from another thread that arrives while they are still running does not
   wait for them and can find a binding that has no value yet. Make the first
   call before other threads use the code; a framework's initializer, such as a
-  Fabric `ModInitializer`, is that place.
+  Fabric `ModInitializer`, is that place. A call that arrives after they have
+  finished finds every binding, whichever thread makes it: the generated code
+  records the end of the statements in a `volatile` field, written after the
+  last of them, and the check at the start of a function reads that field.
 - **A binding read as a Java field.** `$M_store.names` read from Java before
   any call is still `null`: reading a field cannot start the module. Read
   top-level state through a function.
 - **Cost.** Only a module that has a top-level statement, or imports a module
   that has one, carries the check: at the start of its functions and of the
   constructors of its classes with methods. In a program started through `main`
-  the check is a constant, and the JIT removes it.
+  the check is a constant, and the JIT removes it. Under a Java host it is a
+  read of the `volatile` field, and a constant only for a module whose
+  statements had finished before one of its functions was first entered.
 
 `tests/java_callers/check_java_callers.py` runs Java drivers against generated
 classes for each of these rules.

@@ -128,7 +128,10 @@ def main():
         lines=command(sqlite,'run','src/contract.spr','--offline','--',work/'contract.sqlite').splitlines()
         multiple='Error: SQL holds 2 statements; use one statement per SQL text, or a migration for a script'
         assert lines==['null','not null','Error: Unknown query column: missing','Error: Query row index out of bounds',
-                       multiple,multiple,multiple,'ran 1','ran 2'],lines
+                       multiple,multiple,multiple,'ran 1','ran 2','7 seven true','8 eight false'],lines
+        # int, text and bool are functions of the module, one for each case of Parameter that holds a value.
+        helpers={d['name']:d for d in api['declarations'] if d['name'] in ('int','text','bool')}
+        assert {name:(d['kind'],d['parameters'][0]['type'],d['result'],d.get('throws')) for name,d in helpers.items()}=={'int':('function','Int','Parameter',None),'text':('function','String','Parameter',None),'bool':('function','Bool','Parameter',None)},helpers
         shutil.copy(ROOT/'tests/sqlite/transactions.spr',sqlite/'src/transactions.spr')
         output=command(sqlite,'run','src/transactions.spr','--offline','--',work/'sprig transactions.sqlite')
         assert output.endswith('3 passed, 0 failed\n'),output

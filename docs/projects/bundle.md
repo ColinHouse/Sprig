@@ -25,6 +25,7 @@ OUT/<name>/
   bin/<name>.cmd      Windows launcher
   lib/<name>.jar      the program's classes, Main-Class set
   lib/sprig-runtime.jar
+                      the classes of the Sprig runtime that the program uses
   lib/*.jar           every JAR of the locked classpath, Maven dependencies included,
                       named by coordinate (commons-text-1.12.0.jar)
   runtime/            a Java runtime image built by jlink
@@ -50,6 +51,14 @@ cmd's own rule, not the launcher's. `java.exe` reads its command line in the
 ANSI code page, so non-ASCII arguments are a Windows limit.
 
 ## The runtime image
+
+`lib/sprig-runtime.jar` holds the runtime classes the program reaches, not the
+whole runtime: the classes that the program's own classes and the JARs of its
+classpath name, and those these name in turn. A program that opens no database
+therefore carries no JDBC host class, and its image has no `java.sql`; the same
+holds for the HTTP client (`java.net.http`) and the HTTP server
+(`jdk.httpserver`). A runtime class you import yourself, such as
+`sprig.runtime.host.HostFiles`, is named by your program and so is kept.
 
 1. `jdeps --print-module-deps --ignore-missing-deps --multi-release 21` runs
    over every JAR in `lib/` and names the Java modules they use. Each JAR is
@@ -117,10 +126,19 @@ the whole command, `min / median`; the machine was otherwise idle):
 | `print("hello")` | 435 / 449 ms | 59 / 68 ms | 218 ms | 55 / 70 ms |
 | `examples/showcases/maven_slug` (CLI, commons-text) | 803 / 856 ms | – | 322 ms | 109 / 130 ms |
 
+Sizes, measured on macOS aarch64 with OpenJDK 26.0.1 (1 MB is 2^20 bytes):
+
 | Bundle | `lib/` | `runtime/` | modules | `--archive` |
 |---|---|---|---|---|
-| hello | 76 KB | 68 MB | java.base, java.net.http, java.sql, jdk.httpserver (the Sprig runtime references them) | 32 MB |
-| maven_slug | 975 KB | 80 MB | + java.desktop, java.scripting (commons-text) | – |
+| hello | 35 KB | 57.7 MB | java.base | 23.8 MB |
+| `examples/mini_web` | 101 KB | 58.0 MB | + jdk.httpserver | – |
+| `examples/sqlite` | 13.6 MB (the JDBC driver) | 62.1 MB | + java.sql | – |
+| maven_slug | 946 KB | 75.5 MB | + java.desktop, java.scripting (commons-text) | – |
+
+Before the runtime JAR was limited to the classes in use, every bundle linked
+java.net.http, java.sql and jdk.httpserver: the same hello bundle had a
+`runtime/` of 63.7 MB and an archive of 29.0 MB. Most of an image is the JVM
+itself and its class-data-sharing archives, which no program can do without.
 
 The launcher's warm start is the JVM's own start plus the program; `sprig run`
 also starts the compiler JVM and checks the program each time.
@@ -129,7 +147,9 @@ Verification: `python3 tests/bundle/check_bundle.py` bundles five programs (a
 hello program, a CLI with spaced and UTF-8 arguments, a project with a Maven
 dependency, a SQLite program whose driver carries a native library, and a
 `sprig-web` server) and runs every launcher with `JAVA_HOME` unset and no `java`
-on `PATH`, checking exit codes, output and the working directory; it unpacks
+on `PATH`, checking exit codes, output and the working directory; it checks
+that each runtime JAR holds what its program uses (hello links `java.base`
+alone, the SQLite program keeps JDBC, the server keeps the HTTP server); it unpacks
 the archive form and runs it, and it refuses a JRE-shaped installation and one
 whose `jlink` cannot link from it with the stable codes. Windows runs the `.cmd` launcher in the
 experimental lane only.

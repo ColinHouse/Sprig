@@ -17,7 +17,7 @@ import "@sqlite/sqlite.spr" as sqlite
 func demo() -> Unit throws Error:
     let db = sqlite.open("notes.sqlite")
     db.execute("CREATE TABLE IF NOT EXISTS notes (body TEXT NOT NULL)", [])
-    db.execute("INSERT INTO notes(body) VALUES (?)", [sqlite.Parameter.Text(value="user text")])
+    db.execute("INSERT INTO notes(body) VALUES (?)", [sqlite.text("user text")])
     let rows = db.query("SELECT body FROM notes ORDER BY rowid", [])
     if rows.size() > 0:
         print(rows.text(0, "body"))
@@ -43,9 +43,9 @@ absolute path is recorded as written and needs `sprig resolve` after a move.
 | `Transaction.query(sql, List[Parameter]) -> Rows` | Detached query snapshot on the same scope connection |
 | `Database.batch(List[Statement]) -> Int` | One transaction; commit all commands or rollback on failure |
 | `Statement(sql=..., parameters=...)` | Visible SQL (one statement) and explicit typed parameters |
-| `Parameter.Integer(value=Int)` | Exact signed 64-bit INTEGER |
-| `Parameter.Text(value=String)` | TEXT; quotes, Unicode and SQL-looking input remain data |
-| `Parameter.Boolean(value=Bool)` | INTEGER 0/1 |
+| `int(Int) -> Parameter` | Exact signed 64-bit INTEGER; makes `Parameter.Integer(value=...)` |
+| `text(String) -> Parameter` | TEXT; quotes, Unicode and SQL-looking input remain data; makes `Parameter.Text(value=...)` |
+| `bool(Bool) -> Parameter` | INTEGER 0/1; makes `Parameter.Boolean(value=...)` |
 | `Parameter.Null` | SQL NULL, distinct from empty text and zero |
 | `Rows.size()` | Detached row count |
 | `Rows.is_null(row, column)` | Explicit nullable-result test; `throws Error` for an unknown column or row |
