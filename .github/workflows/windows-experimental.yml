@@ -36,6 +36,15 @@ jobs:
           cache-dependency-path: |
             website/package-lock.json
             editors/vscode/package-lock.json
+      # The build's pinned downloads (build/deps) come from the Actions cache;
+      # the build checks each restored JAR against its pinned SHA-256, as it
+      # checks a downloaded one. ci.yml explains the key.
+      - name: Restore the pinned build libraries
+        id: build-deps
+        uses: actions/cache/restore@v6
+        with:
+          path: build/deps
+          key: build-deps-${{ runner.os }}-${{ hashFiles('scripts/build.py', 'scripts/internal/fetch-resolver.py', 'scripts/internal/resolver-libraries.json') }}
       # Windows is an experimental preview and not a required status check.
       # Every gate runs even after an earlier one fails; the final step lists
       # each failed or skipped gate in the job summary and fails the job.
@@ -43,6 +52,13 @@ jobs:
         id: build
         continue-on-error: true
         run: python scripts/build.py
+      - name: Save the pinned build libraries
+        if: steps.build.outcome == 'success' && steps.build-deps.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v6
+        with:
+          path: build/deps
+          key: ${{ steps.build-deps.outputs.cache-primary-key }}
       - name: Tests (scripts/test.py)
         id: tests
         if: steps.build.outcome == 'success'

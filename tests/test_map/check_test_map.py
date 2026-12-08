@@ -97,6 +97,7 @@ def main():
         (["tests/web/http_support.py"], {"tests/web/check_web.py"}),
         (["examples/fabric_waypoints/src/store.spr"], {"tests/examples/check_dogfood_programs.py"}),
         (["tests/fabric/check_examples.py"], {"tests/gradle/check_gradle_plugin.py"}),
+        (["scripts/internal/download_retry.py"], {"tests/build_downloads/check_build_downloads.py"}),
     ]
     for paths, expected in samples:
         found, full = selection(paths)
