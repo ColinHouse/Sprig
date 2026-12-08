@@ -345,10 +345,11 @@ class Checkout:
         }), encoding="utf-8")
         self.resolver = self.root / "build" / "deps" / "resolver"
 
-    def fetch(self):
+    def fetch(self, **variables):
         # The plain report, and no proxy between this process and 127.0.0.1.
         env = {name: value for name, value in os.environ.items() if name != "GITHUB_ACTIONS"}
         env["no_proxy"] = env["NO_PROXY"] = "127.0.0.1"
+        env.update(variables)
         return subprocess.run([sys.executable, str(self.root / "scripts/internal/fetch-resolver.py")],
                               capture_output=True, text=True, encoding="utf-8", env=env)
 
@@ -384,6 +385,10 @@ def check_fetch_resolver():
             site.requests.clear()
             result = checkout.fetch()
             check("present-files-need-no-download", result.returncode == 0 and site.requests == [] and checkout.complete(),
+                  (result.stdout + result.stderr, site.requests))
+            # The script finds its retry module itself, also when Python leaves the script's directory off the path.
+            result = checkout.fetch(PYTHONSAFEPATH="1")
+            check("fetch-resolver-runs-with-pythonsafepath", result.returncode == 0 and site.requests == [],
                   (result.stdout + result.stderr, site.requests))
             site.requests.clear()
             (checkout.resolver / "inside-1.0.jar").write_bytes(INSIDE + b"changed")
@@ -444,6 +449,10 @@ def check_build_refuses_wrong_antlr():
               and "Downloading" not in result.stdout, result.stdout + result.stderr)
         check("nothing-was-built-from-it", sorted(path.name for path in (root / "build").iterdir()) == ["deps"]
               and not (root / "bin").exists(), sorted(path.name for path in root.rglob("*")))
+        result = subprocess.run([sys.executable, str(root / "scripts" / "build.py")],
+                                capture_output=True, text=True, encoding="utf-8", env=dict(env, PYTHONSAFEPATH="1"))
+        check("build-runs-with-pythonsafepath", result.returncode == 1 and "ANTLR checksum mismatch" in result.stderr,
+              result.stdout + result.stderr)
 
 
 def main():

@@ -5,11 +5,13 @@ import io
 import json
 import os
 from pathlib import Path
+import sys
 import tempfile
 import urllib.request
 import zipfile
 
-from download_retry import with_retries
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from download_retry import with_retries  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 
