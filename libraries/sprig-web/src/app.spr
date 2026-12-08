@@ -274,11 +274,14 @@ func operation_json(route: Route) -> jsonlib.Value throws Error:
 
 # An HTTP application: add routes, then run(port). It handles one request at a
 # time and serves GET /openapi.json (with title and version) and GET /docs
-# itself; a non-empty cors_origin adds CORS headers and answers OPTIONS.
+# itself; a non-empty cors_origin adds CORS headers and answers OPTIONS. A
+# request body longer than max_body_bytes (1 MiB unless you set it) is answered
+# with 413: the server does not read it, and no handler is called.
 class App:
     let title: String
     let version: String = "1.0.0"
     let cors_origin: String = ""
+    let max_body_bytes: Int = 1048576
     let routes: MutableList[Route] = []
     var server: HostServer? = null
 
@@ -357,6 +360,10 @@ class App:
     # then the routes in order, else 404) and lets failures escape; dispatch()
     # wraps it for the server that run(port) starts.
     func respond(raw: HostRequest) -> Response throws Error:
+        # The server did not read a body over the limit. The refusal comes before
+        # routing, so no handler meets a request without its body.
+        if raw.bodyTooLarge():
+            return text("Request body too large", 413)
         let method = required(raw.method())
         let path = required(raw.rawPath())
         # Validate URI bytes before matching, including unmatched routes. The
@@ -416,7 +423,9 @@ class App:
             throw Error("host must not be blank")
         if port < 0 or port > 65535:
             throw Error("port must be 0..65535, got " + port)
-        server = HostServer(host, port, fn(raw: HostRequest) => dispatch(raw))
+        if max_body_bytes < 0:
+            throw Error("max_body_bytes must not be negative, got " + max_body_bytes)
+        server = HostServer(host, port, max_body_bytes, fn(raw: HostRequest) => dispatch(raw))
 
     # The port the running server listens on, which is how to learn the one
     # run(0) picked. Throws Error when the server is not running.

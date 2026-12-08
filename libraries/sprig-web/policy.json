@@ -8,11 +8,12 @@
     "handler": "fn(Request) -> Response throws Error; synchronous; an escaping BadRequest (Request.json) answers 400, any other escaping Error 500",
     "matching": "registration order wins; exact segments or one {name} per segment; encoded slashes stay inside a parameter; trailing slash is significant",
     "query": "decoded once by the server, before routing, into Request.query_values (malformed: 400); first value wins; null absent; empty distinct; plus-as-space; query(name) is a lookup that cannot fail",
-    "request": "read-only method, decoded path and UTF-8 body; path_param/query/header return String?",
+    "request": "read-only method, decoded path and UTF-8 body of at most App.max_body_bytes bytes (default 1048576); path_param/query/header return String?",
     "response": "Response(status, body, content_type, headers); status 200..599; transport owns framing",
     "errors": {
       "malformed_client_input": 400,
       "missing_route": 404,
+      "body_over_limit": 413,
       "handler_failure": 500
     },
     "cors": "explicit cors_origin adds allow-origin, GET/POST/PUT/PATCH/DELETE/OPTIONS, Content-Type and Vary headers; OPTIONS 204; no credentials",

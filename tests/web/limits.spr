@@ -1,0 +1,23 @@
+# A server for the request body limit. echo answers the length of the body
+# it was given, count how often echo ran. check_web.py starts it with the
+# limit as its argument, and with none for the default limit.
+import "@web/web.spr" as web
+import "@std/process.spr" as process
+
+var calls = 0
+
+func echo(request: web.Request) -> web.Response:
+    calls += 1
+    return web.text("" + request.body.length(), 200)
+
+func count(request: web.Request) -> web.Response:
+    return web.text("" + calls, 200)
+
+let arguments = process.arguments()
+var app = web.App(title="Limits", cors_origin="http://localhost:5173")
+if arguments.size() > 0:
+    app = web.App(title="Limits", cors_origin="http://localhost:5173", max_body_bytes=arguments.get(0).toInt())
+app.post("/echo", fn(request: web.Request) => echo(request))
+app.get("/count", fn(request: web.Request) => count(request))
+app.run(0)
+print("PORT=" + app.port())

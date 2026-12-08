@@ -1,5 +1,6 @@
 """Shared deterministic local HTTP fixture using the normal streaming Sprig CLI."""
 from contextlib import contextmanager
+import http.client
 import os
 from pathlib import Path
 import queue
@@ -22,10 +23,12 @@ def command(project, *args):
 
 
 @contextmanager
-def server(project, build=None, entry=None):
+def server(project, build=None, entry=None, arguments=()):
     args = [str(SPRIG), "run"]
     if entry:
         args.append(entry)
+    if arguments:
+        args += ["--", *map(str, arguments)]
     proc = subprocess.Popen(args, cwd=project, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                             text=True, encoding="utf-8")
     lines = queue.Queue()
@@ -88,3 +91,25 @@ def request(base, path, method="GET", body=None, headers=None):
         response = error
     with response:
         return response.status, response.headers, response.read().decode("utf-8")
+
+
+def chunked(base, path, parts):
+    """A POST whose body goes out in chunks, so the request declares no length."""
+    connection = http.client.HTTPConnection("127.0.0.1", int(base.rsplit(":", 1)[1]), timeout=5)
+    try:
+        connection.request("POST", path, body=iter(parts), headers={"Transfer-Encoding": "chunked"},
+                           encode_chunked=True)
+        response = connection.getresponse()
+        return response.status, response.headers, response.read().decode("utf-8")
+    finally:
+        connection.close()
+
+
+def declared_only(base, path, length):
+    """The head of a POST that declares a body of `length` bytes; the body is never sent."""
+    with socket.create_connection(("127.0.0.1", int(base.rsplit(":", 1)[1])), timeout=10) as connection:
+        connection.sendall(f"POST {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: {length}\r\n\r\n"
+                           .encode("ascii"))
+        response = http.client.HTTPResponse(connection, method="POST")
+        response.begin()
+        return response.status, response.read().decode("utf-8")

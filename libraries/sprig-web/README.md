@@ -55,7 +55,7 @@ helpers are module functions: `web.text(body, status)` and
 
 | Area | API / contract |
 |---|---|
-| App | `App(title=..., version="1.0.0", cors_origin="")`; fields shown with defaults are optional constructor fields |
+| App | `App(title=..., version="1.0.0", cors_origin="", max_body_bytes=1048576)`; fields shown with defaults are optional constructor fields |
 | Routes | `get`, `post`, `put`, `patch`, `delete(path, handler)`, `route(Route(...))`; registration can throw `Error` |
 | Handler | `fn(Request) -> Response throws Error`; synchronous. One rule: an answer the client should see, a 404 or a 400 that names the bad field included, is a `Response` you return; an `Error` you do not handle escapes and the server answers it (see Errors). Do not catch an `Error` only to return a generic 400 or 500 |
 | Matching | Registration order wins, exact segments or one `{name}` per segment; decoded segment matching preserves encoded slashes inside a parameter; trailing slash is significant |
@@ -63,9 +63,17 @@ helpers are module functions: `web.text(body, status)` and
 | Query | UTF-8 form decoding (`+` is space); first occurrence wins; absent is null, present empty is `""`; embedded `=` preserved; decoded once, before routing, so `query(name)` cannot fail |
 | Header | Case-insensitive request lookup via JDK; response `Header(name=..., value=...)` list or `with_header(name,value)` |
 | JSON | `req.json() -> json.Value throws Error`; `web.json_response(value,status) -> Response throws Error` uses existing closed `@std/json` data and exact number lexemes; `@std/json_codec` reads fields with paths and kind checks, as in `codec.required_string(codec.root(req.json()), "name")` |
-| Errors | Malformed URI/UTF-8 becomes 400, and so does the `BadRequest` that `req.json()` throws for a malformed body when it escapes the handler; missing route 404; any other `Error` or unchecked exception that escapes a handler becomes a generic 500 without exception details |
+| Errors | Malformed URI/UTF-8 becomes 400, and so does the `BadRequest` that `req.json()` throws for a malformed body when it escapes the handler; missing route 404; a request body longer than `max_body_bytes` 413, before routing; any other `Error` or unchecked exception that escapes a handler becomes a generic 500 without exception details |
 | CORS | Explicit `cors_origin` adds allow-origin, GET/POST/PUT/PATCH/DELETE/OPTIONS, Content-Type and Vary headers; OPTIONS 204; no credential mode |
 | Response | `Response(status=..., body=..., content_type="text/plain; charset=utf-8", headers=[])`; status 200..599; transport owns framing; 204/304 omit body |
+
+A request body may be at most `max_body_bytes` bytes, 1 MiB unless the `App`
+says otherwise: `web.App(title="Uploads", max_body_bytes=8 * 1048576)`. A longer
+body is answered with 413 `Request body too large`, and no handler is called.
+The server does not read such a body: a `Content-Length` over the limit is
+refused before the first byte, and a body sent in chunks is read one byte past
+the limit. The connection closes after the answer, so a client that is still
+sending a large body may see the connection close before it has read the 413.
 
 The server decodes the query once, before routing, so a malformed query is a 400
 even on a route whose handler never reads it. A handler test can build a `Request`
