@@ -18,6 +18,3 @@ sprig test                       # parse_test (links, words), crawl_test (rounds
 A broken link is reported as `FAILED name: reason` rather than failing the
 crawl; `pages/orphan.html` is never reached and never counted. Modules:
 `src/crawl.spr` (everything), `src/main.spr` (arguments).
-
-Note: a `Task[T]` result cannot be a user-defined class/variant/enum in this
-compiler version, so `fetch` returns a one-element `List[Fetched]`.

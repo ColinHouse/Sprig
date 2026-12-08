@@ -301,6 +301,7 @@ final class BundleCommand {
         // JVM logging is off so a stale archive is rebuilt silently. Without a
         // writable cache the program simply runs without an archive.
         String plain = "exec \"$HERE/runtime/bin/java\" -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 \\\n"
+                + "  " + OWN_MESSAGES_TO_STDERR + " \\\n"
                 + "  -cp \"$HERE/lib/*\" '" + mainClass + "' \"$@\"\n";
         String head = "#!/bin/sh\n"
                 + "set -eu\n"
@@ -312,7 +313,8 @@ final class BundleCommand {
                 + "CACHE=\"${XDG_CACHE_HOME:-${HOME:-}/.cache}/sprig/bundles/" + name + "-" + stamp + "/$KEY\"\n"
                 + "if [ -n \"${HOME:-}${XDG_CACHE_HOME:-}\" ] && mkdir -p \"$CACHE\" 2>/dev/null; then\n"
                 + "  exec \"$HERE/runtime/bin/java\" -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 \\\n"
-                + "    -XX:+AutoCreateSharedArchive \"-XX:SharedArchiveFile=$CACHE/app.jsa\" -Xshare:auto -Xlog:disable '-Xlog:all=error,cds*=off:stderr' \\\n"
+                + "    -XX:+AutoCreateSharedArchive \"-XX:SharedArchiveFile=$CACHE/app.jsa\" -Xshare:auto -Xlog:disable '-Xlog:all=error,cds*=off:stderr' "
+                + OWN_OUTPUT_TO_STDERR + " \\\n"
                 + "    -cp \"$HERE/lib/*\" '" + mainClass + "' \"$@\"\n"
                 + "fi\n"
                 + plain;
@@ -328,10 +330,21 @@ final class BundleCommand {
     private static final String WINDOWS_JAVA_OPTIONS =
             "-Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8";
 
+    /**
+     * A bundled program's standard output is the program's. The JVM's own
+     * output (a printed flag, a thread dump) goes to standard error, and so do
+     * the warnings of its logging; the launcher that keeps a class-data-sharing
+     * archive already limits logging to errors on standard error, so that a
+     * stale archive is rebuilt without a word.
+     */
+    private static final String OWN_OUTPUT_TO_STDERR = "-XX:+DisplayVMOutputToStderr";
+    private static final String OWN_MESSAGES_TO_STDERR =
+            String.join(" ", sprig.compiler.jvm.JavaRunner.OWN_MESSAGES_TO_STDERR);
+
     private static String windowsLauncher(String name, String mainClass, String stamp, boolean cdsArchive) {
         // CRLF, delayed expansion off: an inherited delayed-expansion state would
         // strip '!' from forwarded arguments and the bundle path.
-        String plain = "\"%HERE%\\runtime\\bin\\java.exe\" " + WINDOWS_JAVA_OPTIONS
+        String plain = "\"%HERE%\\runtime\\bin\\java.exe\" " + WINDOWS_JAVA_OPTIONS + " " + OWN_MESSAGES_TO_STDERR
                 + " -cp \"%HERE%\\lib\\*\" " + mainClass + " %*\r\n";
         String head = "@echo off\r\n"
                 + "setlocal DisableDelayedExpansion\r\n"
@@ -343,7 +356,7 @@ final class BundleCommand {
                 + "set \"CACHE=%LOCALAPPDATA%\\sprig\\bundles\\" + name + "-" + stamp + "\\%KEY%\"\r\n"
                 + "if not \"%LOCALAPPDATA%\"==\"\" if not exist \"%CACHE%\" mkdir \"%CACHE%\" >nul 2>&1\r\n"
                 + "if exist \"%CACHE%\" (\r\n"
-                + "  \"%HERE%\\runtime\\bin\\java.exe\" " + WINDOWS_JAVA_OPTIONS + " -XX:+AutoCreateSharedArchive \"-XX:SharedArchiveFile=%CACHE%\\app.jsa\" -Xshare:auto -Xlog:disable \"-Xlog:all=error,cds*=off:stderr\" -cp \"%HERE%\\lib\\*\" " + mainClass + " %*\r\n"
+                + "  \"%HERE%\\runtime\\bin\\java.exe\" " + WINDOWS_JAVA_OPTIONS + " -XX:+AutoCreateSharedArchive \"-XX:SharedArchiveFile=%CACHE%\\app.jsa\" -Xshare:auto -Xlog:disable \"-Xlog:all=error,cds*=off:stderr\" " + OWN_OUTPUT_TO_STDERR + " -cp \"%HERE%\\lib\\*\" " + mainClass + " %*\r\n"
                 + ") else (\r\n"
                 + "  " + plain
                 + ")\r\n"

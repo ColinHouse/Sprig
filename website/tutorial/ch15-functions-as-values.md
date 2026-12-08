@@ -41,10 +41,11 @@ let add = fn(a: Int, b: Int) => a + b
 <<< @/snippets/book/ch15_untyped_param.spr
 
 ```text
-SPR-SYNTAX-ERROR [SYNTAX] main.spr:1:15: mismatched input ')' expecting ':' (unexpected ')')
+SPR-SYNTAX-ERROR [SYNTAX] main.spr:1:15: Parameters have explicit types; write 'n: Type'
+  hint: Replace Type with the type of n, as in 'fn(n: Int) => n * 2'; a lambda's parameter types are written even when the call fixes them.
 ```
 
-读这条报错：它甚至没到类型检查，词法/语法阶段就失败了——`fn(n)` 里的 `n` 后面必须有 `:` 和类型。`main.spr:1:15` 指向的就是那个不完整的参数。修法是 `fn(n: Int) => n + 1`。
+读这条报错：它甚至没到类型检查，语法阶段就失败了——`fn(n)` 里的 `n` 后面必须有 `:` 和类型。`main.spr:1:15` 指向的就是那个不完整的参数，`hint` 把该怎么写也给出来了。修法是 `fn(n: Int) => n + 1`。
 
 ## 15.2 把函数值当参数和返回值
 

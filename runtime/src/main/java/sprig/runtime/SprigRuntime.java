@@ -19,6 +19,32 @@ public final class SprigRuntime {
      */
     public static final String FRAME_PREFIX = "sprig-runtime-frame:";
 
+    /** The checks of @std/test.spr that failed in this program. */
+    private static final java.util.concurrent.atomic.AtomicInteger FAILED_CHECKS =
+            new java.util.concurrent.atomic.AtomicInteger();
+
+    /** A check of @std/test.spr failed. */
+    public static void checkFailed() {
+        FAILED_CHECKS.incrementAndGet();
+    }
+
+    /**
+     * Ends a program whose top-level statements have finished. A program with
+     * a failed check ends with status 1 even when it never called
+     * test.finish(): sprig test reads the status, and used to report such a
+     * file as passed. test.finish() itself ends a failed program before this.
+     */
+    public static void endProgram() {
+        int failed = FAILED_CHECKS.get();
+        if (failed > 0) {
+            System.out.flush();
+            System.err.println(failed + (failed == 1 ? " check failed" : " checks failed")
+                    + "; test.finish() was not called, so no tally was printed.");
+            System.err.flush();
+            System.exit(1);
+        }
+    }
+
     /**
      * Reports an uncaught program failure without exposing JVM frames by
      * default. {@code SPRIG_STACKTRACE=1} (set by {@code sprig run

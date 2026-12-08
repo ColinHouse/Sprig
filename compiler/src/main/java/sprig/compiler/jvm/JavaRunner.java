@@ -76,6 +76,17 @@ public final class JavaRunner {
         }
     }
 
+    /**
+     * Standard output belongs to the program, or to the command that started the
+     * JVM. A JVM writes the warnings of its own logging there by default, and its
+     * own output too (a thread dump, a printed flag). The first option turns its
+     * logging off, the second turns warnings and errors on again on standard
+     * error, and the third sends its own output there. bin/sprig starts the
+     * compiler's JVM with the same three (scripts/build.py).
+     */
+    public static final List<String> OWN_MESSAGES_TO_STDERR =
+            List.of("-Xlog:disable", "-Xlog:all=warning:stderr", "-XX:+DisplayVMOutputToStderr");
+
     private JavaRunner() {
     }
 
@@ -112,6 +123,7 @@ public final class JavaRunner {
         // encode them with the platform code page (JDK 17 ignores these names).
         command.add("-Dstderr.encoding=UTF-8");
         if (!streamOutput || StandardStreams.utf8Stdout()) command.add("-Dstdout.encoding=UTF-8");
+        command.addAll(OWN_MESSAGES_TO_STDERR);
         command.add("-cp");
         command.add(classesDir + (JvmClasspath.entries().isEmpty() ? ""
                 : java.io.File.pathSeparator + JvmClasspath.forProcess()));

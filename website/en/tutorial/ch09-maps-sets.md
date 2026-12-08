@@ -175,6 +175,23 @@ rice=20
 - `stock.keys()` is the list of keys; inside the loop `stock[key]` is still `Int?`, so the `if value != null:` test stays.
 - In `key + "=" + value`, `value` has been narrowed to an `Int`, and a string plus an `Int` joins with `+`.
 
+When you want each key together with its value, hand the work to `@std/maps.spr`:
+
+<<< @/snippets/book/ch09_map_entries.spr
+
+```text
+tea=12
+milk=3
+rice=20
+5
+0
+8
+```
+
+- `maps.entries(stock)` pairs every key with its value. `entry.key` is the key and `entry.value` is the value, and it is an `Int`, so there is no `null` test. (Why a pair has `.key` and `.value` becomes clear in chapter 11, on classes.)
+- `maps.add_int(counts, "tea", 5)` adds to a count, starting from 0 when the key is not there yet, and returns the new count. It does the three steps of 9.3 for you.
+- `maps.get_or(counts, "salt", 0)` falls back to the value you give when the key is missing, and the result is an `Int`.
+
 ## 9.6 Sets: asking only "is it there"
 
 If all you care about is which values showed up, not their order or count, use a set. Sprig's sets live in `@std/sets.spr`:
@@ -216,6 +233,7 @@ A list holds one kind of element, and a map pairs one key with one value. To bun
 - A map read gives a nullable `V?`; using it directly is `SPR-TYPE-NULLABLE`, so test `if x != null:` first.
 - Count with "read, test for `null`, write back"; `m[k] += 1` needs the key to exist or it is the run-time `SPR-RUNTIME-ERROR`.
 - `for key in m:` walks the keys; `m.keys()` and `m.values()` give lists.
+- In `@std/maps.spr`, `entries` gives each key with its value, `get_or` reads with a fallback, and `add_int` counts.
 - `@std/sets.spr` provides sets: `of`, `add`, `has`, `remove`, `size`, `to_list`, `union`, `intersection`, `difference`.
 
 ## Exercises

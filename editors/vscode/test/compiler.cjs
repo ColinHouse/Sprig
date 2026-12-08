@@ -76,6 +76,12 @@ test('Windows terminal plan invokes the SDK JVM directly and rejects arbitrary b
  const sdk=fixture(t);fs.mkdirSync(path.join(sdk,'lib'),{recursive:true});fs.writeFileSync(path.join(sdk,'lib','sprig-compiler.jar'),'fixture');
  const packaged=a.compilerCommand(path.join(sdk,'bin','sprig.cmd'),['check','--json'],'win32');
  assert.equal(packaged.args[3],path.join(sdk,'lib','*'));assert.equal(packaged.args[4],`-Dsprig.home=${sdk}`);
+ // The JVM's own messages go to standard error, as bin/sprig.cmd sends them (#267): standard output is JSON or JSON-RPC.
+ const own=['-Xlog:disable','-Xlog:all=warning:stderr','-XX:+DisplayVMOutputToStderr'];
+ for(const c of [command,a.compilerCommand(launcher,['lsp'],'win32'),packaged]){
+  const at=own.map(option=>c.args.indexOf(option));
+  assert.ok(at[0]>=0&&at[0]<at[1]&&at[1]<at[2]&&at[2]<c.args.indexOf('sprig.compiler.cli.Main'),c.args.join(' '));
+ }
 });
 test('query commands without exitCode are accepted: api, help and doctor',async()=>{
  const a=api();

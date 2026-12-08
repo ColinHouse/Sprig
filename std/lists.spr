@@ -320,3 +320,44 @@ generic A, B:
             out.append(Pair[A, B](first=left.get(index), second=right.get(index)))
             index += 1
         return out.toList()
+
+# Every item of every list transform returns, in order: for [a, b] the result
+# is transform(a) followed by transform(b). An empty result adds nothing.
+generic T, U:
+    func flat_map(items: List[T], transform: fn(T) -> List[U] throws Error) -> List[U] rethrows:
+        let out: MutableList[U] = []
+        for item in items:
+            for made in transform(item):
+                out.append(made)
+        return out.toList()
+
+# The items of the inner lists, in order, as one list.
+generic T:
+    func flatten(nested: List[List[T]]) -> List[T]:
+        let out: MutableList[T] = []
+        for inner in nested:
+            for item in inner:
+                out.append(item)
+        return out.toList()
+
+# What transform returns for each item, without the nulls: one call per item,
+# in order. The result's element type is not nullable, which map followed by
+# filter cannot give.
+generic T, U:
+    func filter_map(items: List[T], transform: fn(T) -> U? throws Error) -> List[U] rethrows:
+        let out: MutableList[U] = []
+        for item in items:
+            let made = transform(item)
+            if made != null:
+                out.append(made)
+        return out.toList()
+
+# The items that are not null, in order, as a list whose element type is not
+# nullable.
+generic T:
+    func compact(items: List[T?]) -> List[T]:
+        let out: MutableList[T] = []
+        for item in items:
+            if item != null:
+                out.append(item)
+        return out.toList()

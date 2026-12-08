@@ -744,6 +744,20 @@ public final class ParserFrontend {
         if (within(parser, SprigParser.CatchClauseContext.class)) {
             return "This catch clause is not written the Sprig way\n" + Newcomer.CATCH;
         }
+        // A parameter without its type, the way most languages write a lambda:
+        // fn(n) => n * 2, func add(a, b). The parser stops in the parameter itself.
+        if ((type == SprigLexer.RPAREN || type == SprigLexer.COMMA) && previous == SprigLexer.IDENT
+                && (beforePrevious == SprigLexer.LPAREN || beforePrevious == SprigLexer.COMMA)
+                && parser.getContext() instanceof SprigParser.ParameterContext parameter) {
+            String name = stream.get(index - 1).getText();
+            ParserRuleContext list = parameter.getParent();
+            boolean lambda = list != null && list.getParent() instanceof SprigParser.LambdaExpressionContext;
+            return "Parameters have explicit types; write '" + name + ": Type'\n"
+                    + "Replace Type with the type of " + name + ", as in "
+                    + (lambda
+                            ? "'fn(n: Int) => n * 2'; a lambda's parameter types are written even when the call fixes them."
+                            : "'func add(a: Int, b: Int) -> Int:'; every parameter declares its type.");
+        }
         // A name glued to a number is a number written the way another language
         // writes it: 1__000, 0o17, 10L, 1.5f.
         if (type == SprigLexer.IDENT && (previous == SprigLexer.INT || previous == SprigLexer.FLOAT)

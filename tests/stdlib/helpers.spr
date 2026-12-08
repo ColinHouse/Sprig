@@ -21,6 +21,54 @@ print(counts)
 let frozen: Map[String, Int] = counts.toMap()
 print(nulls.or_else[Int](frozen["milk"], 0))
 
+# or_else_with calls its fallback only for null, and once. A fallback that
+# cannot throw needs no try; one that throws makes the call throw.
+class Loads:
+    var count: Int = 0
+
+    func load() -> String:
+        count += 1
+        return "loaded"
+
+    func fail() -> String throws Error:
+        count += 1
+        throw Error("no default")
+
+let loads = Loads()
+print(nulls.or_else_with(present, loads.load))
+print(loads.count)
+print(nulls.or_else_with(missing, loads.load))
+print(loads.count)
+print(nulls.or_else_with(counts["tea"], fn() => 0) + nulls.or_else_with(counts["milk"], fn() => 40))
+try:
+    print(nulls.or_else_with(present, loads.fail))
+    print(nulls.or_else_with(missing, loads.fail))
+catch problem: Error:
+    print("caught " + problem.message + " after " + loads.count)
+
+# or_throw makes its error only for null, and throws that very error.
+class MissingField:
+    let message: String
+    let field: String
+conform MissingField to Error(message)
+
+class Problems:
+    var made: Int = 0
+
+    func no_name() -> Error:
+        made += 1
+        return MissingField(message="name is missing", field="name")
+
+let problems = Problems()
+try:
+    print(nulls.or_throw(present, problems.no_name))
+    print(problems.made)
+    print(nulls.or_throw(missing, problems.no_name))
+catch problem: MissingField:
+    print("caught " + problem.field + ": " + problem.message + " made " + problems.made)
+catch problem: Error:
+    print("another error: " + problem.message)
+
 print("[" + text.pad_left("7", 3, "0") + "]")
 print("[" + text.pad_right("ab", 5, ".") + "]")
 print("[" + text.pad_left("abc", 10, "xy") + "]")

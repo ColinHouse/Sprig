@@ -1,0 +1,61 @@
+import "@std/maps.spr" as maps
+
+let stock: Map[String, Int] = {"tea": 12, "rice": 3}
+
+# entries: every key with its value, in the order of insertion; the value's
+# type is not nullable, so it is used without a check
+for entry in maps.entries(stock):
+    print(entry.key + "=" + (entry.value + 1))
+let no_stock: Map[String, Int] = {}
+print(maps.entries(no_stock).size())
+
+# get_or: the stored value, or the fallback for a missing key
+print(maps.get_or(stock, "tea", 0))
+print(maps.get_or(stock, "milk", 0))
+
+# get_or_put: the stored value, or what make() returns, stored first; make
+# runs only for a missing key
+class Made:
+    var count: Int = 0
+
+    func bucket() -> MutableList[String]:
+        count += 1
+        return []
+
+let made = Made()
+let groups: MutableMap[String, MutableList[String]] = {}
+for word in ["tea", "toast", "rice", "tart"]:
+    maps.get_or_put(groups, word.substring(0, 1), made.bucket).append(word)
+print(groups)
+print(made.count)
+
+func refuse() -> Int throws Error:
+    throw Error("no default")
+
+let counts: MutableMap[String, Int] = {"tea": 1}
+try:
+    print(maps.get_or_put(counts, "tea", refuse))
+    print(maps.get_or_put(counts, "milk", refuse))
+catch problem: Error:
+    print("caught " + problem.message + " " + counts)
+
+# add_int: adds to the count, from 0 for a missing key, and returns the new count
+print(maps.add_int(counts, "tea", 2))
+print(maps.add_int(counts, "milk", 1))
+print(maps.add_int(counts, "milk", -1))
+print(counts)
+
+# a map whose values are nullable: a stored null is a value, not a missing key
+let odd: Map[String, Int?] = {"a": null, "b": 2}
+for entry in maps.entries(odd):
+    let value = entry.value
+    if value != null:
+        print(entry.key + "=" + value)
+    else:
+        print(entry.key + " holds null")
+print(maps.get_or(odd, "a", 7))
+print(maps.get_or(odd, "zz", 7))
+let holes: MutableMap[String, Int?] = {"a": null}
+print(maps.get_or_put(holes, "a", fn() => 5))
+print(maps.get_or_put(holes, "b", fn() => 5))
+print(holes)

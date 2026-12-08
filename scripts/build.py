@@ -41,6 +41,14 @@ def read_runtime_stamp(directory):
                 if '=' in line and not line.startswith('#'))
 
 
+# Standard output belongs to the command: `--json` prints one JSON document on it
+# and `sprig lsp` speaks JSON-RPC on it. A JVM writes the warnings of its own
+# logging there by default, and its own output too (a thread dump, a printed
+# flag). The first option turns its logging off, the second turns warnings and
+# errors on again on standard error, the third sends its own output there.
+JVM_MESSAGES = '-Xlog:disable -Xlog:all=warning:stderr -XX:+DisplayVMOutputToStderr'
+
+
 def write_launchers(home, packaged=False):
     """Both launchers locate their home from their own path, including spaces."""
     bindir = home / 'bin'
@@ -51,11 +59,11 @@ def write_launchers(home, packaged=False):
     # C1 alone. `sprig lsp` lives for an editor session and keeps tiered
     # compilation (the default, passed so the argument count stays fixed).
     # LF even when built on Windows: an SDK archive is portable.
-    (bindir / 'sprig').write_text('#!/bin/sh\nset -eu\nHERE="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"\nJIT=-XX:TieredStopAtLevel=1\nif [ "${1:-}" = lsp ]; then JIT=-XX:+TieredCompilation; fi\nexec java -Dfile.encoding=UTF-8 "$JIT" -cp "' + unix_cp + '" -Dsprig.home="$HERE" sprig.compiler.cli.Main "$@"\n', encoding='utf-8', newline='\n')
+    (bindir / 'sprig').write_text('#!/bin/sh\nset -eu\nHERE="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"\nJIT=-XX:TieredStopAtLevel=1\nif [ "${1:-}" = lsp ]; then JIT=-XX:+TieredCompilation; fi\nexec java -Dfile.encoding=UTF-8 "$JIT" ' + JVM_MESSAGES + ' -cp "' + unix_cp + '" -Dsprig.home="$HERE" sprig.compiler.cli.Main "$@"\n', encoding='utf-8', newline='\n')
     (bindir / 'sprig').chmod(0o755)
     # An inherited delayed-expansion state (cmd /v:on or the registry default)
     # would otherwise strip '!' from forwarded arguments and the SDK path.
-    (bindir / 'sprig.cmd').write_bytes(('@echo off\r\nsetlocal DisableDelayedExpansion\r\nfor %%I in ("%~dp0..") do set "SPRIG_HOME=%%~fI"\r\nset "SPRIG_JIT=-XX:TieredStopAtLevel=1"\r\nif /i "%~1"=="lsp" set "SPRIG_JIT=-XX:+TieredCompilation"\r\njava -Dfile.encoding=UTF-8 %SPRIG_JIT% -cp "' + windows_cp + '" "-Dsprig.home=%SPRIG_HOME%" sprig.compiler.cli.Main %*\r\nexit /b %errorlevel%\r\n').encode('utf-8'))
+    (bindir / 'sprig.cmd').write_bytes(('@echo off\r\nsetlocal DisableDelayedExpansion\r\nfor %%I in ("%~dp0..") do set "SPRIG_HOME=%%~fI"\r\nset "SPRIG_JIT=-XX:TieredStopAtLevel=1"\r\nif /i "%~1"=="lsp" set "SPRIG_JIT=-XX:+TieredCompilation"\r\njava -Dfile.encoding=UTF-8 %SPRIG_JIT% ' + JVM_MESSAGES + ' -cp "' + windows_cp + '" "-Dsprig.home=%SPRIG_HOME%" sprig.compiler.cli.Main %*\r\nexit /b %errorlevel%\r\n').encode('utf-8'))
 
 
 def main():

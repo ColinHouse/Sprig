@@ -29,7 +29,7 @@ Line by line:
 - `testing.check("parses a number", fn() => ...)` registers and immediately runs one check. The first argument is the check's name; the second is a function whose body passing means the check passes.
 - `testing.equal_int(parse_count("42"), 42, "parse")` compares two integers and throws an `Error` naming both when they differ. `check` catches that error and prints the reason.
 - `testing.check_error("rejects", fn() => parse_count("abc"))` asserts the opposite: this code **must** fail. `parse_count("abc")` throws an `Error`, so the check passes.
-- `testing.finish()` prints `N passed, N failed` and ends the program with exit status 1 when something failed, so `sprig test` knows the file failed.
+- `testing.finish()` prints `N passed, N failed` and ends the program with exit status 1 when something failed, so `sprig test` knows the file failed. If you forget it, a failed check still fails the file; you just don't get the tally line.
 - Every passing check prints one `ok name` line, then the totals.
 
 `parse_count` is the code under test: it turns text into an integer or throws. `toIntOrNull()` was introduced in chapter 4: it returns `Int?`, and `null` means the text is not an integer.
@@ -198,7 +198,7 @@ If someone ever loosens the compiler, that line turns into `FAIL` — that is wh
 
 Write a test file: the function `double(x)` returns `x * 2`; use `check` and `equal_int` to verify that `double(3)` is `6`, then call `finish()`.
 
-Hint: all three parts are needed — the import, the check, and `finish()`; without `finish()` there is no tally.
+Hint: all three parts are needed — the import, the check, and `finish()`; without `finish()` there is no tally (a failed check still fails the file).
 
 ::: details Answer
 

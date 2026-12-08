@@ -9,3 +9,5 @@ func fallback() -> Int:
     return -1
 
 print(nulls.or_else(5, fallback()))
+print(nulls.or_else_with(5, fn() => fallback()))
+print(nulls.or_else_with(stock["milk"], fn() => fallback()))

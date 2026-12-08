@@ -293,7 +293,26 @@ def main():
         # max_by, min_by: largest and smallest key, the first of equal keys, one
         # key call per item, null for an empty list, rethrows
         'cake water', 'cake tea', 'true', '12', '3', '-0.0', '450', 'caught not a number: x',
+        # flat_map, flatten: every result in order, an empty result adds nothing, rethrows
+        '[tea, drink, cake, food]', '[]', '[1, 2, 3]', '[]', '[3, 4, 1]', 'caught not a number: x',
+        # filter_map, compact: null results are left out and the element type is not nullable
+        '[300, 100]', '400', '[]', '[tea, water]', '2', '[]', 'caught not a number: x',
     ], repr(lists_result.stdout)
+    maps_result = subprocess.run([launcher, 'run', str(ROOT / 'tests/stdlib/maps.spr')],
+                                 cwd=ROOT, text=True, encoding='utf-8', capture_output=True)
+    assert maps_result.returncode == 0, (maps_result.stdout, maps_result.stderr)
+    assert maps_result.stdout.splitlines() == [
+        # entries: insertion order, values that need no null check
+        'tea=13', 'rice=4', '0',
+        # get_or
+        '12', '0',
+        # get_or_put: one bucket per key, make only for a missing key, rethrows
+        '{t: [tea, toast, tart], r: [rice]}', '2', '1', 'caught no default {tea: 1}',
+        # add_int
+        '3', '1', '0', '{tea: 3, milk: 0}',
+        # nullable values: a stored null is an entry and a value, and is not replaced
+        'a holds null', 'b=2', 'null', '7', 'null', '5', '{a: null, b: 5}',
+    ], repr(maps_result.stdout)
     helpers_result = subprocess.run([launcher, 'run', str(ROOT / 'tests/stdlib/helpers.spr')],
                                     cwd=ROOT, text=True, encoding='utf-8', capture_output=True)
     assert helpers_result.returncode == 0, (helpers_result.stdout, helpers_result.stderr)
@@ -301,6 +320,10 @@ def main():
         # nulls.or_else and nulls.require, then counting through nullable map reads
         'fallback', 'set', 'set', 'rejected: name is required', '12',
         '{tea: 2, rice: 1}', '0',
+        # nulls.or_else_with: the fallback runs for null only, once, and rethrows
+        'set', '0', 'loaded', '1', '42', 'set', 'caught no default after 2',
+        # nulls.or_throw: the error is made for null only, and is the one thrown
+        'set', '0', 'caught name: name is missing made 1',
         # text.pad_left and text.pad_right: repeated fill cut to fit, widths in code points
         '[007]', '[ab...]', '[xyxyxyxabc]', '[abc123]', '[long]', '[same]', '[a]', '[a]',
         '[😀😀東] 3',

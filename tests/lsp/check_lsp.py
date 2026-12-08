@@ -132,9 +132,9 @@ def uri(path):
 class Client:
     """A minimal LSP client: Content-Length framing over the server's stdio."""
 
-    def __init__(self, cwd):
+    def __init__(self, cwd, env=None):
         self.proc = subprocess.Popen([str(SPRIG), "lsp", "--stdio"], cwd=cwd, stdin=subprocess.PIPE,
-                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
         self.incoming = queue.Queue()
         self.notifications = []
         self.stderr = []
@@ -1106,6 +1106,32 @@ def check_local_var_narrowing(directory):
             client.proc.kill()
 
 
+def check_jvm_messages(directory):
+    """The server's standard output carries the protocol and nothing else (#267).
+
+    The JVM is made to print a warning of its own logging and a line of its own
+    output on every start. Either one on standard output would sit in front of
+    the first Content-Length header."""
+    path = directory / "hello.spr"
+    source = 'let greeting = "hello"\nprint(greeting)\n'
+    path.write_text(source, encoding="utf-8")
+    env = {name: value for name, value in os.environ.items() if name not in ("JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS")}
+    env["JDK_JAVA_OPTIONS"] = "-XX:NewSize=64m -XX:MaxNewSize=32m -XX:+PrintCommandLineFlags"
+    client = Client(directory, env=env)
+    try:
+        initialize(client, directory)
+        client.open(path, source)
+        check("jvm-messages-server-answers", client.wait_diagnostics(path) == [])
+        hovered = hover_text(client, path, 1, position(source, 1, "greeting"))
+        check("jvm-messages-hover", hovered is not None and "greeting: String" in hovered, hovered)
+        check("jvm-messages-shutdown", client.stop() == 0, "".join(client.stderr))
+        printed = "".join(client.stderr)
+        check("jvm-messages-on-standard-error", "[gc,ergo" in printed and "-XX:+PrintCommandLineFlags" in printed, printed)
+    finally:
+        if client.proc.poll() is None:
+            client.proc.kill()
+
+
 def main():
     if not SPRIG.exists():
         print("Build first: python3 scripts/build.py", file=sys.stderr)
@@ -1133,7 +1159,8 @@ def main():
         for name, suite in [("signatures", check_signature_help), ("tokens", check_semantic_tokens),
                             ("reference limit", check_reference_limit),
                             ("several cases", check_several_case_branch),
-                            ("local var narrowing", check_local_var_narrowing)]:
+                            ("local var narrowing", check_local_var_narrowing),
+                            ("jvm messages", check_jvm_messages)]:
             directory = Path(temp).resolve() / name
             directory.mkdir()
             suite(directory)

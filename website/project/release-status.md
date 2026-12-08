@@ -48,6 +48,9 @@ Sprig 源码不用改。这次 MINOR 升级要改的是 Gradle 项目（包括 F
 - 数字可以写成 `1_000_000` 和 `0xFF`，字符串里可以用 `\u{1F600}` 按码点写字符，复合赋值多了 `%=`。转义写错时，报错会指出是哪一个、该怎么写。
 - `match` 的一个分支可以写好几种情况：`case Day.Sat, Day.Sun:`。
 - 函数里的 `var` 判空之后也收窄，到下一次赋值为止，`while node != null:` 这样的循环不用再复制到 `let`。模块级的 `var` 和字段照旧不收窄。
+- `@std/nulls` 新增 `or_else_with`（值是 `null` 时才去算默认值）和 `or_throw`；`@std/lists` 新增 `flat_map`、`flatten`、`filter_map`、`compact`；新模块 `@std/maps` 提供 `entries`、`get_or`、`get_or_put`、`add_int`。在列表或映射上写了别的语言里的方法名，比如 `items.find(...)`、`stock.getOrDefault(...)`，报错会告诉你该调用哪个函数；参数漏写类型（比如 `fn(n) => n * 2`）时，报错会给出该怎么写。
+- 测试文件漏写 `test.finish()` 时，只要有检查失败，程序就以状态 1 结束，不会再被算作通过。
+- JVM 自己的警告和输出改走标准错误，`--json` 的输出和程序的标准输出里不会再混进别的内容。
 
 ## 怎么验证的
 

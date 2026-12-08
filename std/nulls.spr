@@ -1,5 +1,5 @@
 # The two ways a nullable read usually ends: a fallback value or an Error.
-# Both take the value's type from their arguments:
+# All of these take the value's type from their arguments:
 # nulls.or_else(counts[key], 0) is an Int for a Map[String, Int].
 
 # The fallback is an ordinary argument, so it is evaluated even when unused.
@@ -16,3 +16,21 @@ generic T:
         if value != null:
             return value
         throw Error(message)
+
+# The value when it is not null, otherwise what fallback() returns. fallback
+# runs only for null, and once, so it may be costly or have an effect; when it
+# throws, this call throws.
+generic T:
+    func or_else_with(value: T?, fallback: fn() -> T throws Error) -> T rethrows:
+        if value != null:
+            return value
+        return fallback()
+
+# The value, or the error make_error() returns, thrown, when it is null.
+# make_error runs only for null, so an error class of your own is built only
+# when it is needed, and it is the error a catch clause for that class receives.
+generic T:
+    func or_throw(value: T?, make_error: fn() -> Error) -> T throws Error:
+        if value != null:
+            return value
+        throw make_error()

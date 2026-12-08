@@ -1,0 +1,10 @@
+import "@std/maps.spr" as maps
+
+let stock: Map[String, Int] = {"tea": 12, "milk": 3, "rice": 20}
+for entry in maps.entries(stock):
+    print(entry.key + "=" + entry.value)
+
+let counts: MutableMap[String, Int] = {}
+print(maps.add_int(counts, "tea", 5))
+print(maps.get_or(counts, "salt", 0))
+print(maps.add_int(counts, "tea", 3))

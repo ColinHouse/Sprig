@@ -122,6 +122,7 @@
     "book/ch09_ex4_answer.spr",
     "book/ch09_map_basics.spr",
     "book/ch09_map_count.spr",
+    "book/ch09_map_entries.spr",
     "book/ch09_map_iterate.spr",
     "book/ch09_map_null.spr",
     "book/ch09_sets.spr",

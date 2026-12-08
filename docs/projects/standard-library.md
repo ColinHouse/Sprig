@@ -32,12 +32,13 @@ directory, with or without a project.
 | `process` | `arguments() -> List[String]`, bounds-checked `argument(Int)`, `environment(String) -> String?`; `exit(Int)`, `print_error(String)`; `run(List[String]) -> ProcessResult throws Error`; `read_line() -> String?`, `read_lines() -> List[String]`, `read_all() -> String` |
 | `text` | `join`, `lines`, literal `split`, `trim`, `starts_with`, `ends_with`, `strip_prefix`, `strip_suffix`, `pad_left`, `pad_right`, `is_ascii_digit`, `is_ascii_letter`, `escape_html`; `fixed(Float, Int) -> String` |
 | `math` | `abs`, `min`, `max`, `sign`; `clamp`, `floor_div` and `isqrt` declare checked `Error` for invalid arguments |
-| `lists` | `sorted`, `sort_by`, `group_by` returning `List[Group[K, T]]`, `fold`, `find`, `any`, `all`, `count`, `sum`, `sum_by`, `max`, `min`, `max_by`, `min_by`; `first`, `last`, `take`, `drop`, `reversed`, `distinct`, `index_of`, `enumerate` returning `List[Indexed[T]]`, `zip` returning `List[Pair[A, B]]` |
+| `lists` | `sorted`, `sort_by`, `group_by` returning `List[Group[K, T]]`, `fold`, `find`, `any`, `all`, `count`, `sum`, `sum_by`, `max`, `min`, `max_by`, `min_by`; `first`, `last`, `take`, `drop`, `reversed`, `distinct`, `index_of`, `enumerate` returning `List[Indexed[T]]`, `zip` returning `List[Pair[A, B]]`; `flat_map`, `flatten`, `filter_map`, `compact` |
+| `maps` | `entries` returning `List[Entry[K, V]]`, `get_or`, `get_or_put`, `add_int` |
 | `sets` | `Set[T]` with `add`, `has`, `remove`, `size`, `to_list`; `of`, `union`, `intersection`, `difference` |
 | `random` | `seeded(Int)`/`fresh()` giving a `Random` with `next_int(bound)`, `next_float`, `next_bool`; `shuffled`, `choice`, `uuid` |
 | `regex` | `matches`, `find -> String?`, `find_all`, `find_groups -> List[String?]?`, `find_all_groups`, `replace_all`, `split`, all `throws Error` for an invalid pattern |
 | `dates` | ISO dates as text: `today_utc`, `parse`, `is_valid`, `plus_days`, `days_between`, `day_of_week`, `year`, `month`, `day` |
-| `nulls` | `or_else[T](T?, T) -> T`, `require[T](T?, String) -> T throws Error` |
+| `nulls` | `or_else[T](T?, T) -> T`, `or_else_with[T](T?, fn() -> T throws Error) -> T rethrows`, `require[T](T?, String) -> T throws Error`, `or_throw[T](T?, fn() -> Error) -> T throws Error` |
 | `time` | `epoch_millis() -> Int`, `utc_now() -> String`, `format_utc(Int) -> String`, `parse_utc(String) -> Int`; `sleep(Int)`, `monotonic_nanos() -> Int` |
 | `json_codec` | typed field access over `json`: `root`, `root_array`, `required_*`, `optional_*`, `field`, `reject_unknown_fields`; element readers `as_object`, `as_array`, `as_string`, `as_bool`, `as_int`, `as_decimal`, `as_number_text`, `as_value`; builders `object`, `member`, `array`, `string_array`, `text`, `int`, `bool`, `number` |
 | `json` | `parse(String) -> Value`, `stringify(Value) -> String`, `quote(String)`, `find_member(Value, String) -> Lookup` |
@@ -63,7 +64,9 @@ test.finish()
 - `check_error[T](name, body)` passes when the body throws `Error`. The
   body may return a value; `T` is the type of the lambda's result.
 - `finish()` prints `N passed, M failed` and ends the program with status 1
-  when a check failed, which `sprig test` reports as a failed program.
+  when a check failed, which `sprig test` reports as a failed program. A
+  program that leaves `finish()` out still ends with status 1 after a failed
+  check, with a line on standard error in place of the tally.
 - `equal[T](actual, expected, what)` compares any value that supports `==`,
   lists included, and shows both values the way `print` shows them.
 
@@ -340,17 +343,25 @@ wrote to standard error in `programErrorOutput`, next to `programOutput`.
 
 ## Nullable values
 
-`nulls` covers the two ways a nullable read usually ends. Both take the
-value's type from their arguments: `nulls.or_else(counts[word], 0)` is an `Int`
-when `counts` holds `Int` values.
+`nulls` covers the two ways a nullable read usually ends. Each function takes
+the value's type from its arguments: `nulls.or_else(counts[word], 0)` is an
+`Int` when `counts` holds `Int` values.
 
 - `or_else[T](value, fallback)` returns the value, or the fallback when the
   value is `null`. The fallback is an ordinary argument, so it is evaluated
   even when it is not used.
+- `or_else_with[T](value, fallback)` takes a function and calls it only when
+  the value is `null`, once: `nulls.or_else_with(cache[key], fn() => load(key))`
+  loads only on a miss. A fallback that cannot throw needs no `try`; one that
+  throws `Error` makes the call throw.
 - `require[T](value, message)` returns the value, or throws `Error(message)`
   when it is `null`. An uncaught error is reported on your line that called
   `require`, so the message should still say which value was missing: the line
   alone does not tell a reader which of several `require` calls failed.
+- `or_throw[T](value, make_error)` returns the value, or throws the error that
+  `make_error()` returns. Use it for an error class of your own:
+  `nulls.or_throw(parser, fn() => CsvError(message="no parser"))`. The error is
+  built only for `null`, and a `catch` clause for that class receives it.
 
 The type argument must not be nullable itself: a written `or_else[String?]` is
 rejected with `SPR-TYPE-GENERIC-NULLABLE`, and an inferred one never is, because
@@ -367,6 +378,43 @@ for word in ["tea", "rice", "tea"]:
     counts[word] = nulls.or_else(counts[word], 0) + 1
 print(counts)  # {tea: 2, rice: 1}
 ```
+
+## Maps: entries, defaults and counting
+
+Reading a map gives a nullable value, and a loop over a map gives its keys.
+`maps` holds the helpers for the usual next step. The type arguments come from
+the map.
+
+- `entries(map)` returns every key with its value as a `List[Entry[K, V]]`, in
+  the order of insertion. `entry.value` has the map's value type, so for a
+  `Map[String, Int]` it is an `Int` and needs no check.
+- `get_or(map, key, fallback)` returns the stored value, or the fallback for a
+  missing key.
+- `get_or_put(map, key, make)` returns the stored value; for a missing key it
+  calls `make()`, stores the result and returns it. `make` runs only then, so
+  grouping into lists creates each list once.
+- `add_int(counts, key, delta)` adds to the count for the key, starting from 0,
+  and returns the new count.
+
+```sprig
+import "@std/maps.spr" as maps
+
+func new_bucket() -> MutableList[String]:
+    return []
+
+let counts: MutableMap[String, Int] = {}
+let by_letter: MutableMap[String, MutableList[String]] = {}
+for word in ["tea", "rice", "toast"]:
+    maps.add_int(counts, word.substring(0, 1), 1)
+    maps.get_or_put(by_letter, word.substring(0, 1), new_bucket).append(word)
+for entry in maps.entries(counts):
+    print(entry.key + ": " + entry.value)  # t: 2, then r: 1
+print(by_letter)  # {t: [tea, toast], r: [rice]}
+```
+
+In a map whose values are nullable (`Map[String, Int?]`) a stored `null` is a
+value and not a missing key: `entries` includes its key, `get_or` returns
+`null` and not the fallback, and `get_or_put` leaves it in place.
 
 ## JSON is an ordinary recursive Sprig data model
 
@@ -533,7 +581,10 @@ The list helpers `first`/`last` return `null` for an empty list, `take`/`drop`
 reject a negative count, `distinct` keeps the first occurrence, `index_of`
 returns -1 when absent, and `enumerate`/`zip` return small classes
 (`Indexed[T]` with `index` and `value`, `Pair[A, B]` with `first` and `second`)
-because Sprig has no tuples. `text.fixed(value, decimals)` formats a finite
+because Sprig has no tuples. `flat_map` joins the lists its function returns
+and `flatten` joins lists as they are. `filter_map` keeps the results that are
+not `null` and `compact` the items that are not `null`; both return a list
+whose element type is not nullable, which `map` followed by `filter` cannot. `text.fixed(value, decimals)` formats a finite
 `Float` with that many decimals, rounding half away from zero.
 `files.read_lines` splits like `text.lines`, and `files.walk` lists every file
 below a directory in sorted order without following symbolic links.

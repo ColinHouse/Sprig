@@ -170,6 +170,21 @@ def main():
         no_home = run_launcher(launcher_of(hello_bundle, "hello"), [],
                                {k: v for k, v in env.items() if k not in ("HOME", "LOCALAPPDATA")}, elsewhere)
         check("hello-without-home", no_home.returncode == 0 and decoded(no_home)[0] == "hello, 世界\n", decoded(no_home))
+        # A bundled program's standard output is the program's (#267). The JVM is made
+        # to print a warning of its own logging and a line of its own output; neither
+        # reaches standard output, with the archive (which keeps logging to errors)
+        # or without a cache directory (where a warning shows on standard error).
+        noisy = dict(env, JDK_JAVA_OPTIONS="-XX:NewSize=64m -XX:MaxNewSize=32m -XX:+PrintCommandLineFlags")
+        cached = run_launcher(launcher_of(hello_bundle, "hello"), [], noisy, elsewhere)
+        out, err = decoded(cached)
+        check("hello-jvm-output-on-standard-error", cached.returncode == 0 and out == "hello, 世界\n"
+              and "-XX:+PrintCommandLineFlags" in err, f"exit={cached.returncode} out={out!r} err={err!r}")
+        uncached = run_launcher(launcher_of(hello_bundle, "hello"), [],
+                                {k: v for k, v in noisy.items() if k not in ("HOME", "LOCALAPPDATA")}, elsewhere)
+        out, err = decoded(uncached)
+        check("hello-jvm-warning-on-standard-error", uncached.returncode == 0 and out == "hello, 世界\n"
+              and "[gc,ergo" in err and "-XX:+PrintCommandLineFlags" in err,
+              f"exit={uncached.returncode} out={out!r} err={err!r}")
 
         # 2. a CLI: arguments with spaces and UTF-8, stderr, exit status, working directory
         cli = work / "cli"
