@@ -27,6 +27,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -45,11 +46,12 @@ COUNT = 0
 
 
 def check(name, ok, detail=""):
+    """Names are ASCII and details are written in ASCII: standard output may be a console's code page."""
     global COUNT
     COUNT += 1
     print(("pass " if ok else "FAIL ") + name)
     if not ok:
-        FAILURES.append(f"{name}: {detail}")
+        FAILURES.append(ascii(f"{name}: {detail}")[1:-1])
 
 
 # ----------------------------------------------------------------------
@@ -168,11 +170,14 @@ def check_with_retries():
     result, pauses, _ = attempt(download)
     check("retry-after-date-in-the-past-waits-a-second", result == b"bytes" and pauses == [1], pauses)
 
-    for value in ("soon", "", "-5", "1.5", "²"):
+    # A date whose offset no clock has: Python 3.12 and 3.13 raise OverflowError for it, 3.14 a ValueError.
+    absurd = "Mon, 01 Jan 2029 00:00:00 +99999999999999999999"
+    for name, value in (("word", "soon"), ("empty", ""), ("negative", "-5"), ("fraction", "1.5"),
+                        ("superscript-digit", "\u00b2"), ("absurd-date", absurd)):
         download = Download(refusal(429, Retry_After=value))
         result, pauses, _ = attempt(download)
-        check(f"retry-after-{value or 'empty'!r}-falls-back-to-the-plan", result == b"bytes" and pauses == [first],
-              pauses)
+        check(f"retry-after-{name}-falls-back-to-the-plan", result == b"bytes" and pauses == [first],
+              (result, pauses))
 
     # A server that asks for longer than the build waits is not asked again.
     limit = download_retry.LONGEST_WAIT
@@ -185,15 +190,25 @@ def check_with_retries():
     download = Download(refusal(429, Retry_After=str(limit)))
     result, pauses, _ = attempt(download)
     check("retry-after-at-the-limit-is-waited", result == b"bytes" and pauses == [limit], pauses)
+    # A number too long for a float, and one too long for Python to convert at all.
+    for digits in (400, 5000):
+        download = Download(refusal(429, Retry_After="9" * digits))
+        result, pauses, reports = attempt(download)
+        check(f"retry-after-of-{digits}-digits-is-raised-at-once",
+              isinstance(result, urllib.error.HTTPError) and result.code == 429 and download.calls == 1
+              and not pauses and len(reports) == 1 and "not asked again" in reports[0],
+              (result, download.calls, pauses, reports))
 
     # The pause is spread, so jobs refused together do not come back together;
     # it is never shorter than planned or than the server asked.
     download = Download(refusal(429), refusal(429, Retry_After="10"))
     result, pauses, _ = attempt(download, jitter=1.0)
     check("pause-is-spread-upwards-only", result == b"bytes" and pauses == [first * 1.5, 15.0], pauses)
-    spread = {download_retry.with_retries(Download(refusal(429)), sleep=lambda seconds: None,
-                                          report=lambda message: None) for _ in range(3)}
-    check("default-jitter-and-sleep-are-callable", spread == {b"bytes"}, spread)
+    spread = []
+    for _ in range(20):
+        download_retry.with_retries(Download(refusal(429)), sleep=spread.append, report=lambda message: None)
+    check("default-jitter-keeps-the-pause-within-half-again", len(spread) == 20
+          and all(first <= pause < first * 1.5 for pause in spread) and len(set(spread)) > 1, spread)
 
     # A caller may plan other pauses; none means one request.
     download = Download(refusal(503), refusal(503))
@@ -360,7 +375,9 @@ def check_fetch_resolver():
                                                                     "/outside-1.0.jar", "/outside-1.0.jar"], site.requests)
             check("each-refusal-is-reported", "answered HTTP 429" in result.stdout and "answered HTTP 503" in result.stdout
                   and result.stdout.count("request 2 of 4") == 2, output)
-            check("the-server's-wait-was-kept", seconds >= 2.0, seconds)
+            # Retry-After: 1 gives a pause of 1 to 1.5 s, printed as 1 or 2; the plan's first pause prints as 5 to 8.
+            check("the-server's-wait-was-used", len(re.findall(r"request 2 of 4 in [12] s\.", result.stdout)) == 2
+                  and seconds >= 2.0, (seconds, output))
 
             # What a cache restore leaves: every file present. Nothing is downloaded, and
             # that is decided by the files' checksums, not by their presence.

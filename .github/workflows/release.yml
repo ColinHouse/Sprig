@@ -33,16 +33,10 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
-      # The build's pinned downloads (build/deps) come from the Actions cache
-      # that the CI runs on main keep; the build checks each restored JAR
-      # against its pinned SHA-256, as it checks a downloaded one. ci.yml
-      # explains the key. A release only reads: a cache saved for a tag could
-      # be read by that tag alone. Without one, the build downloads as before.
-      - name: Restore the pinned build libraries
-        uses: actions/cache/restore@v6
-        with:
-          path: build/deps
-          key: build-deps-${{ runner.os }}-${{ hashFiles('scripts/build.py', 'scripts/internal/fetch-resolver.py', 'scripts/internal/resolver-libraries.json') }}
+      # No Actions cache here, unlike the jobs that test: a cache is not signed,
+      # and unpacking one can write any file of the checkout, not only
+      # build/deps. The SDK is built from what this job downloads and checks
+      # against the pinned checksums.
       - name: Build compiler
         run: python scripts/build.py
       - name: Build release archive

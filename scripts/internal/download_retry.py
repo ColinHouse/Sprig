@@ -45,14 +45,16 @@ def asked_wait(headers):
         return None
     value = value.strip()
     if value.isascii() and value.isdigit():
-        return int(value)
+        # Ten digits or more are over thirty years whatever they are; a number
+        # with thousands of digits could not even be converted.
+        return int(value) if len(value) < 10 else 10 ** 9
     try:
         when = email.utils.parsedate_to_datetime(value)
-    except (TypeError, ValueError):
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=datetime.timezone.utc)
+        return max(0.0, when.timestamp() - time.time())
+    except (TypeError, ValueError, OverflowError):
         return None
-    if when.tzinfo is None:
-        when = when.replace(tzinfo=datetime.timezone.utc)
-    return max(0.0, when.timestamp() - time.time())
 
 
 def with_retries(download, pauses=PAUSES, sleep=time.sleep, jitter=random.random, report=report):
@@ -75,7 +77,7 @@ def with_retries(download, pauses=PAUSES, sleep=time.sleep, jitter=random.random
                 what += ' for ' + name
             asked = asked_wait(error.headers)
             if asked is not None and asked > LONGEST_WAIT:
-                report(f'{what} and asks for {asked:.0f} s, longer than the build waits ({LONGEST_WAIT} s): not asked again.')
+                report(f'{what} and asks for at least {asked:.0f} s, longer than the build waits ({LONGEST_WAIT} s): not asked again.')
                 raise
             wait = max(pause if asked is None else asked, 1) * (1 + jitter() / 2)
             report(f'{what}; request {number + 1} of {len(pauses) + 1} in {wait:.0f} s.')

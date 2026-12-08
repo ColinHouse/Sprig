@@ -76,12 +76,14 @@ jobs:
       # build/deps. They come from the Actions cache while the three files that
       # decide what lands there are unchanged: the pins in scripts/build.py and
       # resolver-libraries.json, and fetch-resolver.py. A version bump changes
-      # the key and starts from an empty directory; there are no restore-keys,
-      # because fetch-resolver.py refuses the JARs of another version. The build
-      # checks every restored JAR against its pinned SHA-256, as it checks a
-      # downloaded one (the license texts beside them only for presence, as in
-      # any second local build), and the libraries are saved as soon as it has,
-      # whatever the later steps do.
+      # the key and starts from an empty directory. There are no restore-keys,
+      # because fetch-resolver.py refuses the JARs of another version, and the
+      # hash ends the key, because GitHub also matches a key as a prefix. The
+      # build checks every restored JAR against its pinned SHA-256, as it
+      # checks a downloaded one (the license texts beside them only for
+      # presence, as in any second local build). The libraries are saved as
+      # soon as it has, whatever the later steps do. release.yml takes no part
+      # in this and says why.
       - name: Restore the pinned build libraries
         id: build-deps
         if: needs.changes.outputs.registry_only != 'true'
