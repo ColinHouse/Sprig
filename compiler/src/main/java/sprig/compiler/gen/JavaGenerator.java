@@ -1906,7 +1906,8 @@ public final class JavaGenerator {
             if (base instanceof EnumType) {
                 return wrapNegate(negate, "(" + left + " == " + right + ")");
             }
-            String comparison = "(" + unbox(binary.left, left) + " == " + unbox(binary.right, right) + ")";
+            String comparison = "(" + primitiveOperand(binary.left, left) + " == "
+                    + primitiveOperand(binary.right, right) + ")";
             return wrapNegate(negate, comparison);
         }
         if (op.equals("+") && (binary.type == NativeType.STRING)) {
@@ -1972,26 +1973,26 @@ public final class JavaGenerator {
         return type != null && type.nonNull() == NativeType.STRING;
     }
 
-    /** Unboxes nullable numeric/boolean locals for primitive comparison. */
-    private String unbox(Expr expr, String code) {
-        Type type = expr.type;
-        if (type == null) {
+    /**
+     * An operand of == or != as a Java primitive. A number or a Bool reaches
+     * Java as a primitive or as an object: a list element, the variable of a
+     * for loop over a collection, a lambda parameter, a map lookup and a
+     * narrowed nullable are java.lang.Long, Double or Boolean objects. Between
+     * two objects Java's == asks whether they are the same object, which two
+     * equal numbers above 127 are not. A literal and the result of an operator
+     * are primitives already. For every other operand the cast changes nothing
+     * in a primitive and takes the value out of an object.
+     */
+    private String primitiveOperand(Expr expr, String code) {
+        Type base = expr.type == null ? null : expr.type.nonNull();
+        String primitive = base == NativeType.INT ? "long" : base == NativeType.INT32 ? "int"
+                : base == NativeType.FLOAT ? "double" : base == NativeType.FLOAT32 ? "float"
+                : base == NativeType.BOOL ? "boolean" : null;
+        if (primitive == null || expr instanceof Expr.IntLit || expr instanceof Expr.FloatLit
+                || expr instanceof Expr.BoolLit || expr instanceof Expr.Unary || expr instanceof Expr.Binary) {
             return code;
         }
-        Type base = type.nonNull();
-        if (!type.isNullable()) {
-            return code;
-        }
-        if (base == NativeType.INT) {
-            return code + ".longValue()";
-        }
-        if (base == NativeType.FLOAT) {
-            return code + ".doubleValue()";
-        }
-        if (base == NativeType.BOOL) {
-            return code + ".booleanValue()";
-        }
-        return code;
+        return "((" + primitive + ") (" + code + "))";
     }
 
     private String emitListLit(Expr.ListLit lit) {
@@ -2458,7 +2459,8 @@ public final class JavaGenerator {
             case "Float.toIntExact" -> runtime + ".NumericOps.floatToIntExact(" + recv + ")";
             case "Float.toIntTrunc" -> runtime + ".NumericOps.floatToIntTrunc(" + recv + ")";
             case "Float.toFloat32Exact" -> runtime + ".NumericOps.toFloat32Exact(" + recv + ")";
-            case "Float.toFloat32Lossy" -> "((float) " + recv + ")";
+            // Two casts: Java does not narrow a java.lang.Double, as a list element is, in one.
+            case "Float.toFloat32Lossy" -> "((float) (double) " + recv + ")";
             case "Float.isInfinite" -> "java.lang.Double.isInfinite(" + recv + ")";
             case "Float.isFinite" -> "java.lang.Double.isFinite(" + recv + ")";
             case "Float.approxEqual" -> runtime + ".NumericOps.approxEqual(" + recv + ", " + a0 + ", " + a1 + ")";

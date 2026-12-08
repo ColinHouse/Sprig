@@ -63,3 +63,5 @@ sprig.runtime.SprigNumericError: Int addition overflow
 sprig.runtime.SprigNumericError: Int addition overflow
 9223372036854775807
 -9223372036854775808
+ran on after scope_run: 0
+ran on after scope: 0

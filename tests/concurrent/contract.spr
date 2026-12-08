@@ -8,6 +8,7 @@ import java.net.Socket as Socket
 import java.net.InetAddress as InetAddress
 import java.io.IOException as IOException
 import java.lang.ArithmeticException as ArithmeticException
+import java.lang.IndexOutOfBoundsException as IndexOutOfBoundsException
 
 # 1. a task returns its value; await on a finished task returns at once
 func answer(s: concurrent.Scope) -> Int throws Error:
@@ -371,3 +372,30 @@ print(overflow(fn() => bottom.add(-1)))
 print(overflow(fn() => top.get() + 1))
 print(top.get())
 print(bottom.get())
+
+# 18. a body that fails with something other than an Error, here an index out
+# of range, ends its tasks like any other: none is left running after the scope
+let late = concurrent.counter(0)
+func slow_step() -> Unit:
+    concurrent.sleep(60)
+    late.increment()
+func breaks(s: concurrent.Scope) -> Unit throws Error:
+    concurrent.run(s, fn() => slow_step())
+    let none: List[Int] = []
+    print(none[0])
+try:
+    concurrent.scope_run(breaks)
+catch problem: IndexOutOfBoundsException:
+    let before = late.get()
+    concurrent.sleep(200)
+    print("ran on after scope_run: " + (late.get() - before))
+func breaks_with_value(s: concurrent.Scope) -> Int throws Error:
+    concurrent.run(s, fn() => slow_step())
+    let none: List[Int] = []
+    return none[0]
+try:
+    print(concurrent.scope(breaks_with_value))
+catch problem: IndexOutOfBoundsException:
+    let before = late.get()
+    concurrent.sleep(200)
+    print("ran on after scope: " + (late.get() - before))

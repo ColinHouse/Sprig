@@ -1,0 +1,3 @@
+# forEach runs a callback for its effect: one that returns a value is a
+# mistake, most often a map that was meant.
+[1, 2].forEach(fn(value: Int) => value + 1)

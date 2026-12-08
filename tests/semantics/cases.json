@@ -981,5 +981,13 @@
   {"file": "var_narrowing_finally_assigns.spr", "expected_diagnostic": "SPR-TYPE-NULLABLE", "status": "implemented", "source": "#251: a finally block that assigns the variable ends the check for the code after the try"},
   {"file": "var_narrowing_catch_assigns.spr", "expected_diagnostic": "SPR-TYPE-NULLABLE", "status": "implemented", "source": "#251: a catch block that assigns the variable ends the check for the code after the try"},
   {"file": "var_narrowing_inner_finally_assigns.spr", "expected_diagnostic": "SPR-TYPE-NULLABLE", "status": "implemented", "source": "#251: an assignment in an inner finally block counts for the outer catch block"},
-  {"file": "var_narrowing_assigned_in_pass.spr", "expected_diagnostic": "SPR-TYPE-NULLABLE", "status": "implemented", "source": "#251: the loop condition checks the variable once for each pass"}
+  {"file": "var_narrowing_assigned_in_pass.spr", "expected_diagnostic": "SPR-TYPE-NULLABLE", "status": "implemented", "source": "#251: the loop condition checks the variable once for each pass"},
+  {"file": "builtin_named_arguments.spr", "expected_diagnostic": "SPR-CALL-POSITIONAL-REQUIRED", "status": "implemented", "source": "#294: a built-in method ignored the names of named arguments"},
+  {"file": "list_map_nullable_element.spr", "expected_diagnostic": "SPR-TYPE-MISMATCH", "status": "implemented", "source": "#294: the callback of map, filter and forEach takes the element type"},
+  {"file": "list_filter_mutable_parameter.spr", "expected_diagnostic": "SPR-TYPE-MISMATCH", "status": "implemented", "source": "#294: the callback of map, filter and forEach takes the element type"},
+  {"file": "list_foreach_value_callback.spr", "expected_diagnostic": "SPR-TYPE-MISMATCH", "status": "implemented", "source": "#294: the callback of forEach returns nothing"},
+  {"file": "list_map_unit_callback.spr", "expected_diagnostic": "SPR-TYPE-MISMATCH", "status": "implemented", "source": "#294: the callback of map returns a value"},
+  {"file": "local_self_initializer.spr", "expected_diagnostic": "SPR-NAME-FORWARD-REFERENCE", "status": "implemented", "source": "#294: a local read in its own initializer"},
+  {"file": "nested_index_unknown.spr", "expected_diagnostic": "SPR-NAME-UNRESOLVED", "status": "implemented", "source": "#294: an index inside an index is an expression"},
+  {"file": "index_unknown_name.spr", "expected_diagnostic": "SPR-NAME-UNRESOLVED", "status": "implemented", "source": "#294: an unknown name as an index passed the check"}
 ]

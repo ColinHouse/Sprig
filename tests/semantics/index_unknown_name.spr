@@ -1,0 +1,4 @@
+# A name inside index brackets is looked up like any other. It used to pass
+# the check and fail later as an internal compiler error.
+let names = ["a", "b"]
+print(names[missing])

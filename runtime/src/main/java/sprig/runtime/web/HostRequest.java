@@ -15,7 +15,7 @@ public final class HostRequest {
         this.bodyTooLarge = bodyTooLarge;
     }
 
-    /** A request whose body was longer than the server's limit: the server did not read it. */
+    /** A request whose body was longer than the server's limit: the server did not keep it. */
     static HostRequest withBodyTooLarge(String method, String path, String query, Headers headers) {
         return new HostRequest(method, path, query, "", headers, true);
     }
@@ -28,8 +28,8 @@ public final class HostRequest {
 
     /**
      * The body as UTF-8 text. Throws {@link BodyTooLarge} for a request whose
-     * body was not read, so an unread body is never taken for an empty one;
-     * the server answers 413 when that reaches it.
+     * body the server did not keep, so such a body is never taken for an
+     * empty one; the server answers 413 when that reaches it.
      */
     public String body() {
         if (bodyTooLarge) throw new BodyTooLarge("Request body too large");

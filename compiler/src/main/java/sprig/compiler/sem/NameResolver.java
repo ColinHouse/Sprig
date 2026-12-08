@@ -321,6 +321,8 @@ public final class NameResolver {
      */
     private int topStatementIndex = -1;
     private int lambdaNesting;
+    /** The locals whose initializers are being resolved, innermost first: none of them has a value yet. */
+    private final java.util.ArrayDeque<Symbol> initializing = new java.util.ArrayDeque<>();
     private final Map<Symbol, Integer> topVarIndex = new java.util.HashMap<>();
 
     private Map<String, Type> typeParamsOf(Module module, Decl decl) {
@@ -564,7 +566,17 @@ public final class NameResolver {
                 varDecl.symbol.type = varDecl.typeRef.resolved;
             }
             if (varDecl.init != null) {
-                resolveExpr(module, scope, varDecl.init);
+                boolean local = varDecl.symbol != null && varDecl.symbol.kind == Symbol.Kind.LOCAL;
+                if (local) {
+                    initializing.push(varDecl.symbol);
+                }
+                try {
+                    resolveExpr(module, scope, varDecl.init);
+                } finally {
+                    if (local) {
+                        initializing.pop();
+                    }
+                }
             }
         } else if (stmt instanceof Stmt.Assign assign) {
             resolveExpr(module, scope, assign.target);
@@ -801,6 +813,9 @@ public final class NameResolver {
         if (candidate instanceof Expr.FieldAccess access) {
             return indexNameResolvable(module, scope, access.receiver);
         }
+        if (candidate instanceof Expr.Subscript inner) {
+            return indexNameResolvable(module, scope, inner.base);
+        }
         return true;
     }
 
@@ -843,6 +858,17 @@ public final class NameResolver {
             }
             diagnostics.add(unresolved);
             symbol = errorSymbol(name.name, name.span);
+        }
+        if (initializing.contains(symbol)) {
+            // The local is in scope from its own line on, so that a later line can
+            // name it; its initializer is the one place where it has no value yet.
+            diagnostics.add(Diagnostic.error(Codes.NAME_FORWARD_REFERENCE, Phase.NAME,
+                    "Local '" + name.name + "' is used in its own initializer; it has no value until the "
+                            + "initializer has run", module.uri, name.span)
+                    .withHint("Give the new variable another name, or the value it should start from.")
+                    .withRelated("Declared here", symbol.span));
+            name.symbol = errorSymbol(name.name, name.span);
+            return;
         }
         name.symbol = symbol;
         if (topStatementIndex >= 0 && lambdaNesting == 0 && symbol.kind == Symbol.Kind.TOP_VAR

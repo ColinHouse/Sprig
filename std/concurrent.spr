@@ -110,17 +110,24 @@ class Scope:
 # Runs body with a fresh scope. When the body returns, every task started in
 # the scope has ended: the scope waits for them. The first task failure
 # cancels its siblings and is rethrown here as an Error; a failure of the body
-# itself cancels the tasks, waits for them and propagates. Scopes nest.
+# itself cancels the tasks, waits for them and propagates, whether it is an
+# Error or anything else, such as an index out of range. Scopes nest.
 generic T:
     func scope(body: fn(Scope) -> T throws Error) -> T throws Error:
         let host = HostScope()
         let current = Scope(inner=host)
+        var ended = false
         try:
             let result = body(current)
             host.join()
+            ended = true
             return result
         catch problem: Error:
+            ended = true
             throw host.failedWith(problem)
+        finally:
+            if not ended:
+                host.abandon()
 
 # Starts work on a virtual thread owned by the scope. Ten thousand blocking
 # tasks cost what ten cost; use a pool only to bound CPU-bound work.
@@ -135,11 +142,17 @@ generic T:
 func scope_run(body: fn(Scope) -> Unit throws Error) -> Unit throws Error:
     let host = HostScope()
     let current = Scope(inner=host)
+    var ended = false
     try:
         body(current)
         host.join()
+        ended = true
     catch problem: Error:
+        ended = true
         throw host.failedWith(problem)
+    finally:
+        if not ended:
+            host.abandon()
 
 # spawn() for work that only has an effect, such as writing a file or sending
 # on a channel. The job belongs to the scope like any task.

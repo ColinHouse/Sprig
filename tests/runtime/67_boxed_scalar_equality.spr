@@ -1,0 +1,90 @@
+# == and != on numbers and Bools that the JVM holds as objects: list
+# elements, the variable of a for loop over a collection, lambda parameters,
+# narrowed nullable values and map lookups. Two equal numbers above 127 are
+# two different objects there, and equality compares the numbers.
+import java.lang.Object as Object
+
+let xs = [1000, 2000]
+let ys = [1000, 3000]
+print(xs[0] == ys[0])
+print(xs[0] != ys[0])
+print(xs[1] == ys[1])
+print(xs.get(0) == ys.get(0))
+
+var same = 0
+for x in xs:
+    for y in ys:
+        if x == y:
+            same += 1
+print(same)
+
+func repeats(values: List[Int]) -> Int:
+    var pairs = 0
+    var i = 0
+    while i < values.size():
+        var j = i + 1
+        while j < values.size():
+            if values[i] == values[j]:
+                pairs += 1
+            j += 1
+        i += 1
+    return pairs
+print(repeats([300, 400, 300, 400, 300]))
+
+let equal = fn(a: Int, b: Int) => a == b
+print(equal(1000, 1000))
+print(equal(1000, 1001))
+let differ = fn(a: Int, b: Int) => a != b
+print(differ(70000, 70000))
+
+let maybe: Int? = 123456
+let other: Int? = 123456
+if maybe != null and other != null:
+    print(maybe == other)
+
+let stock = {"tea": 5000}
+let order = {"tea": 5000}
+let have = stock["tea"]
+let want = order["tea"]
+if have != null and want != null:
+    print(have == want)
+
+# Float, with the rule of IEEE 754: a NaN equals nothing, itself included.
+let fs = [1.5, 2.5]
+let gs = [1.5, 0.5]
+print(fs[0] == gs[0])
+print(fs[1] != gs[1])
+let close = fn(a: Float, b: Float) => a == b
+print(close(0.25, 0.25))
+let nans = [0.0 / 0.0]
+print(nans[0] == nans[0])
+print(nans[0] != nans[0])
+
+let flags = [true, false]
+let marks = [true, true]
+print(flags[0] == marks[0])
+print(flags[1] == marks[1])
+let agree = fn(a: Bool, b: Bool) => a == b
+print(agree(false, false))
+
+# The 32-bit types, alone and against the 64-bit ones.
+let small: List[Int32] = [100000]
+let wide = [100000]
+print(small[0] == small[0])
+print(small[0] == wide[0])
+print(wide[0] != small[0])
+let narrow = fn(a: Int32, b: Int32) => a == b
+print(narrow(100000, 100000))
+let halves: List[Float32] = [0.5]
+let wholes = [0.5]
+print(halves[0] == halves[0])
+print(halves[0] == wholes[0])
+
+# A number on the left of a Java object compares by value, as on the right.
+let boxed: Object = 42
+print(boxed == 42)
+print(42 == boxed)
+print(43 != boxed)
+
+# A conversion that narrows takes a Float from a list as it takes a local.
+print(fs[0].toFloat32Lossy())

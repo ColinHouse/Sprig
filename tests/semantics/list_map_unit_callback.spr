@@ -1,0 +1,6 @@
+# map builds a list from what the callback returns; a callback that returns
+# nothing leaves no elements to hold.
+func note(value: Int) -> Unit:
+    pass
+
+let noted = [1, 2].map(fn(value: Int) => note(value))

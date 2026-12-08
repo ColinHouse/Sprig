@@ -62,7 +62,7 @@ new behavior gets a new code. See also `sprig explain <code>`.
 | SPR-NAME-IMPORT | An imported file or class cannot be resolved. |
 | SPR-NAME-IMPORT-CYCLE | Sprig modules form an import cycle. |
 | SPR-NAME-LET-ASSIGN | let bindings and let fields cannot be reassigned. |
-| SPR-NAME-FORWARD-REFERENCE | Top-level code uses a top-level binding before its declaration runs. |
+| SPR-NAME-FORWARD-REFERENCE | Top-level code uses a top-level binding before its declaration runs, or a local is read in its own initializer. |
 | SPR-NAME-NOT-A-VALUE | A type or module name was used as a value. |
 | SPR-NAME-UNRESOLVED | A name has no declaration in the current scope chain. |
 | SPR-NUM-RANGE | A numeric literal is outside its target range or underflows to zero. |

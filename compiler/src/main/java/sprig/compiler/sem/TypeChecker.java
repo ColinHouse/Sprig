@@ -1871,6 +1871,7 @@ public final class TypeChecker {
         Expr index = subscript.resolvedIndex != null ? subscript.resolvedIndex
                 : indexFromTypeArgs(subscript.typeArgs);
         if (index != null) {
+            reportUnresolvedIndex(index);
             subscript.resolvedIndex = index;
             return checkIndexOn(subscript.base, index, subscript.span);
         }
@@ -1878,13 +1879,37 @@ public final class TypeChecker {
         return NativeType.ERROR;
     }
 
-    /** Converts a single plain type argument back into an index expression. */
+    /**
+     * The first name of an index that the resolver left alone, because brackets
+     * that hold a name could have held a type. Here they are known to hold a
+     * value, so a name that nothing declares is reported like any other; it
+     * used to pass the check and stop code generation instead. The name keeps
+     * no symbol: a pass whose diagnostics are thrown away may come here before
+     * the pass that reports, and each of them has to find it unresolved.
+     */
+    private void reportUnresolvedIndex(Expr index) {
+        Expr root = index;
+        while (root instanceof Expr.FieldAccess || root instanceof Expr.Subscript) {
+            root = root instanceof Expr.FieldAccess access ? access.receiver : ((Expr.Subscript) root).base;
+        }
+        if (root instanceof Expr.Name name && name.symbol == null) {
+            diagnostics.add(Diagnostic.error(Codes.NAME_UNRESOLVED, Phase.NAME,
+                    "Unresolved name '" + name.name + "'", module.uri, name.span));
+        }
+    }
+
+    /**
+     * Converts a single type argument back into an index expression: a name,
+     * a member of one, or one of those with brackets of its own. The last
+     * form is how {@code order[i]} reads inside {@code names[order[i]]}; it
+     * becomes a subscript that is decided the same way in its turn.
+     */
     public static Expr indexFromTypeArgs(java.util.List<sprig.compiler.ast.TypeRef> typeArgs) {
         if (typeArgs == null || typeArgs.size() != 1) {
             return null;
         }
         sprig.compiler.ast.TypeRef ref = typeArgs.get(0);
-        if (ref.functionResult != null || ref.nullable || !ref.args.isEmpty() || ref.parts.isEmpty()) {
+        if (ref.functionResult != null || ref.nullable || ref.parts.isEmpty()) {
             return null;
         }
         Expr current = new Expr.Name(ref.parts.get(0));
@@ -1893,6 +1918,11 @@ public final class TypeChecker {
             Expr.FieldAccess access = new Expr.FieldAccess(current, ref.parts.get(i));
             access.span = ref.span;
             current = access;
+        }
+        if (!ref.args.isEmpty()) {
+            Expr.Subscript inner = new Expr.Subscript(current, null, ref.args);
+            inner.span = ref.span;
+            current = inner;
         }
         return current;
     }
@@ -1994,6 +2024,7 @@ public final class TypeChecker {
         Expr index = subscript.resolvedIndex != null ? subscript.resolvedIndex
                 : indexFromTypeArgs(subscript.typeArgs);
         if (index != null) {
+            reportUnresolvedIndex(index);
             subscript.resolvedIndex = index;
             Type receiver = checkIndexOn(subscript.base, index, subscript.span);
             if (receiver instanceof FunctionType functionType) {
@@ -2490,8 +2521,9 @@ public final class TypeChecker {
             }
         }
         // Reference-like values (including String) use value equality in Sprig;
-        // Int/Float/Bool use primitive comparison.
-        binary.valueEquality = Semantics.isReference(leftBase);
+        // Int/Float/Bool use primitive comparison. One reference operand is
+        // enough: 42 == object compares as object == 42 does.
+        binary.valueEquality = Semantics.isReference(leftBase) || Semantics.isReference(rightBase);
         return NativeType.BOOL;
     }
 
@@ -4779,6 +4811,16 @@ public final class TypeChecker {
             checkArgsUnchecked(call);
             return NativeType.ERROR;
         }
+        if (call.hasNamedArgs()) {
+            // The names were accepted and ignored: text.replace(replacement="X",
+            // target="h") ran as replace("X", "h").
+            diagnostics.add(Diagnostic.error(Codes.CALL_POSITIONAL_REQUIRED, Phase.TYPE,
+                    "Method '" + id.substring(id.lastIndexOf('.') + 1)
+                            + "' takes positional arguments only; remove the names",
+                    module.uri, call.span)
+                    .withHint("Ordinary functions and methods use positional arguments, in the order of their "
+                            + "declaration; only Sprig class/variant constructors use named arguments."));
+        }
         if (id.startsWith("List.immutable.") || id.startsWith("Map.immutable.")) {
             diagnostics.add(Diagnostic.error(Codes.COLLECTION_IMMUTABLE, Phase.TYPE,
                     "Cannot call mutating method '" + id.substring(id.lastIndexOf('.') + 1)
@@ -5028,9 +5070,19 @@ public final class TypeChecker {
                 ListType list = (ListType) receiver;
                 FunctionType fn = requireFunctionArg(call.args.get(0), 1);
                 if (fn != null) {
-                    requireAssignable(list.element, fn.params.get(0), call.args.get(0).value.span,
-                            Codes.TYPE_MISMATCH, "map argument");
+                    requireElementParameter(list, fn, call.args.get(0).value.span, "map");
                     requireCallableEffects(fn, call.args.get(0).value, call.span);
+                    if (fn.result == NativeType.UNIT || fn.result == NativeType.NULL) {
+                        diagnostics.add(Diagnostic.error(Codes.TYPE_MISMATCH, Phase.TYPE,
+                                "map builds a list from what its callback returns, and this one returns "
+                                        + (fn.result == NativeType.UNIT ? "nothing" : "only null"),
+                                module.uri, call.args.get(0).value.span)
+                                .withTypes("a value", fn.result.display())
+                                .withHint(fn.result == NativeType.UNIT
+                                        ? "To run a function for each element, use forEach or a for loop."
+                                        : "Give the callback a result type: call a function declared to return T?."));
+                        return NativeType.ERROR;
+                    }
                     return new ListType(fn.result, false);
                 }
                 return new ListType(list.element, false);
@@ -5040,8 +5092,7 @@ public final class TypeChecker {
                 ListType list = (ListType) receiver;
                 FunctionType fn = requireFunctionArg(call.args.get(0), 1);
                 if (fn != null) {
-                    requireAssignable(list.element, fn.params.get(0), call.args.get(0).value.span,
-                            Codes.TYPE_MISMATCH, "filter argument");
+                    requireElementParameter(list, fn, call.args.get(0).value.span, "filter");
                     if (fn.result != NativeType.BOOL && fn.result != NativeType.ERROR) {
                         diagnostics.add(Diagnostic.error(Codes.TYPE_MISMATCH, Phase.TYPE,
                                 "filter predicate must return Bool", module.uri, call.span)
@@ -5057,8 +5108,16 @@ public final class TypeChecker {
                 FunctionType fn = requireFunctionArg(call.args.get(0), 1,
                         new FunctionType(List.of(list.element), NativeType.UNIT));
                 if (fn != null) {
-                    requireAssignable(list.element, fn.params.get(0), call.args.get(0).value.span,
-                            Codes.TYPE_MISMATCH, "forEach argument");
+                    requireElementParameter(list, fn, call.args.get(0).value.span, "forEach");
+                    if (fn.result != NativeType.UNIT && fn.result != NativeType.ERROR) {
+                        diagnostics.add(Diagnostic.error(Codes.TYPE_MISMATCH, Phase.TYPE,
+                                "forEach runs its callback for the effect, and this one returns "
+                                        + fn.result.display(),
+                                module.uri, call.args.get(0).value.span)
+                                .withTypes("Unit", fn.result.display())
+                                .withHint("To keep what the callback returns, use map. To drop it, call a "
+                                        + "function declared '-> Unit', or write a for loop."));
+                    }
                     requireCallableEffects(fn, call.args.get(0).value, call.span);
                 }
                 return NativeType.UNIT;
@@ -6470,6 +6529,27 @@ public final class TypeChecker {
         if (nonNull) {
             out.put(symbol, type.nonNull());
         }
+    }
+
+    /**
+     * The callback of map, filter or forEach is called with the elements, so
+     * its parameter is the element type exactly, as the parameter of a
+     * function passed anywhere else is the type its place declares. The check
+     * used to ask the reverse, whether the parameter could be stored in the
+     * list, and so let an Int parameter meet the null of a List[Int?].
+     */
+    private void requireElementParameter(ListType list, FunctionType fn, Span span, String method) {
+        Type parameter = fn.params.get(0);
+        if (parameter.equals(list.element) || parameter == NativeType.ERROR || list.element == NativeType.ERROR) {
+            return;
+        }
+        diagnostics.add(Diagnostic.error(Codes.TYPE_MISMATCH, Phase.TYPE,
+                "The callback of " + method + " takes " + parameter.display() + ", and the list holds "
+                        + list.element.display(),
+                module.uri, span)
+                .withTypes(list.element.display(), parameter.display())
+                .withHint("Declare the parameter as " + list.element.display()
+                        + ": the callback receives each element as it is."));
     }
 
     private void requireAssignable(Type target, Type actual, Span span, String code, String what) {

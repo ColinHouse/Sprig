@@ -70,10 +70,13 @@ helpers are module functions: `web.text(body, status)` and
 A request body may be at most `max_body_bytes` bytes, 1 MiB unless the `App`
 says otherwise: `web.App(title="Uploads", max_body_bytes=8 * 1048576)`. A longer
 body is answered with 413 `Request body too large`, and no handler is called.
-The server does not read such a body: a `Content-Length` over the limit is
-refused before the first byte, and a body sent in chunks is read one byte past
-the limit. The connection closes after the answer, so a client that is still
-sending a large body may see the connection close before it has read the 413.
+Such a body is never held in memory. The server answers before it reads any of
+it: a `Content-Length` over the limit is enough to refuse, and a body sent in
+chunks is read one byte past the limit. It then reads and throws away what the
+client is still sending, up to 8 MiB past the limit, so that a client which
+sends its whole body before it reads still gets the 413. A body longer than
+that is not read at all, and such a client may see the connection close
+instead of the answer. The connection closes after the answer in both cases.
 
 The server decodes the query once, before routing, so a malformed query is a 400
 even on a route whose handler never reads it. A handler test can build a `Request`

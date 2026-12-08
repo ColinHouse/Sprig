@@ -60,7 +60,7 @@ app.get("/", fn(req: web.Request) => root(req))
 - Build responses with module functions: `web.text(body, status)` and `web.json_response(value, status)`. There's no static `Response.text` form.
 - `req.path_param`, `req.query` and `req.header` return `String?`, so "no such parameter" and "an empty parameter" stay distinct.
 - `req.body` is UTF-8 text, and `req.json()` parses the body into a JSON value. To find a field in it, use `json.find_member`, which tells apart a missing key, a JSON `null` value and a value that isn't an object; see the [language quick reference](/en/guide/language-tour).
-- A request body can be at most 1 MiB. A longer one gets a 413: the server doesn't read it, and your handler isn't called. To take more, say so when you make the app: `web.App(title="Uploads", max_body_bytes=8 * 1048576)`.
+- A request body can be at most 1 MiB. A longer one gets a 413: the server doesn't keep it, and your handler isn't called. To take more, say so when you make the app: `web.App(title="Uploads", max_body_bytes=8 * 1048576)`.
 - If the body isn't valid JSON, `req.json()` throws an `Error`, and `web.json_response` throws one for a value it can't write as JSON. When the client needs no more than "bad request", declare `throws Error` like `echo` above and let it escape; when you want to say what's wrong, return a 400 `Response` yourself. Don't catch an error only to return a generic 400 or 500: the server does that.
 - Malformed requests get a 400 (so does a body `req.json()` can't parse, when the handler lets that error escape), unknown routes a 404, and any other error that escapes a handler a controlled 500.
 
