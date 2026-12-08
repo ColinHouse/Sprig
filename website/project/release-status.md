@@ -55,6 +55,7 @@ Sprig 源码不用改。这次 MINOR 升级要改的是 Gradle 项目（包括 F
 - sprig-sqlite 新增 `sqlite.int(...)`、`sqlite.text(...)`、`sqlite.bool(...)`，参数可以写得更短。
 - Java 从多个线程调用生成的代码时，模块的顶层语句运行完之后，不管哪个线程调进来，都能看到全部顶层变量。
 - sprig-http 的 `Response.status` 改成了 `Int`，和 sprig-web 一致。以前是 `Int32`，代码里给它写了 `Int32` 的地方要改成 `Int`。
+- sprig-web 对超过 1 MiB 的请求体返回 413，并且不去读它。`web.App(..., max_body_bytes=...)` 可以改上限，要接收更大请求体的服务现在需要自己调大。
 
 ## 怎么验证的
 

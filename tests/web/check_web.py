@@ -3,9 +3,10 @@
 import json
 from pathlib import Path
 import shutil
+import subprocess
 import tempfile
 
-from http_support import ROOT, command, request, server
+from http_support import ROOT, SPRIG, chunked, command, declared_only, request, server
 
 
 def main():
@@ -106,7 +107,44 @@ def main():
         import socket
         with socket.socket() as probe:
             assert probe.connect_ex(("127.0.0.1", port)) != 0, "orphan HTTP server after CLI termination"
-    print("Web passed: real HTTP GET/POST/DELETE, Unicode/query/headers/CORS, 400/404/500 and structural OpenAPI/docs")
+        # The request body limit. limits.spr answers the length of the body its handler
+        # was given, and how often that handler ran.
+        shutil.copy(ROOT / "tests/web/limits.spr", project / "src/limits.spr")
+        with server(project, entry="src/limits.spr", arguments=["64"]) as base:
+            assert request(base, "/echo", "POST", "x" * 64)[::2] == (200, "64")
+            status, headers, body = request(base, "/echo", "POST", "x" * 65)
+            assert (status, body) == (413, "Request body too large"), (status, body)
+            # The application answers, so a page on the allowed origin can read the status;
+            # and the connection is given up, since the body on it was not read.
+            assert headers["Access-Control-Allow-Origin"] == "http://localhost:5173", dict(headers)
+            assert headers["Connection"] == "close", dict(headers)
+            # The limit counts bytes: 22 characters of three bytes are 66, and 21 are 63.
+            assert request(base, "/echo", "POST", "\u4f60" * 22)[0] == 413
+            assert request(base, "/echo", "POST", "\u4f60" * 21)[::2] == (200, "21")
+            # A body sent in chunks declares no length: reading stops one byte past the limit.
+            assert chunked(base, "/echo", [b"x" * 40, b"x" * 25])[0] == 413
+            assert chunked(base, "/echo", [b"x" * 40, b"x" * 24])[::2] == (200, "64")
+            # A declared length over the limit is refused before the body is read: the
+            # body is never sent here, and the answer arrives all the same.
+            assert declared_only(base, "/echo", 65) == (413, "Request body too large")
+            # The refusal comes before routing, so a path without a route gets it too.
+            assert request(base, "/missing", "POST", "x" * 65)[0] == 413
+            assert request(base, "/missing", "POST", "x" * 64)[0] == 404
+            # The handler ran for the three bodies within the limit and for nothing else.
+            assert request(base, "/count")[2] == "3"
+        with server(project, entry="src/limits.spr") as base:
+            # Without a limit of its own an App takes 1 MiB: a body of exactly that is served.
+            assert request(base, "/echo", "POST", b"x" * 1048576)[::2] == (200, "1048576")
+            assert declared_only(base, "/echo", 1048577) == (413, "Request body too large")
+            assert request(base, "/count")[2] == "1"
+        negative = subprocess.run([str(SPRIG), "run", "src/limits.spr", "--", "-1"], cwd=project,
+                                  capture_output=True, text=True, encoding="utf-8", timeout=90)
+        assert negative.returncode != 0 and "max_body_bytes must not be negative, got -1" in (
+            negative.stdout + negative.stderr), negative.stdout + negative.stderr
+        fields = {f["name"]: f for f in declarations["App"]["fields"]}
+        assert (fields["max_body_bytes"]["type"], fields["max_body_bytes"]["required"]) == ("Int", False), fields
+    print("Web passed: real HTTP GET/POST/DELETE, Unicode/query/headers/CORS, 400/404/413/500, the body limit "
+          "and structural OpenAPI/docs")
 
 
 if __name__ == "__main__":
