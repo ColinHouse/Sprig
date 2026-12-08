@@ -51,6 +51,9 @@ Sprig 源码不用改。这次 MINOR 升级要改的是 Gradle 项目（包括 F
 - `@std/nulls` 新增 `or_else_with`（值是 `null` 时才去算默认值）和 `or_throw`；`@std/lists` 新增 `flat_map`、`flatten`、`filter_map`、`compact`；新模块 `@std/maps` 提供 `entries`、`get_or`、`get_or_put`、`add_int`。在列表或映射上写了别的语言里的方法名，比如 `items.find(...)`、`stock.getOrDefault(...)`，报错会告诉你该调用哪个函数；参数漏写类型（比如 `fn(n) => n * 2`）时，报错会给出该怎么写。
 - 测试文件漏写 `test.finish()` 时，只要有检查失败，程序就以状态 1 结束，不会再被算作通过。
 - JVM 自己的警告和输出改走标准错误，`--json` 的输出和程序的标准输出里不会再混进别的内容。
+- 打包时 `lib/sprig-runtime.jar` 只带你的程序用到的运行时类，所以没用到 SQLite、HTTP 客户端和 Web 服务的程序只链接 `java.base`：教程里的 hello 包从 63 MB 降到 57 MB。
+- sprig-sqlite 新增 `sqlite.int(...)`、`sqlite.text(...)`、`sqlite.bool(...)`，参数可以写得更短。
+- Java 从多个线程调用生成的代码时，模块的顶层语句运行完之后，不管哪个线程调进来，都能看到全部顶层变量。
 
 ## 怎么验证的
 

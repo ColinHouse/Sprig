@@ -132,6 +132,21 @@ def bundle(cwd, *args):
     return bundle_dir, data
 
 
+# The parts of the runtime that only some programs use: JDBC, the HTTP client, the HTTP
+# server and the test checks. The first three bring java.sql, java.net.http and
+# jdk.httpserver into the image.
+OPTIONAL = ("sprig/runtime/sqlite/", "sprig/runtime/http/", "sprig/runtime/web/", "sprig/runtime/test/")
+
+
+def runtime_classes(bundle_dir):
+    with zipfile.ZipFile(bundle_dir / "lib" / "sprig-runtime.jar") as jar:
+        return {name for name in jar.namelist() if name.endswith(".class")}
+
+
+def optional_parts(classes):
+    return sorted({part for part in OPTIONAL for name in classes if name.startswith(part)})
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix="sprig bundle ", ignore_cleanup_errors=WINDOWS) as temporary:
         work = Path(temporary)
@@ -155,6 +170,20 @@ def main():
         out, err = decoded(result)
         check("hello-runs-without-java", result.returncode == 0 and out == "hello, 世界\n" and err == "",
               f"exit={result.returncode} out={out!r} err={err!r}")
+        # lib/sprig-runtime.jar holds the runtime classes the program reaches, not all of
+        # them (#276): hello uses no JDBC, no HTTP client and no HTTP server, so its
+        # image is java.base alone.
+        hello_runtime = runtime_classes(hello_bundle)
+        check("hello-links-java-base-only", hello_data["modules"] == ["java.base"], hello_data["modules"])
+        check("hello-runtime-jar-is-trimmed", "sprig/runtime/SprigRuntime.class" in hello_runtime
+              and not optional_parts(hello_runtime) and "sprig/runtime/host/HostText.class" not in hello_runtime,
+              f"{optional_parts(hello_runtime)} {len(hello_runtime)} classes")
+        # What is kept is what a class file names. A runtime class loaded by its name at
+        # run time would be dropped unseen, so the runtime may not load one that way.
+        by_name = [f"{path.name}: {word}" for path in sorted((ROOT / "runtime/src/main/java").rglob("*.java"))
+                   for word in ("Class.forName", "ServiceLoader", "loadClass(", "findClass(")
+                   if word in path.read_text(encoding="utf-8")]
+        check("runtime-loads-no-class-by-name", not by_name, by_name)
         archive_cache = home / ("sprig" if WINDOWS else ".cache/sprig") / "bundles"
         # -XX:+AutoCreateSharedArchive exists since JDK 19; the report says whether the
         # launchers use it, and the archive appears only then.
@@ -191,22 +220,31 @@ def main():
         cli.mkdir()
         (cli / "args.spr").write_text('''import "@std/process.spr" as process
 import "@std/files.spr" as files
+import sprig.runtime.host.HostText as HostText
 let args = process.arguments()
 print("count " + args.size())
 for argument in args:
     print("[" + argument + "]")
+print("control " + HostText.isControl("a"))
 print("cwd " + files.absolute("."))
 process.print_error("warned " + args.size())
 if args.size() > 2:
     process.exit(3)
 ''', encoding="utf-8")
-        cli_bundle, _ = bundle(cli, "args.spr", "-d", "out")
+        cli_bundle, cli_data = bundle(cli, "args.spr", "-d", "out")
+        # A runtime class that only this program names, by importing it, is kept: the
+        # program's own classes are where the search for runtime classes starts.
+        cli_runtime = runtime_classes(cli_bundle)
+        check("cli-keeps-the-runtime-class-it-imports", cli_data["modules"] == ["java.base"]
+              and {"sprig/runtime/host/HostText.class", "sprig/runtime/host/HostFiles.class"} <= cli_runtime
+              and not optional_parts(cli_runtime),
+              f"{cli_data['modules']} {optional_parts(cli_runtime)} {len(cli_runtime)} classes")
         # java.exe reads its command line in the ANSI code page (a documented limit), so
         # the Windows lane keeps the arguments ASCII; Linux and macOS carry UTF-8.
         arguments = ["two words", "hello world", "--flag=x", ""] if WINDOWS else ["two words", "你好 世界", "--flag=ü", ""]
         result = run_launcher(launcher_of(cli_bundle, "args"), arguments, env, elsewhere)
         out, err = decoded(result)
-        expected = "count 4\n" + "".join(f"[{a}]\n" for a in arguments)
+        expected = "count 4\n" + "".join(f"[{a}]\n" for a in arguments) + "control false\n"
         # The program prints its working directory as the system handed it over; on a
         # Windows runner TEMP is spelled with an 8.3 short name (C:\Users\RUNNER~1\...),
         # so the directory is compared, not the spelling.
@@ -247,6 +285,9 @@ if args.size() > 2:
         check("sqlite-modules", "java.sql" in sqlite_data["modules"]
               and any(p.name.startswith("sqlite-jdbc-3.") for p in (sqlite_bundle / "lib").iterdir()),
               sqlite_data["modules"])
+        check("sqlite-runtime-jar-keeps-jdbc-only", optional_parts(runtime_classes(sqlite_bundle))
+              == ["sprig/runtime/sqlite/"] and "jdk.httpserver" not in sqlite_data["modules"],
+              f"{optional_parts(runtime_classes(sqlite_bundle))} {sqlite_data['modules']}")
         database = elsewhere / ("notes.sqlite" if WINDOWS else "notes 世界.sqlite")
         first = run_launcher(launcher_of(sqlite_bundle, "sqlite-demo"), [str(database)], env, elsewhere)
         second = run_launcher(launcher_of(sqlite_bundle, "sqlite-demo"), [str(database)], env, elsewhere)
@@ -267,6 +308,9 @@ if args.size() > 2:
         assert resolved.returncode == 0, resolved.stdout + resolved.stderr
         web_bundle, web_data = bundle(web_project)
         check("web-modules", "jdk.httpserver" in web_data["modules"], web_data["modules"])
+        check("web-runtime-jar-keeps-the-server-only", optional_parts(runtime_classes(web_bundle))
+              == ["sprig/runtime/web/"] and "java.sql" not in web_data["modules"],
+              f"{optional_parts(runtime_classes(web_bundle))} {web_data['modules']}")
         server = subprocess.Popen([str(launcher_of(web_bundle, "mini-web"))], cwd=elsewhere, env=env,
                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         try:

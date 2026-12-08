@@ -22,7 +22,11 @@ replaces it:
   the constructor of a class without methods;
 - the first calls of several threads run the statements once, and no call
   waits for statements still running: they may start tasks that call the
-  module's own functions and wait for those.
+  module's own functions and wait for those;
+- the end of the statements is published: the state the entry check reads is
+  volatile and says "finished" only after the last statement, so a thread that
+  reads it then sees every binding, and the check is dropped for good only
+  where every thread is known to.
 
 Each program is driven in two shapes: as `sprig build` compiles it, and as the
 tree `build --emit-java-only --with-runtime` writes for a build tool (what the
@@ -548,6 +552,121 @@ def check_threads(home: Path) -> None:
                f"{lines.count('init')} starts in {ROUNDS} rounds; {lines[-1:]} {compiled.stderr}{ran.stderr}")
 
 
+# The statements stay in their loop until the driver sets the property, so the
+# driver can look at the module while they run.
+PUBLISH = """import java.lang.System as System
+import java.lang.Thread as Thread
+
+while System.getProperty("sprig.callers.release") == null:
+    Thread.sleep(1)
+let answer = 42
+
+func ping() -> Int:
+    return 1
+
+func read() -> Int:
+    return answer
+"""
+
+# $state is the field the entry check reads: 0 before the statements, 1 while they
+# run, 2 once they have finished. The names and numbers are those of the generated
+# code, read by reflection, as check_cost reads the text of the check.
+PUBLISH_DRIVER = (
+    '        java.lang.reflect.Field state = Class.forName("sprig.user.publish.$M_main")'
+    '.getDeclaredField("$state");\n'
+    "        state.setAccessible(true);\n"
+    '        System.out.println("volatile: " + java.lang.reflect.Modifier.isVolatile(state.getModifiers()));\n'
+    '        System.out.println("before the first call: " + state.getInt(null));\n'
+    "        Thread first = new Thread(() ->\n"
+    '                System.out.println("first call: " + sprig.user.publish.$M_main.fn$read()));\n'
+    "        first.start();\n"
+    "        long deadline = System.nanoTime() + 30_000_000_000L;\n"
+    "        while (state.getInt(null) == 0 && System.nanoTime() < deadline) {\n"
+    "            Thread.onSpinWait();\n"
+    "        }\n"
+    '        System.out.println("while the statements run: " + state.getInt(null));\n'
+    '        System.out.println("a call from another thread: " + sprig.user.publish.$M_main.fn$ping());\n'
+    '        System.out.println("after that call: " + state.getInt(null));\n'
+    '        System.setProperty("sprig.callers.release", "now");\n'
+    "        first.join();\n"
+    '        System.out.println("after the statements: " + state.getInt(null));\n')
+
+FAILED_DRIVER = (
+    '        java.lang.reflect.Field state = Class.forName("sprig.user.unfinished.$M_main")'
+    '.getDeclaredField("$state");\n'
+    "        state.setAccessible(true);\n"
+    "        try {\n"
+    "            System.out.println(sprig.user.unfinished.$M_main.fn$read());\n"
+    "        } catch (RuntimeException failure) {\n"
+    '            System.out.println("failed: " + failure.getMessage());\n'
+    "        }\n"
+    '        System.out.println("after a failed start: " + state.getInt(null));\n')
+
+# early is first entered while its own statements run, plain after they finished.
+EARLY = """func twice(value: Int) -> Int:
+    return value * 2
+
+let doubled = twice(21)
+
+func get() -> Int:
+    return doubled
+"""
+
+PLAIN = """let base = 5
+
+func get() -> Int:
+    return base
+"""
+
+CONSTANTS_MAIN = """import "early.spr" as early
+import "plain.spr" as plain
+
+let sum = early.get() + plain.get()
+
+func total() -> Int:
+    return sum
+"""
+
+# The constant that drops the entry check, per module, once the module has been entered.
+CONSTANTS = (
+    '        for (String module : new String[] {"$M_main", "$M_early", "$M_plain"}) {\n'
+    '            java.lang.reflect.Field constant = Class.forName("sprig.user.constants." + module + "$$Started")\n'
+    '                    .getDeclaredField("BEFORE_FIRST_ENTRY");\n'
+    "            constant.setAccessible(true);\n"
+    '            System.out.println(module + ": " + constant.getBoolean(null));\n'
+    "        }\n")
+
+
+def check_publication(home: Path) -> None:
+    project = make_project(home, "publish", {"src/main.spr": PUBLISH})
+    drive("the end of the statements is published through a volatile field", project, build_shapes(project),
+          "Publish", PUBLISH_DRIVER,
+          "volatile: true\n"
+          "before the first call: 0\n"
+          "while the statements run: 1\n"
+          "a call from another thread: 1\n"
+          "after that call: 1\n"
+          "first call: 42\n"
+          "after the statements: 2\n")
+    project = make_project(home, "unfinished", {"src/main.spr": FAILING})
+    drive("statements that threw are never reported as finished", project, build_shapes(project), "Unfinished",
+          FAILED_DRIVER, "before\nfailed: no config\nafter a failed start: 1\n")
+    project = make_project(home, "constants", {"src/main.spr": CONSTANTS_MAIN, "src/early.spr": EARLY,
+                                               "src/plain.spr": PLAIN})
+    shapes = build_shapes(project)
+    # Java makes the first call. main is entered before its statements began and early while
+    # its own were running: other threads of the host may call them, so their checks stay.
+    # plain had finished: the thread that reads the constant sees what was written before it.
+    drive("Java calls first: the check stays unless the module had finished", project, shapes, "Host",
+          "        System.out.println(sprig.user.constants.$M_main.fn$total());\n" + CONSTANTS,
+          "47\n$M_main: false\n$M_early: false\n$M_plain: true\n")
+    # Started through main, a program has no thread that its statements did not start.
+    drive("started through main: the check is a constant in every module", project, shapes, "Program",
+          "        sprig.user.constants.$M_main.main(new String[0]);\n"
+          "        System.out.println(sprig.user.constants.$M_main.fn$total());\n" + CONSTANTS,
+          "47\n$M_main: true\n$M_early: true\n$M_plain: true\n")
+
+
 def main() -> int:
     if not CLI.is_file() or JAVAC is None or JAVA is None:
         print("FAIL java callers: bin/sprig, javac and java are required", file=sys.stderr)
@@ -562,6 +681,7 @@ def main() -> int:
         check_cost(home)
         check_tasks(home)
         check_threads(home)
+        check_publication(home)
     if failures:
         print(f"java callers: {passed} passed, {len(failures)} failed", file=sys.stderr)
         return 1

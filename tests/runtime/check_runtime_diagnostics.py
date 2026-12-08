@@ -74,6 +74,18 @@ CASES = {
     "overflow-mid-function": (
         "func bump(x: Int) -> Int:\n    let y = x + 1\n    return y\n\nprint(bump(9223372036854775807))\n",
         "SPR-RUNTIME-EXCEPTION", "Numeric error: Int addition overflow", "checked-arithmetic", 2),
+    # Top-level statements that cannot end normally. The generated start writes its
+    # state after them, and javac rejects a statement it can prove is never reached:
+    # after a throw, after a loop without an exit, after branches that all throw.
+    "throw-as-last-statement": (
+        'print("a")\nthrow Error("stop")\n',
+        "SPR-RUNTIME-ERROR", "Uncaught Error: stop", "sprig-error", 2),
+    "throw-in-endless-loop": (
+        'var n = 0\nwhile true:\n    n += 1\n    if n > 3:\n        throw Error("done " + n)\n',
+        "SPR-RUNTIME-ERROR", "Uncaught Error: done 4", "sprig-error", 5),
+    "every-branch-throws": (
+        'let flag = true\nif flag:\n    throw Error("yes")\nelse:\n    throw Error("no")\n',
+        "SPR-RUNTIME-ERROR", "Uncaught Error: yes", "sprig-error", 3),
 }
 
 with tempfile.TemporaryDirectory(prefix="sprig-runtime-diag-") as work:

@@ -35,7 +35,8 @@ import java.util.zip.ZipOutputStream;
 
 /**
  * {@code sprig build --bundle}: a directory that runs the program on a machine
- * without a JDK. {@code lib/} holds the program's classes, the Sprig runtime
+ * without a JDK. {@code lib/} holds the program's classes, the classes of the
+ * Sprig runtime that the program uses
  * and every JAR of the locked classpath; {@code runtime/} is a jlink image of
  * the modules those JARs need, with the JDK's {@code legal/} notices intact;
  * {@code bin/} holds a POSIX sh launcher and a Windows launcher. The image runs
@@ -145,8 +146,10 @@ final class BundleCommand {
         List<Path> jars = new ArrayList<>();
         Path programJar = lib.resolve(name + ".jar");
         Path runtimeJar = lib.resolve("sprig-runtime.jar");
-        writeJar(programJar, classesDir, false, mainClass);
-        writeJar(runtimeJar, classesDir, true, null);
+        writeJar(programJar, classesDir, false, mainClass, null);
+        // Of the runtime, the classes this program uses: one that never opens a
+        // database carries no JDBC host, and jdeps then finds no java.sql to link.
+        writeJar(runtimeJar, classesDir, true, null, runtimeClassesInUse(classesDir, classpath));
         jars.add(programJar);
         jars.add(runtimeJar);
         Set<String> used = new HashSet<>(List.of(programJar.getFileName().toString(),
@@ -165,7 +168,7 @@ final class BundleCommand {
                 String base = entry.toAbsolutePath().normalize().getFileName() == null ? "classes"
                         : entry.toAbsolutePath().normalize().getFileName().toString();
                 Path target = lib.resolve(unique(bundleName(base) + ".jar", used, index));
-                writeJar(target, entry, null, null);
+                writeJar(target, entry, null, null, null);
                 jars.add(target);
             } else {
                 diagnostics.add(Diagnostic.error(Codes.BUNDLE_LAYOUT, Phase.CLI,
@@ -370,7 +373,8 @@ final class BundleCommand {
                 + "Standard output and error are UTF-8; a Windows console that shows other text garbled needs 'chcp 65001'.\n"
                 + "Another program starting bin\\" + name + ".cmd passes the launcher path and the arguments directly;\n"
                 + "wrapping them in 'cmd /c' with quoted arguments makes cmd.exe strip the quotes (its documented rule).\n\n"
-                + "lib/      the program (" + name + ".jar, main class " + mainClass + "), the Sprig runtime and the program's JARs\n"
+                + "lib/      the program (" + name + ".jar, main class " + mainClass + "), the part of the Sprig runtime it uses\n"
+                + "          and the program's JARs\n"
                 + "runtime/  a Java runtime image (jlink) with the modules " + String.join(", ", result.modules) + ";\n"
                 + "          runtime/legal/ holds the JDK's license notices (GPLv2 with the Classpath Exception) and must stay with it\n"
                 + "bin/      the launchers" + (result.launcherCdsArchive
@@ -382,11 +386,99 @@ final class BundleCommand {
     // JARs and the archive
     // ------------------------------------------------------------------
 
+    private static final String RUNTIME = "sprig/runtime/";
+    private static final byte[] RUNTIME_BYTES = RUNTIME.getBytes(StandardCharsets.US_ASCII);
+
+    /**
+     * The runtime classes a bundle needs, as JAR entry names: those that the
+     * program's classes and the classpath name, and those these name in turn.
+     *
+     * <p>A class file holds the name of every class it uses, in its constant
+     * pool: as a class entry, in a descriptor or in a signature. Each of them
+     * is the text {@code sprig/runtime/Name} in the file's bytes, so the bytes
+     * are searched for that text and the constant pool is not parsed. A match
+     * that is no reference keeps a class the program does not need, which
+     * costs space and nothing else. The runtime loads no class by a name it
+     * computes ({@code tests/bundle/check_bundle.py} holds it to that), so a
+     * class that no kept class names is never loaded.
+     */
+    static Set<String> runtimeClassesInUse(Path classesDir, List<Path> classpath) throws IOException {
+        Set<String> runtime = new HashSet<>();
+        List<Path> program = new ArrayList<>();
+        try (Stream<Path> stream = Files.walk(classesDir)) {
+            for (Path file : stream.filter(Files::isRegularFile).toList()) {
+                String entryName = classesDir.relativize(file).toString().replace('\\', '/');
+                if (!entryName.endsWith(".class")) continue;
+                if (entryName.startsWith(RUNTIME)) runtime.add(entryName);
+                else program.add(file);
+            }
+        }
+        Set<String> kept = new HashSet<>();
+        java.util.ArrayDeque<String> unread = new java.util.ArrayDeque<>();
+        // Where the search starts: every class that is not the runtime's.
+        for (Path file : program) keepNamed(Files.readAllBytes(file), runtime, kept, unread);
+        for (Path entry : classpath) {
+            if (Files.isDirectory(entry)) {
+                try (Stream<Path> stream = Files.walk(entry)) {
+                    for (Path file : stream.filter(Files::isRegularFile).toList()) {
+                        if (file.getFileName().toString().endsWith(".class")) {
+                            keepNamed(Files.readAllBytes(file), runtime, kept, unread);
+                        }
+                    }
+                }
+            } else if (Files.isRegularFile(entry)) {
+                try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(entry.toFile())) {
+                    var entries = zip.entries();
+                    while (entries.hasMoreElements()) {
+                        java.util.zip.ZipEntry zipped = entries.nextElement();
+                        if (zipped.isDirectory() || !zipped.getName().endsWith(".class")) continue;
+                        try (InputStream in = zip.getInputStream(zipped)) {
+                            keepNamed(in.readAllBytes(), runtime, kept, unread);
+                        }
+                    }
+                }
+            }
+        }
+        while (!unread.isEmpty()) {
+            keepNamed(Files.readAllBytes(classesDir.resolve(unread.remove())), runtime, kept, unread);
+        }
+        return kept;
+    }
+
+    /** Keeps the runtime classes whose names occur in a class file; {@code unread} receives the new ones. */
+    private static void keepNamed(byte[] classFile, Set<String> runtime, Set<String> kept,
+                                  java.util.ArrayDeque<String> unread) {
+        for (int at = indexOf(classFile, RUNTIME_BYTES, 0); at >= 0; at = indexOf(classFile, RUNTIME_BYTES, at + 1)) {
+            int end = at + RUNTIME_BYTES.length;
+            while (end < classFile.length && classNamePart(classFile[end])) end++;
+            String entryName = new String(classFile, at, end - at, StandardCharsets.US_ASCII) + ".class";
+            if (runtime.contains(entryName) && kept.add(entryName)) unread.add(entryName);
+        }
+    }
+
+    /** A byte of a class name as class files spell it: a letter, a digit, {@code _}, {@code $} or {@code /}. */
+    private static boolean classNamePart(byte value) {
+        return value >= 'a' && value <= 'z' || value >= 'A' && value <= 'Z' || value >= '0' && value <= '9'
+                || value == '_' || value == '$' || value == '/';
+    }
+
+    private static int indexOf(byte[] bytes, byte[] wanted, int from) {
+        for (int start = from; start <= bytes.length - wanted.length; start++) {
+            int matched = 0;
+            while (matched < wanted.length && bytes[start + matched] == wanted[matched]) matched++;
+            if (matched == wanted.length) return start;
+        }
+        return -1;
+    }
+
     /**
      * Writes the classes under {@code root} into a JAR. {@code runtimeOnly} true
      * takes {@code sprig/runtime/**} only, false everything else, null all.
+     * {@code runtimeClasses}, when given, are the runtime classes to take; a
+     * file of the runtime that is not a class is taken as it is.
      */
-    private static void writeJar(Path jar, Path root, Boolean runtimeOnly, String mainClass) throws IOException {
+    private static void writeJar(Path jar, Path root, Boolean runtimeOnly, String mainClass,
+                                 Set<String> runtimeClasses) throws IOException {
         Manifest manifest = new Manifest();
         manifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
         manifest.getMainAttributes().putValue("Created-By", "sprig build --bundle");
@@ -400,8 +492,10 @@ final class BundleCommand {
             for (Path file : files) {
                 String entryName = root.relativize(file).toString().replace('\\', '/');
                 if (entryName.equals("META-INF/MANIFEST.MF")) continue;
-                boolean runtimeClass = entryName.startsWith("sprig/runtime/");
+                boolean runtimeClass = entryName.startsWith(RUNTIME);
                 if (runtimeOnly != null && runtimeOnly != runtimeClass) continue;
+                if (runtimeClass && runtimeClasses != null && entryName.endsWith(".class")
+                        && !runtimeClasses.contains(entryName)) continue;
                 int slash = entryName.lastIndexOf('/');
                 if (slash > 0) {
                     String directory = "";

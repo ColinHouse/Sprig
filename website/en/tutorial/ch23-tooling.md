@@ -262,7 +262,7 @@ Built hello.spr -> /private/tmp/sprig-probe/bundle/sprig-build
   Main class:   sprig.user.$M_hello
   Bundle:       /private/tmp/sprig-probe/bundle/sprig-build/hello
     run it with /private/tmp/sprig-probe/bundle/sprig-build/hello/bin/hello (or hello.cmd on Windows)
-    lib/ 87 KB; runtime/ 63 MB, modules java.base, java.net.http, java.sql, jdk.httpserver
+    lib/ 34 KB; runtime/ 57 MB, modules java.base
     the bundle runs only on Mac OS X aarch64, the platform that built it
   Archive:      /private/tmp/sprig-probe/bundle/sprig-build/hello.zip
 ```
@@ -275,7 +275,7 @@ sprig-build/hello/
   bin/hello           the Linux and macOS launcher
   bin/hello.cmd       the Windows launcher
   lib/hello.jar       the program's own classes
-  lib/sprig-runtime.jar
+  lib/sprig-runtime.jar   the Sprig runtime classes the program uses
   runtime/            the Java runtime built by jlink
 ```
 
@@ -291,7 +291,7 @@ A few limits to know:
 - The program is checked and compiled first; on an error nothing is written and the bundling process never runs it.
 - A runtime image runs **only** on the OS and CPU architecture that built it (a bundle built on Linux x86-64 will not run on macOS or ARM Linux); build once per platform.
 - Bundling needs a full JDK (with `jdeps`, `jlink` and `jmods/`), and `sprig doctor` tells you in advance if one is missing; without it you get `SPR-BUNDLE-TOOLS` with the fix.
-- `--archive` also writes a zip for distribution (29 MB in the example above); without it you get the directory alone.
+- `--archive` also writes a zip for distribution (24 MB in the example above); without it you get the directory alone.
 - Cross-platform bundling, GraalVM native images and installers are out of scope.
 
 To look at the generated Java only, use `sprig build app.spr --emit-java-only`: it runs the static pipeline and writes Java without calling `javac`.

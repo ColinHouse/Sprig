@@ -13,6 +13,18 @@ variant Parameter:
     Boolean(value: Bool)
     Null
 
+# An Int as a parameter: sqlite.int(id) is Parameter.Integer(value=id).
+func int(value: Int) -> Parameter:
+    return Parameter.Integer(value=value)
+
+# A String as a parameter: sqlite.text(name) is Parameter.Text(value=name).
+func text(value: String) -> Parameter:
+    return Parameter.Text(value=value)
+
+# A Bool as a parameter: sqlite.bool(done) is Parameter.Boolean(value=done).
+func bool(value: Bool) -> Parameter:
+    return Parameter.Boolean(value=value)
+
 # One SQL statement and the values for its ? placeholders, for Database.batch.
 class Statement:
     let sql: String

@@ -23,6 +23,25 @@ public final class SprigRuntime {
     private static final java.util.concurrent.atomic.AtomicInteger FAILED_CHECKS =
             new java.util.concurrent.atomic.AtomicInteger();
 
+    /** Whether a generated main started this program. */
+    private static volatile boolean startedByMain;
+
+    /**
+     * The first thing a generated main does. The JVM was then started for this
+     * program, so the program has no thread that its own code did not start,
+     * and a thread sees what had been written before it was started. Java code
+     * that calls generated functions directly never comes through here, and
+     * may call them from threads of its own.
+     */
+    public static void startProgram() {
+        startedByMain = true;
+    }
+
+    /** Read by a generated module when it decides whether its entry check can be dropped. */
+    public static boolean startedByMain() {
+        return startedByMain;
+    }
+
     /** A check of @std/test.spr failed. */
     public static void checkFailed() {
         FAILED_CHECKS.incrementAndGet();

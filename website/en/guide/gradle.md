@@ -92,7 +92,7 @@ The first time Java calls one of a module's functions, or makes an object of one
 Three things to keep in mind:
 
 - **If a top-level statement fails, that first call is what fails.** An unchecked failure such as Sprig's `Error` reaches Java as it is. A checked Java exception arrives as an `IllegalStateException` with the original as its cause. The statements don't run a second time, so treat it as fatal.
-- **Make the first call before other threads use the code.** The statements run once, on the thread that makes the first call. A call from another thread during that time doesn't wait for them, and it may read a variable that has no value yet. A framework's initializer, such as Fabric's `ModInitializer`, is the right place for the first call.
+- **Make the first call before other threads use the code.** The statements run once, on the thread that makes the first call. A call from another thread during that time doesn't wait for them, and it may read a variable that has no value yet. Once they've finished, a call from any thread sees every variable. A framework's initializer, such as Fabric's `ModInitializer`, is the right place for the first call.
 - **Don't read a top-level variable's field from Java**, such as `$M_store.names`. Reading a field doesn't run the statements, so before the first call it's still `null`. Read it through a function.
 
 ::: tip This describes the `main` branch

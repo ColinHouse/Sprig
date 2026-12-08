@@ -31,5 +31,12 @@ func main() -> Unit throws Error:
     print(outcome(fn() => database.batch([sqlite.Statement(sql="INSERT INTO items(name) VALUES ('c')", parameters=[]), sqlite.Statement(sql="INSERT INTO items(name) VALUES ('d'); DELETE FROM items", parameters=[])])))
     print(outcome(fn() => database.execute("INSERT INTO items(name) VALUES ('one; two'); -- a trailing comment", [])))
     print(outcome(fn() => database.query("SELECT COUNT(*) AS n FROM items;", []).integer(0, "n")))
+    # int, text and bool make the parameter that Integer, Text and Boolean name.
+    database.execute("CREATE TABLE typed (n INTEGER, label TEXT, done INTEGER)", [])
+    database.execute("INSERT INTO typed(n, label, done) VALUES (?, ?, ?)", [sqlite.int(7), sqlite.text("seven"), sqlite.bool(true)])
+    database.execute("INSERT INTO typed(n, label, done) VALUES (?, ?, ?)", [sqlite.Parameter.Integer(value=8), sqlite.Parameter.Text(value="eight"), sqlite.Parameter.Boolean(value=false)])
+    let typed = database.query("SELECT n, label, done FROM typed WHERE n >= ? AND label <> ? ORDER BY n", [sqlite.int(7), sqlite.text("none")])
+    for row in range(typed.size()):
+        print("" + typed.integer(row, "n") + " " + typed.text(row, "label") + " " + typed.boolean(row, "done"))
 
 main()
