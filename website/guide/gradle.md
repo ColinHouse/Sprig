@@ -47,6 +47,7 @@ sprig {
 - `build` 会生成检查过的 Java 代码和项目自己的一份运行时，一起编译。
 - Java 桥接代码默认放在 `src/sprigBridge/java/`。生成的 Java 在 `build/generated/sprig/<sourceSet>/java/`，可以打开查看。
 - Sprig 的任务只读取 `sprig.lock`，不会联网。要更新依赖，需要明确运行 `./gradlew sprigResolve`。
+- 插件支持 Gradle 的配置缓存：`./gradlew --configuration-cache build` 会把配置存下来，下次构建直接复用。
 - `./gradlew sprigInfo` 会列出当前用的编译器和运行时、目标 source set、桥接代码、生成目录、生成的包名、测试目录、锁文件状态和 classpath 的大小。
 
 插件会按顺序查找 `sprig` 编译器：先看 `sprig { executable = ... }` 等显式设置，再看 `SPRIG_HOME`，然后是 `PATH`，最后是 `~/.sprig` 里安装的 SDK。

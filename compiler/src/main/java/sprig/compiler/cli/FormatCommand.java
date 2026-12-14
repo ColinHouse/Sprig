@@ -72,7 +72,7 @@ final class FormatCommand {
         try {
             Files.writeString(temp,content,StandardCharsets.UTF_8);
             if (Files.getFileStore(file).supportsFileAttributeView("posix")) Files.setPosixFilePermissions(temp,Files.getPosixFilePermissions(file));
-            Files.move(temp,file,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
+            PackageCommand.moveReplace(temp,file);
         } finally { Files.deleteIfExists(temp); }
     }
     private static int error(String message,boolean json) {

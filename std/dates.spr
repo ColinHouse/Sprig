@@ -1,6 +1,8 @@
 # Calendar dates as ISO text such as 2026-10-06, through java.time.LocalDate.
 # Text that is not a valid date is an Error. There is no date type: a date
 # is a String that these functions check.
+import java.lang.ArithmeticException as ArithmeticException
+import java.time.DateTimeException as DateTimeException
 import java.time.LocalDate as LocalDate
 import java.time.ZoneOffset as ZoneOffset
 import java.time.format.DateTimeParseException as DateTimeParseException
@@ -46,9 +48,17 @@ func is_valid(text: String) -> Bool:
     catch problem: Error:
         return false
 
-# The date the given number of days later; a negative count goes back.
+# The date the given number of days later; a negative count goes back. An
+# Error when the result is outside the years java.time has (about a billion
+# either way).
 func plus_days(date: String, days: Int) -> String throws Error:
-    return text_of(parsed(date).plusDays(days))
+    let start = parsed(date)
+    try:
+        return text_of(start.plusDays(days))
+    catch problem: DateTimeException:
+        throw Error("date out of range: " + date + " plus " + days + " days")
+    catch problem: ArithmeticException:
+        throw Error("date out of range: " + date + " plus " + days + " days")
 
 # How many days from start to end; negative when end is earlier.
 func days_between(start: String, end: String) -> Int throws Error:

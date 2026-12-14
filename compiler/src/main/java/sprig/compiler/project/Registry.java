@@ -383,7 +383,7 @@ public final class Registry {
         java.util.regex.Matcher b = SEMVER.matcher(right);
         if (!a.matches() || !b.matches()) return left.compareTo(right);
         for (int group = 1; group <= 3; group++) {
-            int cmp = Long.compare(Long.parseLong(a.group(group)), Long.parseLong(b.group(group)));
+            int cmp = compareNumbers(a.group(group), b.group(group));
             if (cmp != 0) return cmp;
         }
         String preA = a.group(4);
@@ -399,13 +399,18 @@ public final class Registry {
             boolean numA = partsA[i].matches("[0-9]+");
             boolean numB = partsB[i].matches("[0-9]+");
             int cmp;
-            if (numA && numB) cmp = Long.compare(Long.parseLong(partsA[i]), Long.parseLong(partsB[i]));
+            if (numA && numB) cmp = compareNumbers(partsA[i], partsB[i]);
             else if (numA) cmp = -1;
             else if (numB) cmp = 1;
             else cmp = partsA[i].compareTo(partsB[i]);
             if (cmp != 0) return cmp;
         }
         return 0;
+    }
+
+    /** Two runs of digits as numbers. SemVer sets no length, so they need not fit a long. */
+    private static int compareNumbers(String left, String right) {
+        return new java.math.BigInteger(left).compareTo(new java.math.BigInteger(right));
     }
 
     /**
@@ -472,7 +477,9 @@ public final class Registry {
         return out.toString();
     }
 
+    /** A TOML string on one line: the escapes are the ones {@link Toml} reads back. */
     private static String toml(String value) {
-        return '"' + value.replace("\\", "\\\\").replace("\"", "\\\"") + '"';
+        return '"' + value.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n")
+                .replace("\r", "\\r").replace("\t", "\\t") + '"';
     }
 }

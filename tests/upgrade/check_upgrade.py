@@ -59,6 +59,13 @@ echo "fake sdk {output_version}"
         entry = zipfile.ZipInfo(f"sprig-{tag}-jdk/bin/sprig")
         entry.external_attr = (stat.S_IFREG | 0o755) << 16
         archive.writestr(entry, script)
+        # The SDK ships a second program, and files that are not programs.
+        wrapper = zipfile.ZipInfo(f"sprig-{tag}-jdk/libraries/sprig-fabric/template/gradlew")
+        wrapper.external_attr = (stat.S_IFREG | 0o755) << 16
+        archive.writestr(wrapper, b"#!/bin/sh\nexit 0\n")
+        notes = zipfile.ZipInfo(f"sprig-{tag}-jdk/libraries/sprig-fabric/template/README.md")
+        notes.external_attr = (stat.S_IFREG | 0o644) << 16
+        archive.writestr(notes, b"notes\n")
     return data.getvalue()
 
 
@@ -149,6 +156,31 @@ def main():
             assert (sdk / "versions" / BASE_TAG / "bin/sprig").is_file()
             assert newer.removeprefix("v") in run("version").stdout
             assert (manifest.read_bytes(), lock.read_bytes()) == before
+            # The archive's permissions are kept: its other program stays one, a text file does not become one.
+            template = sdk / "versions" / newer / "libraries/sprig-fabric/template"
+            assert os.access(template / "gradlew", os.X_OK), oct(os.stat(template / "gradlew").st_mode)
+            assert not os.access(template / "README.md", os.X_OK), oct(os.stat(template / "README.md").st_mode)
+
+            # The installed SDK is the fixture now, which only answers "version", so the compiler
+            # under test is run from its own version directory, as the cases below run it.
+            # A release made later on an older line comes first in the list. The newest version
+            # by SemVer order is the latest one, and that one is installed: nothing to do.
+            ReleaseHandler.releases = [{"tag_name": BASE_TAG, "draft": False}, {"tag_name": newer, "draft": False}]
+            before_assets = list(ReleaseHandler.requested)
+            backport = run("upgrade", "--check", binary=version_dir / "bin/sprig")
+            assert "already the latest" in backport.stdout.lower(), backport.stdout
+            # Only older versions are published: an upgrade never goes back to one.
+            ReleaseHandler.releases = [{"tag_name": BASE_TAG, "draft": False}]
+            older_only = run("upgrade", binary=version_dir / "bin/sprig")
+            assert "newer than" in older_only.stdout.lower() and BASE_TAG in older_only.stdout, older_only.stdout
+            assert current.resolve() == (sdk / "versions" / newer).resolve()
+            assert not any(path.endswith(".zip") for path in ReleaseHandler.requested[len(before_assets):])
+            # The newest version is found wherever it stands in the list.
+            newest = next_tag(9)
+            ReleaseHandler.releases = [{"tag_name": newer, "draft": False}, {"tag_name": newest, "draft": False},
+                                       {"tag_name": BASE_TAG, "draft": False}]
+            found = run("upgrade", "--check", binary=version_dir / "bin/sprig")
+            assert newest in found.stdout and "available" in found.stdout.lower(), found.stdout
 
             latest = next_tag(2)
             publish(latest, valid=False)

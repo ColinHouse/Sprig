@@ -104,6 +104,25 @@ def main() -> int:
                    and not entry.startswith("sprig/user/ordinary_project/")]
         require(not outside, f"every Sprig class must be in the project's package, found {outside[:5]}")
 
+        # The bridge classes go into the jar of the source set Sprig compiles into and
+        # into no other archive: one that holds notes holds notes.
+        notes = run([*gradle, "--offline", "--no-daemon", "notesJar"], cwd=project, env=env)
+        require(notes.returncode == 0, "an archive task of the build's own must run")
+        notes_contents = run(["jar", "tf", str(project / "build/libs/ordinary-project-notes.jar")], cwd=project, env=env)
+        require(sorted(entry for entry in notes_contents.stdout.splitlines() if not entry.startswith("META-INF/"))
+                == ["README.txt"], "an unrelated Jar task must not receive Sprig's classes:\n" + notes_contents.stdout)
+        require("compileSprigBridge" not in notes.stdout, "an unrelated Jar task must not depend on Sprig's tasks")
+
+        # The configuration cache: nothing the plugin does while the build is configured
+        # or inside a task is refused by it, and the next build takes the stored entry.
+        cached = [*gradle, "--offline", "--no-daemon", "--configuration-cache", "sprigResolve", "check", "build", "sprigInfo"]
+        stored = run(cached, cwd=project, env=env)
+        require(stored.returncode == 0 and "Configuration cache entry stored" in stored.stdout,
+                "the build must store a configuration cache entry\n" + stored.stdout[-3000:] + stored.stderr[-3000:])
+        reused = run(cached, cwd=project, env=env)
+        require(reused.returncode == 0 and "Configuration cache entry reused" in reused.stdout,
+                "the stored configuration must be reused\n" + reused.stdout[-3000:] + reused.stderr[-3000:])
+
         # Two Sprig-built jars in one JVM (#223): a second project with the same
         # module and class names, built by the same plugin, next to the first.
         second = Path(temp) / "second project"

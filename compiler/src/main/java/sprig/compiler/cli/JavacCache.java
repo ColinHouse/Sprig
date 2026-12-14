@@ -28,7 +28,8 @@ import sprig.compiler.tooling.Catalog;
  * <p>The key is a SHA-256 over everything javac sees: the compiler version,
  * every generated Java file by name and text, the digest of the runtime
  * sources (see {@link RuntimeClasses}), the classpath entries (path, size and
- * modification time) and the Java version. An entry is written next to the key under
+ * modification time; for a directory, those of every file in it) and the Java
+ * version. An entry is written next to the key under
  * {@code ~/.sprig/cache/javac} by moving a finished directory into place, so a
  * reader never sees half an entry; the newest {@value #KEEP} entries are kept.
  * {@code SPRIG_JAVAC_CACHE} names another directory, or {@code off} turns the
@@ -70,7 +71,9 @@ public final class JavacCache {
             }
             feed(digest, "runtime " + runtimeDigest);
             for (Path entry : JvmClasspath.entries()) {
-                if (Files.exists(entry)) {
+                if (Files.isDirectory(entry)) {
+                    feedDirectory(digest, entry);
+                } else if (Files.exists(entry)) {
                     feed(digest, "classpath " + entry.toAbsolutePath() + " " + Files.size(entry) + " "
                             + Files.getLastModifiedTime(entry).toMillis());
                 } else {
@@ -84,6 +87,24 @@ public final class JavacCache {
             return hex.toString();
         } catch (IOException | NoSuchAlgorithmException | RuntimeException e) {
             return null;
+        }
+    }
+
+    /**
+     * A directory of classes: every file in it, by path, size and modification
+     * time. The directory's own size and time do not change when a class inside
+     * it is compiled again, and javac has copied that class's constants and
+     * signatures into the program's classes.
+     */
+    private static void feedDirectory(MessageDigest digest, Path directory) throws IOException {
+        feed(digest, "classpath directory " + directory.toAbsolutePath());
+        List<Path> files;
+        try (Stream<Path> walk = Files.walk(directory)) {
+            files = walk.filter(Files::isRegularFile).sorted().toList();
+        }
+        for (Path file : files) {
+            feed(digest, "file " + directory.relativize(file) + " " + Files.size(file) + " "
+                    + Files.getLastModifiedTime(file).toMillis());
         }
     }
 

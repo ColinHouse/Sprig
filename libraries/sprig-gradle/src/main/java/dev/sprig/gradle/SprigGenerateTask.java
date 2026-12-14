@@ -4,6 +4,7 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import org.gradle.api.file.DirectoryProperty;
+import org.gradle.api.file.FileSystemOperations;
 import org.gradle.api.tasks.InputDirectory;
 import org.gradle.api.tasks.OutputDirectory;
 import org.gradle.api.tasks.PathSensitive;
@@ -23,12 +24,15 @@ import javax.inject.Inject;
  */
 public abstract class SprigGenerateTask extends SprigTask {
     private final DirectoryProperty outputDirectory;
+    private final FileSystemOperations fileOperations;
     private File runtimeSource;
 
     @Inject
-    public SprigGenerateTask(org.gradle.process.ExecOperations execOperations, ObjectFactory objects) {
+    public SprigGenerateTask(org.gradle.process.ExecOperations execOperations, ObjectFactory objects,
+                             FileSystemOperations fileOperations) {
         super(execOperations);
         outputDirectory = objects.directoryProperty();
+        this.fileOperations = fileOperations;
     }
 
     @OutputDirectory
@@ -50,7 +54,8 @@ public abstract class SprigGenerateTask extends SprigTask {
     @TaskAction
     public void generate() {
         File output = outputDirectory.get().getAsFile();
-        getProject().delete(output);
+        // Through the injected service: a task action may not ask its project.
+        fileOperations.delete(spec -> spec.delete(output));
         output.mkdirs();
         List<String> arguments = new ArrayList<>(List.of("build", "--emit-java-only", "--with-runtime",
                 "--offline", "--json", "-d", output.getAbsolutePath()));

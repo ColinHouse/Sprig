@@ -47,7 +47,10 @@ sprig upgrade
 ```
 
 `--check` contacts the GitHub release API and reports whether a release is
-available, without downloading the archive. Upgrade validates the managed
+available, without downloading the archive. The latest release is the highest
+version in SemVer order, wherever it stands in the list, and an upgrade never
+goes back: when the installed SDK is newer than everything published, it
+stays. Upgrade validates the managed
 installation, verifies the new ZIP checksum, smoke-tests it and atomically
 switches the `current` link. It retains old versions and does not modify the
 working directory, a project's `sprig.toml`, or `sprig.lock`. Source checkouts
@@ -141,7 +144,9 @@ inside an installed SDK does not change what `run`, `test` and `build` use.
 
 `run` and `test` also keep each program's compiled classes under
 `~/.sprig/cache/javac` (the newest 64), keyed by the generated Java, the
-compiler and Java versions, the runtime digest and the classpath. `run
+compiler and Java versions, the runtime digest and the classpath (each entry's
+path, size and modification time; for a `--classpath` directory, those of every
+file in it, so a class compiled again there is noticed). `run
 --no-cache` skips that cache for one run and `SPRIG_JAVAC_CACHE=off` turns it
 off. `sprig doctor --json` reports `runtimeClasses`: the shipped directory when
 it serves the running JDK, otherwise `null`.

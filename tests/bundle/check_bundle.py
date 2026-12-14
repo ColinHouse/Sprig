@@ -20,6 +20,7 @@ import urllib.request
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
+HERE = Path(__file__).resolve().parent
 SPRIG = ROOT / "bin" / ("sprig.cmd" if os.name == "nt" else "sprig")
 WINDOWS = os.name == "nt"
 FAILURES = []
@@ -147,6 +148,18 @@ def optional_parts(classes):
     return sorted({part for part in OPTIONAL for name in classes if name.startswith(part)})
 
 
+def archive_modes_probe(work):
+    """An archive with more than 65,535 entries ends in ZIP64 records; its modes are written all the same."""
+    classes = work / "archive modes probe"
+    compiler = str(ROOT / "build/sprig-compiler.jar")
+    compiled = subprocess.run(["javac", "-cp", compiler, "-d", str(classes), str(HERE / "ArchiveModesProbe.java")],
+                              text=True, capture_output=True, timeout=300)
+    ran = subprocess.run(["java", "-cp", os.pathsep.join([str(classes), compiler]), "sprig.compiler.cli.ArchiveModesProbe",
+                          str(work / "many entries.zip")], text=True, capture_output=True, timeout=300)
+    check("archive-modes-with-zip64-records", compiled.returncode == 0 and ran.returncode == 0
+          and ran.stdout.strip() == "70000 entries: modes kept", compiled.stderr[-600:] + ran.stdout + ran.stderr[-900:])
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix="sprig bundle ", ignore_cleanup_errors=WINDOWS) as temporary:
         work = Path(temporary)
@@ -155,6 +168,7 @@ def main():
         env = bare_environment(work, home)
         elsewhere = work / "working dir"
         elsewhere.mkdir()
+        archive_modes_probe(work)
 
         # 1. hello
         hello = work / "hello"

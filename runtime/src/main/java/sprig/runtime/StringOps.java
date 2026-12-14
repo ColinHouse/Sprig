@@ -1,6 +1,8 @@
 package sprig.runtime;
 
+import java.util.ArrayList;
 import java.util.Iterator;
+import java.util.List;
 import java.util.NoSuchElementException;
 
 /**
@@ -114,14 +116,113 @@ public final class StringOps {
     }
 
     public static long indexOf(String value, String needle) {
-        int offset = value.indexOf(needle);
+        int offset = find(value, needle, 0);
         return offset < 0 ? -1L : codePointIndex(value, offset);
     }
 
     /** Code-point index of the last occurrence of {@code needle}, or -1. */
     public static long lastIndexOf(String value, String needle) {
         int offset = value.lastIndexOf(needle);
+        if (offset >= 0 && canTear(needle)) {
+            while (offset >= 0 && tears(value, offset, needle.length())) {
+                offset = offset == 0 ? -1 : value.lastIndexOf(needle, offset - 1);
+            }
+        }
         return offset < 0 ? -1L : codePointIndex(value, offset);
+    }
+
+    public static boolean contains(String value, String needle) {
+        return find(value, needle, 0) >= 0;
+    }
+
+    public static boolean startsWith(String value, String prefix) {
+        return value.startsWith(prefix) && !insidePair(value, prefix.length());
+    }
+
+    public static boolean endsWith(String value, String suffix) {
+        return value.endsWith(suffix) && !insidePair(value, value.length() - suffix.length());
+    }
+
+    /** Every occurrence of the target replaced, left to right; an empty target stands between code points and at both ends. */
+    public static String replace(String value, String target, String replacement) {
+        if (target.isEmpty()) {
+            if (value.codePointCount(0, value.length()) == value.length()) {
+                return value.replace(target, replacement);
+            }
+            StringBuilder out = new StringBuilder(value.length() + replacement.length() * (value.length() + 1));
+            out.append(replacement);
+            for (int offset = 0; offset < value.length();) {
+                int codePoint = value.codePointAt(offset);
+                out.appendCodePoint(codePoint).append(replacement);
+                offset += Character.charCount(codePoint);
+            }
+            return out.toString();
+        }
+        if (!canTear(target)) {
+            return value.replace(target, replacement);
+        }
+        int at = find(value, target, 0);
+        if (at < 0) {
+            return value;
+        }
+        StringBuilder out = new StringBuilder(value.length());
+        int copied = 0;
+        while (at >= 0) {
+            out.append(value, copied, at).append(replacement);
+            copied = at + target.length();
+            at = find(value, target, copied);
+        }
+        return out.append(value, copied, value.length()).toString();
+    }
+
+    /** The pieces between occurrences of a separator that is not empty; empty pieces are kept. */
+    static List<String> split(String value, String separator) {
+        List<String> pieces = new ArrayList<>();
+        int start = 0;
+        for (int at = find(value, separator, 0); at >= 0; at = find(value, separator, start)) {
+            pieces.add(value.substring(start, at));
+            start = at + separator.length();
+        }
+        pieces.add(value.substring(start));
+        return pieces;
+    }
+
+    /*
+     * Searching. Text is a sequence of code points, so an occurrence begins
+     * and ends between code points of the text it is found in. Java's own
+     * search compares UTF-16 code units and would also find half of a
+     * surrogate pair: a lone low surrogate inside U+1F600, at an offset that
+     * is no code point index. That can only happen to a needle that itself
+     * begins with a low surrogate or ends with a high one, so every other
+     * needle takes Java's answer as it is.
+     */
+
+    /** UTF-16 offset of the first occurrence at or after {@code from}, or -1. */
+    private static int find(String value, String needle, int from) {
+        int offset = value.indexOf(needle, from);
+        if (offset >= 0 && canTear(needle)) {
+            while (offset >= 0 && tears(value, offset, needle.length())) {
+                offset = value.indexOf(needle, offset + 1);
+            }
+        }
+        return offset;
+    }
+
+    private static boolean canTear(String needle) {
+        return !needle.isEmpty() && (Character.isLowSurrogate(needle.charAt(0))
+                || Character.isHighSurrogate(needle.charAt(needle.length() - 1)));
+    }
+
+    /** Whether an occurrence of that length at the offset begins or ends inside a surrogate pair of the value. */
+    private static boolean tears(String value, int offset, int length) {
+        return insidePair(value, offset) || insidePair(value, offset + length);
+    }
+
+    /** Whether the code units on both sides of the offset are the two halves of one code point. */
+    private static boolean insidePair(String value, int offset) {
+        return offset > 0 && offset < value.length()
+                && Character.isHighSurrogate(value.charAt(offset - 1))
+                && Character.isLowSurrogate(value.charAt(offset));
     }
 
     /** One {@link String} per Unicode code point, in order. */

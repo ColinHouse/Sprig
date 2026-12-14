@@ -274,10 +274,7 @@ public final class SprigRuntime {
             out.add("");
             return new SprigList<>(out);
         }
-        String[] parts = text.split(java.util.regex.Pattern.quote(separator), -1);
-        List<String> out = new ArrayList<>(parts.length);
-        java.util.Collections.addAll(out, parts);
-        return new SprigList<>(out);
+        return new SprigList<>(StringOps.split(text, separator));
     }
 
     /** {@code String.join} helper. */
@@ -419,7 +416,7 @@ public final class SprigRuntime {
     }
 
     public static boolean stringContains(String needle, String haystack) {
-        return haystack.contains(needle);
+        return StringOps.contains(haystack, needle);
     }
 
     /**

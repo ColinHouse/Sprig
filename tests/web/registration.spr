@@ -31,5 +31,16 @@ try:
 catch problem: Error:
     duplicate_field = true
 print(duplicate_field)
+# A {name} is a whole segment. A brace anywhere else is an Error, where
+# "/users/{a}-{b}" once registered a parameter named "a}-{b" and
+# "/items/pre-{id}-post" a literal segment.
+var misplaced_braces = 0
+for path in ["/users/{a}-{b}", "/items/pre-{id}-post", "/pairs/{a}{b}", "/x/{}", "/x/a}", "/x/{a"]:
+    try:
+        app.get(path, fn(req: web.Request) => web.text("ok", 200))
+    catch problem: Error:
+        if problem.message == "path parameter must occupy one segment: {name}":
+            misplaced_braces += 1
+print(misplaced_braces)
 print(app.routes.size())
 print(json.stringify(app.openapi()))

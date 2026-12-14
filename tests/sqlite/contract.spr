@@ -31,6 +31,25 @@ func main() -> Unit throws Error:
     print(outcome(fn() => database.batch([sqlite.Statement(sql="INSERT INTO items(name) VALUES ('c')", parameters=[]), sqlite.Statement(sql="INSERT INTO items(name) VALUES ('d'); DELETE FROM items", parameters=[])])))
     print(outcome(fn() => database.execute("INSERT INTO items(name) VALUES ('one; two'); -- a trailing comment", [])))
     print(outcome(fn() => database.query("SELECT COUNT(*) AS n FROM items;", []).integer(0, "n")))
+    # An SQL text with no statement in it is an Error that says so; it once reached the driver,
+    # which failed on it as "SQLite execute failed".
+    print(outcome(fn() => database.execute("", [])))
+    print(outcome(fn() => database.execute(" ; ", [])))
+    print(outcome(fn() => database.query("-- nothing to run", []).size()))
+    print(outcome(fn() => database.batch([sqlite.Statement(sql="INSERT INTO items(name) VALUES ('e')", parameters=[]), sqlite.Statement(sql="/* none */;", parameters=[])])))
+    print(outcome(fn() => database.query("SELECT COUNT(*) AS n FROM items WHERE name = 'e'", []).integer(0, "n")))
+    # Rows reads integers and text. A REAL value has no accessor, so a query that returns one
+    # fails as a whole, and what it wrote is rolled back; CAST gives a value that can be read.
+    database.execute("CREATE TABLE prices (amount REAL)", [])
+    print(outcome(fn() => database.query("INSERT INTO prices(amount) VALUES (1.5) RETURNING amount", []).size()))
+    print(outcome(fn() => database.query("SELECT COUNT(*) AS n FROM prices", []).integer(0, "n")))
+    print(outcome(fn() => database.query("INSERT INTO prices(amount) VALUES (1.5) RETURNING CAST(amount * 100 AS INTEGER) AS cents", []).integer(0, "cents")))
+    # A path no file system can hold cannot be opened: an Error, like a path in a missing directory.
+    try:
+        sqlite.open("bad\u{0}name.sqlite")
+        print("opened")
+    catch problem: Error:
+        print("Error: " + problem.message)
     # int, text and bool make the parameter that Integer, Text and Boolean name.
     database.execute("CREATE TABLE typed (n INTEGER, label TEXT, done INTEGER)", [])
     database.execute("INSERT INTO typed(n, label, done) VALUES (?, ?, ?)", [sqlite.int(7), sqlite.text("seven"), sqlite.bool(true)])

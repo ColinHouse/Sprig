@@ -90,6 +90,26 @@ def main():
         check("agent-flow-run", workflow_run.returncode == 0
               and json.loads(workflow_run.stdout).get("programOutput", "").replace("\r\n", "\n") == "3\n",
               workflow_run.stdout + workflow_run.stderr)
+        # A backslash in a dependency path is written the way TOML writes one, so the manifest
+        # that add wrote is read back as the path that was given: on Windows a separator,
+        # elsewhere part of a directory's name.
+        slashed = root / "slashed-app"
+        sprig(root, "init", slashed, "--json", env=env)
+        write(slashed / "src/main.spr", 'import "@lib/lib.spr" as lib\nprint(lib.value())\n')
+        if os.name == "nt":
+            argument = "..\\local-lib"
+        else:
+            shutil.copytree(package, root / "back\\slash-lib")
+            argument = "../back\\slash-lib"
+        slashed_add = sprig(slashed, "add", "lib", "--path", argument, "--json", env=env)
+        slashed_manifest = (slashed / "sprig.toml").read_text(encoding="utf-8")
+        check("add-escapes-a-backslash", slashed_add.returncode == 0
+              and 'path = "' + argument.replace("\\", "\\\\") + '"' in slashed_manifest,
+              slashed_add.stdout + slashed_add.stderr + slashed_manifest)
+        slashed_run = sprig(slashed, "run", "--json", env=env)
+        check("manifest-with-a-backslash-reads-back", slashed_run.returncode == 0
+              and json.loads(slashed_run.stdout).get("programOutput", "").replace("\r\n", "\n") == "3\n",
+              slashed_run.stdout + slashed_run.stderr)
         original = (project / "sprig.toml").read_bytes()
         added = sprig(project, "add", "lib", "--path", "../local-lib", "--json", env=env)
         try:

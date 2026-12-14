@@ -70,7 +70,9 @@ def project(root, name, exports=(), dependencies=()):
         rendered = ", ".join(f'"{item}"' for item in exports)
         lines.append(f"exports = [{rendered}]")
     for alias, path in dependencies:
-        lines += ["", "[[dependency]]", f'name = "{alias}"', f'path = "{path}"']
+        # The manifest is TOML: a backslash, as in a Windows path, is written twice.
+        escaped = str(path).replace("\\", "\\\\")
+        lines += ["", "[[dependency]]", f'name = "{alias}"', f'path = "{escaped}"']
     write(root / "sprig.toml", "\n".join(lines) + "\n")
 
 

@@ -76,7 +76,7 @@ public final class JsonWriter {
         if (programOutput != null) {
             sb.append("  \"programOutput\": \"").append(escape(programOutput)).append("\",\n");
         }
-        for (var entry : details.entrySet()) {
+        for (var entry : sprig.compiler.tooling.ToolJson.entries(details)) {
             sb.append("  \"").append(escape(entry.getKey())).append("\": ")
               .append(sprig.compiler.tooling.ToolJson.encode(entry.getValue())).append(",\n");
         }

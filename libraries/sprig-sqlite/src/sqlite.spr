@@ -89,16 +89,17 @@ class Rows:
 class Database:
     let path: String
 
-    # Runs sql, one statement (a second one throws Error), and returns how many
-    # rows it changed. A statement that returns rows, such as SELECT or
-    # INSERT ... RETURNING, throws Error; use query for those.
+    # Runs sql, one statement (a second one throws Error, and so does a text
+    # with none), and returns how many rows it changed. A statement that
+    # returns rows, such as SELECT or INSERT ... RETURNING, throws Error; use
+    # query for those.
     func execute(sql: String, parameters: List[Parameter]) -> Int throws Error:
         return HostDatabase(path).execute(sql, bind(parameters))
 
     # Runs sql, one SELECT or INSERT ... RETURNING statement (whose write then
-    # commits), into Rows. A second statement throws Error; a BLOB value, a
-    # repeated column label (alias it) or over 10,000 rows throws Error and
-    # rolls back.
+    # commits), into Rows. A second statement throws Error; a REAL or BLOB
+    # value (CAST it to INTEGER or TEXT), a repeated column label (alias it)
+    # or over 10,000 rows throws Error and rolls back.
     func query(sql: String, parameters: List[Parameter]) -> Rows throws Error:
         let value = HostDatabase(path).query(sql, bind(parameters))
         if value != null:

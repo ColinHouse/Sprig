@@ -2507,15 +2507,15 @@ public final class JavaGenerator {
                         + ", " + runtime + ".NumericOps.toInt32Exact(" + a0
                         + "), " + runtime + ".NumericOps.toInt32Exact(" + a1 + "))";
             case "String.indexOf" -> runtime + ".StringOps.indexOf(" + recv + ", " + a0 + ")";
-            case "String.contains" -> recv + ".contains(" + a0 + ")";
-            case "String.startsWith" -> recv + ".startsWith(" + a0 + ")";
-            case "String.endsWith" -> recv + ".endsWith(" + a0 + ")";
+            case "String.contains" -> runtime + ".StringOps.contains(" + recv + ", " + a0 + ")";
+            case "String.startsWith" -> runtime + ".StringOps.startsWith(" + recv + ", " + a0 + ")";
+            case "String.endsWith" -> runtime + ".StringOps.endsWith(" + recv + ", " + a0 + ")";
             case "String.compareTo" -> "java.lang.Integer.signum(" + recv + ".compareTo(" + a0 + "))";
             case "String.toUpperCase" -> recv + ".toUpperCase()";
             case "String.toLowerCase" -> recv + ".toLowerCase()";
             case "String.trim" -> recv + ".trim()";
             case "String.split" -> runtime + ".SprigRuntime.stringSplit(" + recv + ", " + a0 + ")";
-            case "String.replace" -> recv + ".replace(" + a0 + ", " + a1 + ")";
+            case "String.replace" -> runtime + ".StringOps.replace(" + recv + ", " + a0 + ", " + a1 + ")";
             case "String.repeat" -> recv + ".repeat(" + runtime + ".NumericOps.toInt32Exact(" + a0 + "))";
             case "String.toInt" -> runtime + ".SprigRuntime.parseInt(" + recv + ")";
             case "String.toIntOrNull" -> runtime + ".SprigRuntime.parseIntOrNull(" + recv + ")";

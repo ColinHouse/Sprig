@@ -658,7 +658,7 @@ public final class Main {
                     reportWrap(diagnostics, options, details, 1);
                     return 1;
                 }
-                Files.move(temp, output, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+                PackageCommand.moveReplace(temp, output);
                 temp = null;
             } finally {
                 if (temp != null) Files.deleteIfExists(temp);

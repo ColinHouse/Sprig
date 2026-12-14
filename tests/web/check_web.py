@@ -24,7 +24,9 @@ def main():
         assert json.loads(evidence[12]) == {"type":"object", "properties":{"enabled":{"type":"boolean"}}}
         assert evidence[13:15] == ["cannot write the response as JSON: JSON at code point offset 0: expected number", "1"], evidence
         # A hand-built Request: query() looks up query_values and never decodes raw's query.
-        assert evidence[15:] == ["null", "sprig 你好", "true", "null"], evidence
+        assert evidence[15:19] == ["null", "sprig 你好", "true", "null"], evidence
+        # A percent escape is two ASCII hex digits: "%" with two fullwidth digits is malformed.
+        assert evidence[19:] == ["A", "rejected"], evidence
         # Signatures say what can fail: Request.json and json_response throw Error,
         # and a handler may let such an Error escape to the server. Request.query
         # cannot fail: it reads query_values, which the server decodes once.
@@ -45,8 +47,9 @@ def main():
                 assert method["parameters"][1]["type"] == handler, method
         shutil.copy(ROOT / "tests/web/registration.spr", project / "src/registration.spr")
         registration = command(project, "run", "src/registration.spr").splitlines()
-        assert registration[:5] == ["true", "true", "true", "true", "3"], registration
-        registered_paths = json.loads(registration[5])["paths"]
+        # Six patterns with a brace that is not part of a whole-segment {name} are refused.
+        assert registration[:6] == ["true", "true", "true", "true", "6", "3"], registration
+        registered_paths = json.loads(registration[6])["paths"]
         assert set(registered_paths) == {"/items/{id}", "/nested/{id}/children/{child}"}
         assert set(registered_paths["/items/{id}"]) == {"get", "post"}
         with server(project, entry="src/host_probe.spr") as base:
@@ -107,6 +110,16 @@ def main():
         import socket
         with socket.socket() as probe:
             assert probe.connect_ex(("127.0.0.1", port)) != 0, "orphan HTTP server after CLI termination"
+        # What a handler sees of the query. A request without a query has no query names,
+        # and neither "&&" nor a trailing "&" adds a name ""; only "=value" names it.
+        shutil.copy(ROOT / "tests/web/queries.spr", project / "src/queries.spr")
+        with server(project, entry="src/queries.spr") as base:
+            assert request(base, "/seen")[2] == "0 none"
+            assert request(base, "/seen?")[2] == "0 none"
+            assert request(base, "/seen?&")[2] == "0 none"
+            assert request(base, "/seen?a=1&&b=2&")[2] == "2 none"
+            assert request(base, "/seen?=x&a=1")[2] == "2 [x]"
+            assert request(base, "/seen?=&a=1")[2] == "2 []"
         # The request body limit. limits.spr answers the length of the body its handler
         # was given, and how often that handler ran.
         shutil.copy(ROOT / "tests/web/limits.spr", project / "src/limits.spr")

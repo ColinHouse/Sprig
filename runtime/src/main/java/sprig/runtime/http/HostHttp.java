@@ -62,6 +62,9 @@ public final class HostHttp {
             throw new SprigError("HTTP request interrupted", failure);
         } catch (IOException failure) {
             throw new SprigError("HTTP transport failure (" + failure.getClass().getSimpleName() + ")", failure);
+        } catch (IllegalArgumentException | SecurityException failure) {
+            // What the client refuses to send at all is a failed request too, not a Java exception.
+            throw new SprigError("HTTP request refused by the client (" + failure.getClass().getSimpleName() + ")", failure);
         }
     }
 
@@ -72,6 +75,11 @@ public final class HostHttp {
             if (!uri.isAbsolute() || uri.getHost() == null || scheme == null
                     || !(scheme.equalsIgnoreCase("http") || scheme.equalsIgnoreCase("https"))) {
                 throw new SprigError("HTTP URL must be an absolute http or https URI with a host");
+            }
+            // java.net.URI keeps any number as the port; the client would fail on it with
+            // an IllegalArgumentException of its own.
+            if (uri.getPort() > 65535) {
+                throw new SprigError("HTTP URL port must be at most 65535: " + uri.getPort());
             }
             return uri;
         } catch (URISyntaxException | IllegalArgumentException failure) {

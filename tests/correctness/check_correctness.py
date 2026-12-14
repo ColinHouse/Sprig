@@ -85,6 +85,48 @@ def javac_cache_probe():
               and "SPR-CLI-OPTION" in rejected.stdout, rejected.stdout + rejected.stderr)
 
 
+def javac_cache_classpath_directory_probe():
+    """A class recompiled inside a --classpath directory changes the cache key.
+
+    javac copies a constant of that class into the program's classes, so a cached
+    compilation made against the old class prints the old value. Rewriting the class
+    file changes neither the directory's size nor its modification time, which is all
+    the key once looked at for a directory, and here not the file's size either."""
+    with tempfile.TemporaryDirectory(prefix="sprig-javac-cache-directory-") as temp:
+        root = Path(temp)
+        classes = root / "classes"
+        source = root / "java" / "limits" / "Limits.java"
+        source.parent.mkdir(parents=True)
+        compiled = classes / "limits" / "Limits.class"
+
+        def compile_with(value, stamp):
+            source.write_text("package limits;\npublic final class Limits {\n"
+                              f"    public static final int MAX = {value};\n}}\n", encoding="utf-8")
+            kept = {folder: folder.stat().st_mtime for folder in (classes, compiled.parent) if folder.is_dir()}
+            subprocess.run(["javac", "-d", str(classes), str(source)], check=True, capture_output=True)
+            os.utime(compiled, (stamp, stamp))
+            for folder, modified in kept.items():
+                os.utime(folder, (modified, modified))
+
+        program = root / "limit.spr"
+        program.write_text('import limits.Limits as Limits\nprint("max " + Limits.MAX)\n', encoding="utf-8")
+        env = dict(os.environ, SPRIG_JAVAC_CACHE=str(root / "cache"))
+        command = [str(SPRIG), "run", str(program), "--classpath", str(classes)]
+        compile_with(1, 1_700_000_000)
+        first = subprocess.run(command, capture_output=True, text=True, env=env)
+        again = subprocess.run(command, capture_output=True, text=True, env=env)
+        entries = [p for p in (root / "cache").iterdir() if p.is_dir()]
+        check("javac-cache-classpath-directory-hit", first.returncode == 0 and first.stdout == "max 1\n"
+              and again.stdout == first.stdout and len(entries) == 1,
+              f"first={first.stdout!r}{first.stderr!r} again={again.stdout!r} entries={entries}")
+        size = compiled.stat().st_size
+        compile_with(2, 1_700_000_100)
+        check("javac-cache-classpath-directory-same-size", compiled.stat().st_size == size, "the fixture must keep the size")
+        second = subprocess.run(command, capture_output=True, text=True, env=env)
+        check("javac-cache-classpath-directory-recompiled-class", second.returncode == 0
+              and second.stdout == "max 2\n", f"exit={second.returncode} stdout={second.stdout!r} stderr={second.stderr!r}")
+
+
 def class_files(directory):
     """Every file under a classes directory, by relative path, with its bytes."""
     directory = Path(directory)
@@ -595,6 +637,7 @@ def main():
 
     javac_json_probe()
     javac_cache_probe()
+    javac_cache_classpath_directory_probe()
     runtime_classes_probe()
     list_mutation_probe()
 

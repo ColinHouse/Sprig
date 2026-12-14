@@ -113,7 +113,7 @@ def make_fixture(parent, name="fixture"):
     project = parent / name
     (project / "src").mkdir(parents=True)
     (project / "sprig.toml").write_text(
-        MANIFEST.format(web=ROOT / "libraries/sprig-web", cli=ROOT / "libraries/sprig-cli"),
+        MANIFEST.format(web=(ROOT / "libraries/sprig-web").as_posix(), cli=(ROOT / "libraries/sprig-cli").as_posix()),
         encoding="utf-8")
     (project / "src/main.spr").write_text(MAIN, encoding="utf-8")
     resolved = run("resolve", "--offline", cwd=project)

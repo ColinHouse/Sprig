@@ -207,6 +207,13 @@ def main():
         check("capability-test-map-" + capability,
               value is not None and all((ROOT / item.split("#", 1)[0]).is_file() for item in fixtures))
     check("capabilities-text", "Implemented:" in run("capabilities").stdout)
+    # The same question has the same answer, byte for byte: a tool that keeps the output
+    # (Gradle's configuration cache does) compares it with the next run's. The keys of some
+    # objects once came in an order that every JVM run chose anew.
+    outputs = {run(*command).stdout for command in (["capabilities", "--json"],) * 4}
+    check("capabilities-json-is-the-same-text-every-run", len(outputs) == 1, f"{len(outputs)} different outputs in 4 runs")
+    helps = {run("help", "jvm", "--json").stdout for _ in range(4)}
+    check("help-json-is-the-same-text-every-run", len(helps) == 1, f"{len(helps)} different outputs in 4 runs")
     # The syntax lists are prose for people; they must not contradict the flags.
     unsupported = [item.lower() for item in catalog["unsupportedSyntax"]]
     supported = " | ".join(catalog["supportedSyntax"]).lower()

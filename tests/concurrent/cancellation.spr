@@ -151,3 +151,58 @@ func done_before_body_ends(s: concurrent.Scope) -> Int throws Error:
     return 0
 concurrent.scope(done_before_body_ends)
 print("the scope waited for the body: " + body_ended.get())
+
+# 9. a task started after a sibling has failed is cancelled like the siblings
+# that were already running. It used to be left alone, and one that does not
+# end by itself kept the scope waiting forever
+let parked = concurrent.counter(0)
+func park() -> Int:
+    while parked.get() == 0:
+        concurrent.sleep(5)
+    return 1
+func start_after_failure(s: concurrent.Scope) -> Int throws Error:
+    concurrent.spawn(s, fn() => divide(1, 0))
+    while not s.has_failed():
+        concurrent.sleep(1)
+    let late = concurrent.spawn(s, fn() => park())
+    print("started after the failure, cancelled: " + late.is_cancelled())
+    return 0
+try:
+    print(concurrent.scope(start_after_failure))
+catch problem: Error:
+    print("the scope ended with the first failure: " + problem.message.contains("zero"))
+
+# 10. a task that starts tasks of its own while its scope is ending gets one of
+# two answers for each: the task belongs to the scope, which then waits for it,
+# or the scope has ended. 300 scopes end while a task of theirs is starting more
+let started = concurrent.counter(0)
+let finished = concurrent.counter(0)
+let wrong_answers = concurrent.counter(0)
+func grandchild() -> Int:
+    concurrent.sleep(1)
+    finished.increment()
+    return 1
+func keep_starting(s: concurrent.Scope) -> Int:
+    var count = 0
+    while count < 200:
+        try:
+            concurrent.spawn(s, fn() => grandchild())
+            started.increment()
+            count += 1
+        catch problem: Error:
+            if problem.message != "the scope has ended; spawn inside the scope body":
+                wrong_answers.increment()
+            return count
+    return count
+func ending_scope(s: concurrent.Scope) -> Int throws Error:
+    concurrent.spawn(s, fn() => keep_starting(s))
+    return 0
+var left_running = 0
+var round = 0
+while round < 300:
+    concurrent.scope(ending_scope)
+    if finished.get() != started.get():
+        left_running += 1
+    round += 1
+print("scopes that ended before a task of theirs: " + left_running + ", wrong answers: " + wrong_answers.get())
+

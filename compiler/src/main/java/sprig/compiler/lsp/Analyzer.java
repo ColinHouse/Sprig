@@ -33,7 +33,9 @@ final class Analyzer {
     private final Map<Path, LoadedProject> projects = new HashMap<>();
     private List<String> configuredClasspath;
 
-    private record LoadedProject(String stamp, DependencyResolver.Result graph, List<String> classpath) {
+    /** A loaded project and what it was loaded from: its own manifest and lock, and the manifest of every dependency. */
+    private record LoadedProject(String stamp, DependencyResolver.Result graph, List<String> classpath,
+                                 List<Path> dependencyManifests) {
     }
 
     Analyzer(List<String> extraClasspath) {
@@ -100,12 +102,15 @@ final class Analyzer {
         return new Analysis(root, compilation, diagnostics.all(), overlays);
     }
 
-    /** Loads the locked project graph, reusing it while the manifest and lock are unchanged. */
+    /**
+     * Loads the locked project graph, reusing it while the manifest, the lock
+     * and the manifests of its dependencies are unchanged. A path dependency's
+     * manifest is edited in place, and the lock is stale once it has changed.
+     */
     private LoadedProject project(Path manifest) throws IOException {
         Project project = Project.load(manifest);
-        String stamp = stamp(manifest) + "|" + stamp(project.lockPath());
         LoadedProject cached = projects.get(project.root);
-        if (cached != null && cached.stamp.equals(stamp)) {
+        if (cached != null && cached.stamp.equals(stamp(manifest, project.lockPath(), cached.dependencyManifests))) {
             return cached;
         }
         DependencyResolver.Result graph = DependencyResolver.loadLocked(project, true);
@@ -113,9 +118,24 @@ final class Analyzer {
         for (Path path : MavenResolver.load(graph.lock)) {
             classpath.add(path.toString());
         }
-        LoadedProject loaded = new LoadedProject(stamp, graph, List.copyOf(classpath));
+        List<Path> dependencyManifests = new ArrayList<>();
+        for (DependencyResolver.Package pkg : graph.packages) {
+            if (pkg != graph.root) {
+                dependencyManifests.add(pkg.root.resolve(Project.MANIFEST));
+            }
+        }
+        LoadedProject loaded = new LoadedProject(stamp(manifest, project.lockPath(), dependencyManifests), graph,
+                List.copyOf(classpath), List.copyOf(dependencyManifests));
         projects.put(project.root, loaded);
         return loaded;
+    }
+
+    private static String stamp(Path manifest, Path lock, List<Path> dependencyManifests) {
+        StringBuilder out = new StringBuilder(stamp(manifest)).append('|').append(stamp(lock));
+        for (Path dependency : dependencyManifests) {
+            out.append('|').append(stamp(dependency));
+        }
+        return out.toString();
     }
 
     private static String stamp(Path path) {
