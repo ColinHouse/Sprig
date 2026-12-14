@@ -11,8 +11,10 @@ import java.util.IdentityHashMap;
 /**
  * Minimal, deliberately strict TOML subset used by {@code sprig.toml}:
  * {@code [table]}, {@code [[array-of-table]]}, {@code key = "string"} and
- * {@code key = ["a", "b"]}. Comments start with {@code #}. Anything else is a
- * manifest error; Sprig does not guess at unsupported TOML.
+ * {@code key = ["a", "b"]}. Comments start with {@code #}. A string holds the
+ * escapes {@code \"}, {@code \\}, {@code \n}, {@code \r} and {@code \t}, and
+ * its value is the text they stand for. Anything else is a manifest error;
+ * Sprig does not guess at unsupported TOML.
  */
 public final class Toml {
     /** Thrown with a 1-based line number for user-facing diagnostics. */
@@ -124,7 +126,7 @@ public final class Toml {
             List<String> parsedArray = parseArray(value, lineNumber);
             if (currentEntry == null) {
                 if (topLevel) {
-                    if (!allowBareValues && arrays.containsKey(key)) {
+                    if (!allowBareValues && (arrays.containsKey(key) || scalars.containsKey(key))) {
                         throw new TomlException("Duplicate key '" + key + "'", lineNumber);
                     }
                     arrays.put(key, parsedArray);
@@ -137,7 +139,7 @@ public final class Toml {
         }
         String parsedValue = parseString(value, lineNumber);
         if (topLevel) {
-            if (!allowBareValues && scalars.containsKey(key)) {
+            if (!allowBareValues && (scalars.containsKey(key) || arrays.containsKey(key))) {
                 throw new TomlException("Duplicate key '" + key + "'", lineNumber);
             }
             scalars.put(key, parsedValue);
@@ -189,15 +191,9 @@ public final class Toml {
             if (body.charAt(index) != '"') {
                 throw new TomlException("Array items must be quoted strings", lineNumber);
             }
-            int end = index + 1;
-            while (end < body.length() && body.charAt(end) != '"') {
-                end++;
-            }
-            if (end >= body.length()) {
-                throw new TomlException("Unterminated string in array", lineNumber);
-            }
-            items.add(body.substring(index + 1, end));
-            index = end + 1;
+            StringBuilder item = new StringBuilder();
+            index = readString(body, index, item, "Unterminated string in array", lineNumber);
+            items.add(item.toString());
             while (index < body.length() && body.charAt(index) == ' ') {
                 index++;
             }
@@ -223,16 +219,13 @@ public final class Toml {
     }
 
     private String parseString(String value, int lineNumber) {
-        if (value.length() >= 2 && value.charAt(0) == '"' && value.charAt(value.length() - 1) == '"') {
-            String body = value.substring(1, value.length() - 1);
-            if (!allowBareValues) {
-                for (int i = 0; i < body.length(); i++) {
-                    if (body.charAt(i) == '"' && (i == 0 || body.charAt(i - 1) != '\\')) {
-                        throw new TomlException("Unexpected quote inside a string value", lineNumber);
-                    }
-                }
+        if (value.startsWith("\"")) {
+            StringBuilder text = new StringBuilder();
+            int end = readString(value, 0, text, "Unterminated string", lineNumber);
+            if (end != value.length()) {
+                throw new TomlException("Unexpected text after the closing quote of a string value", lineNumber);
             }
-            return body;
+            return text.toString();
         }
         if (allowBareValues && value.matches("[A-Za-z0-9_.+-]+")) {
             return value;
@@ -240,11 +233,51 @@ public final class Toml {
         throw new TomlException("Values must be quoted strings in sprig.toml", lineNumber);
     }
 
+    /**
+     * Reads the quoted string whose opening quote is at {@code start} into
+     * {@code out}, escapes replaced by the characters they stand for, and
+     * returns the index after its closing quote. The writers (the lock, a
+     * registry entry, {@code sprig init} and {@code sprig add}) write the same
+     * escapes, so a value read is the value that was written.
+     */
+    private static int readString(String text, int start, StringBuilder out, String unterminated, int lineNumber) {
+        int index = start + 1;
+        while (index < text.length()) {
+            char c = text.charAt(index);
+            if (c == '"') {
+                return index + 1;
+            }
+            if (c != '\\') {
+                out.append(c);
+                index++;
+                continue;
+            }
+            if (index + 1 >= text.length()) {
+                break;
+            }
+            char escaped = text.charAt(index + 1);
+            switch (escaped) {
+                case '"' -> out.append('"');
+                case '\\' -> out.append('\\');
+                case 'n' -> out.append('\n');
+                case 'r' -> out.append('\r');
+                case 't' -> out.append('\t');
+                default -> throw new TomlException("Unsupported escape '\\" + escaped
+                        + "' in a string value; write \\\\ for a backslash (a path may use / instead)", lineNumber);
+            }
+            index += 2;
+        }
+        throw new TomlException(unterminated, lineNumber);
+    }
+
+    /** The line without its comment. A '#' inside a string is text, and an escaped quote does not end the string. */
     private static String stripComment(String line) {
         boolean inString = false;
         for (int i = 0; i < line.length(); i++) {
             char c = line.charAt(i);
-            if (c == '"') {
+            if (inString && c == '\\') {
+                i++;
+            } else if (c == '"') {
                 inString = !inString;
             } else if (c == '#' && !inString) {
                 return line.substring(0, i);

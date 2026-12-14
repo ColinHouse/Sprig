@@ -124,6 +124,11 @@ the path as the caller wrote it and the reason, for example
 `cannot read data/notes.txt: no such file`, `cannot write out/report.txt: the
 parent directory does not exist` or `cannot read data/input.bin: not valid
 UTF-8`. The reason does not depend on the JDK's wording or the operating system.
+Text that no file system can hold as a path, such as one with a NUL character,
+fails the same way (`it is not a valid path`); `exists`, `is_file` and
+`is_directory` answer `false` for it and `parent` answers `null`. The
+directory a file goes into is the one the system finds: past a symbolic link
+to a directory, `link/..` is the parent of the directory the link leads to.
 Because the functions throw only `Error`, they can be called inside a lambda,
 for example in `paths.map(fn(path: String) => files.read_utf8(path))`. A program
 that must tell IO failures apart by Java type calls `java.nio.file.Files`
@@ -139,8 +144,12 @@ non-null `String`, and `length`, indexing, `charAt`, `codeAt`, `substring`,
 `indexOf`, iteration and empty-separator `String.split` use Unicode code points,
 not UTF-16 code units and not grapheme clusters. For example `"A😀東".length()`
 is 3 and `"A😀東".indexOf("東")` is 2, while `"e" + String.fromCode(769)` has
-length 2. Java `char` interop remains a single UTF-16 code unit at the JVM
-boundary. `lines` accepts CRLF/LF and retains the final empty segment; `split` is
+length 2. A search finds whole code points only: `indexOf`, `lastIndexOf`,
+`contains`, `startsWith`, `endsWith`, `split`, `replace` and `in` do not find
+half of a surrogate pair inside a pair (a lone half is what
+`String.fromCode(0xDE00)` or a JSON `"\ude00"` gives), and an empty `replace`
+target stands between code points. Java `char` interop remains a single UTF-16
+code unit at the JVM boundary. `lines` accepts CRLF/LF and retains the final empty segment; `split` is
 literal, retains empty segments, and rejects an empty separator. `trim` removes
 ASCII space/tab/CR/LF, without claiming full Unicode whitespace handling.
 
@@ -585,7 +594,11 @@ because Sprig has no tuples. `flat_map` joins the lists its function returns
 and `flatten` joins lists as they are. `filter_map` keeps the results that are
 not `null` and `compact` the items that are not `null`; both return a list
 whose element type is not nullable, which `map` followed by `filter` cannot. `text.fixed(value, decimals)` formats a finite
-`Float` with that many decimals, rounding half away from zero.
+`Float` with that many decimals, 0 to 100, rounding half away from zero.
+`regex.replace_all` is an `Error` too when a match meets a replacement that
+names a group the pattern lacks, and `dates.plus_days` when the result is
+outside the years `java.time` has. `process.run` inside a task that is
+cancelled stops the process it started and that process's own children.
 `files.read_lines` splits like `text.lines`, and `files.walk` lists every file
 below a directory in sorted order without following symbolic links.
 `time.sleep` pauses and `time.monotonic_nanos` measures elapsed time.

@@ -31,7 +31,12 @@ public final class Database {
         if (file.isBlank() || file.equals(":memory:") || file.startsWith("file:"))
             throw new SqliteError("Use an ordinary SQLite file path; URI and in-memory databases are unsupported");
         this.connections = Objects.requireNonNull(connections);
-        this.file = Path.of(file).toAbsolutePath().normalize().toString();
+        try {
+            this.file = Path.of(file).toAbsolutePath().normalize().toString();
+        } catch (java.nio.file.InvalidPathException invalid) {
+            // A NUL character, or on Windows a character no file name may hold.
+            throw new SqliteError("Cannot open SQLite database: the path is not valid", invalid);
+        }
     }
     private Connection connect() throws SQLException {
         // Inside a transaction's callback, a call on the database itself would open a
@@ -95,9 +100,15 @@ public final class Database {
         if (Set.of("BEGIN", "COMMIT", "END", "ROLLBACK", "SAVEPOINT", "RELEASE").contains(keyword))
             throw new SqliteError("SQL transaction control is unsupported; use an atomic batch or scoped transaction");
     }
-    /** JDBC runs only the first statement of a text and ignores the rest, so a second one is an error. */
+    /**
+     * JDBC runs only the first statement of a text and ignores the rest, so a second one is an
+     * error. So is a text with none (empty, semicolons or comments alone): it is refused here,
+     * with its reason, where the driver would fail on it without one.
+     */
     static void checkOneStatement(String sql) {
         int count = splitScript(sql).size();
+        if (count == 0)
+            throw new SqliteError("SQL holds no statement; use one statement per SQL text");
         if (count > 1)
             throw new SqliteError("SQL holds " + count + " statements; use one statement per SQL text, or a migration for a script");
     }

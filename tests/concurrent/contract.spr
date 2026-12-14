@@ -399,3 +399,15 @@ catch problem: IndexOutOfBoundsException:
     let before = late.get()
     concurrent.sleep(200)
     print("ran on after scope: " + (late.get() - before))
+
+# 19. work done under a lock may hand back null when its type allows it, as a
+# lookup in a shared map does. It used to fail with "locked work produced
+# null". A task's result still cannot be nullable: the checker says so (#187)
+func word(known: Bool) -> String?:
+    if known:
+        return "yes"
+    return null
+let quiet = concurrent.lock()
+let nothing_held: String? = concurrent.locked(quiet, fn() => word(false))
+let something_held = concurrent.locked[String?](quiet, fn() => word(true))
+print("" + (nothing_held == null) + " " + (something_held == "yes"))

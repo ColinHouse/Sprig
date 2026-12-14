@@ -119,6 +119,14 @@ try:
 catch problem: Error:
     malformed_uri = problem.message == "Invalid HTTP URI"
 print(malformed_uri)
+# A port above 65535 is no port: an Error, where the client's own
+# IllegalArgumentException once left the call.
+var invalid_port = false
+try:
+    http.get("http://127.0.0.1:99999/", [], 2000)
+catch problem: Error:
+    invalid_port = problem.message == "HTTP URL port must be at most 65535: 99999"
+print(invalid_port)
 var invalid_utf8 = false
 try:
     http.get(base + "/invalid-utf8", [], 2000)
@@ -185,7 +193,7 @@ def main():
             expected = [
                 "true", "雪✓", "true", "still a response", "arrived", "你好 🪴", "true",
                 "one,two", "true", "empty=", "true", "redirect", "true", "patch",
-                "true", "true", "true", "true", "true", "true", "true",
+                "true", "true", "true", "true", "true", "true", "true", "true",
                 "[200, 418, 204, 200]",
             ]
             assert result.stdout.splitlines() == expected, repr(result.stdout)
@@ -193,7 +201,7 @@ def main():
             response = next(d for d in api["declarations"] if d["name"] == "Response")
             status_type = next(f["type"] for f in response["fields"] if f["name"] == "status")
             assert status_type == "Int", status_type
-            print("http: 23 local loopback assertions passed through a real Sprig consumer")
+            print("http: 24 local loopback assertions passed through a real Sprig consumer")
     finally:
         server.shutdown()
         server.server_close()

@@ -10,6 +10,7 @@ import java.nio.file.AccessDeniedException;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.DirectoryNotEmptyException;
 import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.InvalidPathException;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.NotDirectoryException;
 import java.nio.file.StandardCopyOption;
@@ -47,75 +48,111 @@ public final class HostFiles {
         return message == null || message.isBlank() ? problem.getClass().getSimpleName() : message;
     }
 
+    /**
+     * The path a text names. Text that no file system can hold (a NUL character
+     * anywhere; on Windows also characters such as {@code < > | ? *}) is a
+     * Failure like any other, not Java's InvalidPathException. The role says
+     * which path of two it is: "the source", "the target", or null for "it".
+     */
+    private static Path path(String text, String role) throws Failure {
+        try {
+            return Path.of(text);
+        } catch (InvalidPathException invalid) {
+            throw new Failure((role == null ? "it" : role) + " is not a valid path");
+        }
+    }
+
+    /** For the questions that cannot fail: the path, or null when the text is not one, where nothing can be. */
+    private static Path pathOrNull(String text) {
+        try {
+            return Path.of(text);
+        } catch (InvalidPathException invalid) {
+            return null;
+        }
+    }
+
     public static String readUtf8(String path) throws IOException {
-        Path file = Path.of(path);
+        Path file = path(path, null);
         if (Files.isDirectory(file)) throw new Failure("it is a directory");
         if (!Files.exists(file)) throw new Failure("no such file");
         return Files.readString(file, StandardCharsets.UTF_8);
     }
 
     public static void writeUtf8(String path, String text) throws IOException {
-        Path file = Path.of(path);
+        Path file = path(path, null);
         requireWritable(file);
         Files.writeString(file, text, StandardCharsets.UTF_8);
     }
 
     public static boolean fileExists(String path) {
-        return Files.isRegularFile(Path.of(path));
+        Path file = pathOrNull(path);
+        return file != null && Files.isRegularFile(file);
     }
 
     public static String canonicalPath(String path) throws IOException {
-        return Path.of(path).toRealPath().toString();
+        return path(path, null).toRealPath().toString();
     }
 
-    public static boolean exists(String path) { return Files.exists(Path.of(path), LinkOption.NOFOLLOW_LINKS); }
-    public static boolean isDirectory(String path) { return Files.isDirectory(Path.of(path), LinkOption.NOFOLLOW_LINKS); }
-    public static boolean isRegularFile(String path) { return Files.isRegularFile(Path.of(path), LinkOption.NOFOLLOW_LINKS); }
+    public static boolean exists(String path) {
+        Path file = pathOrNull(path);
+        return file != null && Files.exists(file, LinkOption.NOFOLLOW_LINKS);
+    }
+    public static boolean isDirectory(String path) {
+        Path file = pathOrNull(path);
+        return file != null && Files.isDirectory(file, LinkOption.NOFOLLOW_LINKS);
+    }
+    public static boolean isRegularFile(String path) {
+        Path file = pathOrNull(path);
+        return file != null && Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS);
+    }
     public static void makeDirectory(String path) throws IOException {
-        Path directory = Path.of(path);
+        Path directory = path(path, null);
         if (Files.exists(directory) && !Files.isDirectory(directory)) throw new Failure("a file with that name already exists");
         Files.createDirectories(directory);
     }
-    public static String join(String base, String child) { return Path.of(base).resolve(child).normalize().toString(); }
-    public static String normalize(String path) { return Path.of(path).normalize().toString(); }
+    public static String join(String base, String child) throws IOException {
+        return path(base, "the base").resolve(path(child, "the child")).normalize().toString();
+    }
+    public static String normalize(String path) throws IOException { return path(path, null).normalize().toString(); }
     /** The last name of the path, or null for a root such as / that has none. */
-    public static String fileName(String path) {
-        Path name = Path.of(path).getFileName();
+    public static String fileName(String path) throws IOException {
+        Path name = path(path, null).getFileName();
         return name == null ? null : name.toString();
     }
 
-    /** Lexical parent after normalization; a leaf or filesystem root has no parent. */
+    /** Lexical parent after normalization; a leaf, a filesystem root or text that is no path has no parent. */
     public static String parent(String path) {
-        Path parent = Path.of(path).normalize().getParent();
+        Path file = pathOrNull(path);
+        Path parent = file == null ? null : file.normalize().getParent();
         return parent == null ? null : parent.toString();
     }
 
     /** Absolute normalized path; this does not resolve symbolic links or require existence. */
-    public static String absolute(String path) {
-        return Path.of(path).toAbsolutePath().normalize().toString();
+    public static String absolute(String path) throws IOException {
+        return path(path, null).toAbsolutePath().normalize().toString();
     }
 
     /** Copy one regular, non-symlink file; existing targets are never overwritten. */
     public static void copyFile(String source, String target) throws IOException {
-        Path from = Path.of(source);
+        Path from = path(source, "the source");
         requireRegularFile(from, "the source");
-        Path to = Path.of(target);
+        Path to = path(target, "the target");
         requireNewTarget(to);
         Files.copy(from, to);
     }
 
     /** Move one regular, non-symlink file; existing targets are never overwritten. */
     public static void move(String source, String target) throws IOException {
-        Path from = Path.of(source);
+        Path from = path(source, "the source");
         requireRegularFile(from, "the source");
-        Path to = Path.of(target);
+        Path to = path(target, "the target");
         requireNewTarget(to);
         Files.move(from, to);
     }
 
     /** Remove exactly one regular, non-symlink file; directories and links are rejected. */
     public static void removeFile(String path) throws IOException {
-        Path file = Path.of(path);
+        Path file = path(path, null);
         requireRegularFile(file, null);
         Files.delete(file);
     }
@@ -134,7 +171,7 @@ public final class HostFiles {
      * This method does not promise fsync/crash durability.
      */
     public static void atomicWriteUtf8(String path, String text) throws IOException {
-        Path target = linkTarget(Path.of(path).toAbsolutePath());
+        Path target = linkTarget(path(path, null).toAbsolutePath());
         requireWritable(target);
         // The rename needs only the directory's write permission, so it would replace a
         // read-only file that writeUtf8 refuses to write.
@@ -212,15 +249,20 @@ public final class HostFiles {
             throw new Failure(role == null ? "no such file" : role + " does not exist");
     }
 
+    /*
+     * The parent is asked for as the system finds it. Removing ".." from the
+     * text first would look in the wrong place past a symbolic link to a
+     * directory: link/.. is the parent of the directory the link leads to.
+     */
     private static void requireNewTarget(Path target) throws IOException {
         if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) throw new Failure("the target already exists");
-        Path parent = target.toAbsolutePath().normalize().getParent();
+        Path parent = target.toAbsolutePath().getParent();
         if (parent != null && !Files.isDirectory(parent)) throw new Failure("the target's parent directory does not exist");
     }
 
     private static void requireWritable(Path file) throws IOException {
         if (Files.isDirectory(file)) throw new Failure("it is a directory");
-        Path parent = file.toAbsolutePath().normalize().getParent();
+        Path parent = file.toAbsolutePath().getParent();
         if (parent == null || !Files.isDirectory(parent)) throw new Failure("the parent directory does not exist");
     }
 
@@ -235,7 +277,7 @@ public final class HostFiles {
 
     /** Sorted snapshot; exposed as an opaque Java list until explicit adapters exist. */
     public static List<String> listFiles(String directory) throws IOException {
-        Path folder = Path.of(directory);
+        Path folder = path(directory, null);
         if (!Files.exists(folder)) throw new Failure("no such directory");
         if (!Files.isDirectory(folder)) throw new Failure("it is not a directory");
         try (var stream = Files.list(folder)) {

@@ -13,3 +13,6 @@ running task cancelled: true
 cancelled: true
 done at once: true, body ended: 0
 the scope waited for the body: 1
+started after the failure, cancelled: true
+the scope ended with the first failure: true
+scopes that ended before a task of theirs: 0, wrong answers: 0

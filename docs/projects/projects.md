@@ -31,7 +31,10 @@ Unknown keys/tables, duplicate fields/project tables, duplicate bin/dependency
 names and wrong value kinds are manifest errors. This intentionally small TOML
 subset supports one-line quoted strings/arrays, comments, trailing array
 commas and escapes for quote, backslash, newline, carriage return and tab.
-Other TOML constructs/escapes are rejected. Metadata semantic errors currently
+A value is the text its escapes stand for, so a backslash is written `\\`
+(a Windows path may use `/` instead); `sprig add`, `sprig init`,
+`sprig publish` and the lock write values the same way. A key is given once,
+as a string or as an array. Other TOML constructs/escapes are rejected. Metadata semantic errors currently
 point to line 1; parse errors point to the offending line.
 
 `--bin tool` selects a bin for `check`, `build` and `run`; a declared project

@@ -15,7 +15,7 @@ public final class HostCodec {
             char ch = input.charAt(i);
             if (ch == '%') {
                 if (i + 2 >= input.length()) throw new BadRequest("incomplete URI escape");
-                int hi = Character.digit(input.charAt(i + 1), 16), lo = Character.digit(input.charAt(i + 2), 16);
+                int hi = hex(input.charAt(i + 1)), lo = hex(input.charAt(i + 2));
                 if (hi < 0 || lo < 0) throw new BadRequest("invalid URI escape");
                 bytes.write(hi * 16 + lo); i += 3;
             } else {
@@ -26,6 +26,13 @@ public final class HostCodec {
         }
         try { return utf8(bytes.toByteArray()); }
         catch (CharacterCodingException error) { throw new BadRequest("invalid UTF-8 URI"); }
+    }
+    /** The value of an ASCII hex digit, or -1. Character.digit also takes the digits of other scripts. */
+    private static int hex(char c) {
+        if (c >= '0' && c <= '9') return c - '0';
+        if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+        if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+        return -1;
     }
     static String utf8(byte[] bytes) throws CharacterCodingException {
         return StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)

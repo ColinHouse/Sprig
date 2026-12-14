@@ -110,7 +110,9 @@ rule and does not guess:
   variables, modules and type names.
 - Signature help completes only the call around the cursor in a temporary
   analysis. Missing closing parentheses on that call and surrounding calls
-  are allowed; unrelated syntax errors can still prevent an answer. The
+  are allowed, also when the call stands on a line of its own inside
+  brackets that close further down; unrelated syntax errors can still
+  prevent an answer. The
   original text and its diagnostics are not replaced by the temporary text.
 - Semantic tokens use the current symbol index. When parsing or name
   resolution fails, they return an empty list rather than stale positions;
@@ -199,7 +201,9 @@ Code, Neovim and Helix do.
 
 The compiler counts columns in Unicode code points. LSP counts UTF-16 code
 units, so the server converts positions at the boundary, and text after an
-emoji lines up in the editor.
+emoji lines up in the editor. A line ends at `\n`, at `\r\n` or at a `\r`
+alone, as the compiler counts lines, and a position past the end of a line
+means the end of its text, before the line ending.
 
 ## Not supported yet
 

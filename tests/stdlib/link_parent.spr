@@ -1,0 +1,24 @@
+# The directory a file goes into is the one the system finds, not the one left
+# after ".." is removed from the text: past a symbolic link to a directory the
+# two differ. scripts/test-stdlib.py prepares, under the path given after --,
+#   real/deep/  real/other/  ok.txt  spare.txt
+#   linkdir -> real/deep     real/deep/hop.txt -> ../other/reached.txt
+# so linkdir/.. is real, and writing through linkdir/hop.txt reaches real/other.
+import "@std/files.spr" as files
+import "@std/process.spr" as process
+
+let root = process.argument(0)
+
+func attempt(label: String, action: fn() -> Unit throws Error) -> Unit:
+    try:
+        action()
+        print(label + ": ok")
+    catch problem: Error:
+        print(label + ": " + problem.message.replace(root, "ROOT"))
+
+attempt("write", fn() => files.write_utf8(root + "/linkdir/../other/written.txt", "written"))
+attempt("copy", fn() => files.copy_file(root + "/ok.txt", root + "/linkdir/../other/copied.txt"))
+attempt("move", fn() => files.move(root + "/spare.txt", root + "/linkdir/../other/moved.txt"))
+attempt("atomic write", fn() => files.atomic_write_utf8(root + "/linkdir/hop.txt", "reached"))
+# Where the text says the file goes there is no directory at all.
+attempt("write beside the link", fn() => files.write_utf8(root + "/linkdir/../missing/x.txt", "x"))

@@ -306,7 +306,7 @@ class App:
                 if names.contains(name):
                     throw Error("duplicate path parameter")
                 names.append(name)
-            elif strings.starts_with(segment, "{") or strings.ends_with(segment, "}"):
+            elif routing.has_brace(segment):
                 throw Error("path parameter must occupy one segment: {name}")
         let query_names: MutableList[String] = []
         for parameter in route.query_parameters:

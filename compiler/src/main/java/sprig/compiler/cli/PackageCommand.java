@@ -485,7 +485,8 @@ final class PackageCommand {
     private static String toml(String value) {
         if (value.indexOf('"') >= 0 || value.indexOf('\n') >= 0 || value.indexOf('\r') >= 0)
             throw new UsageException("Dependency values cannot contain quotes or line breaks");
-        return "\"" + value + "\"";
+        // A backslash, as in a Windows path, is an escape character in a TOML string.
+        return "\"" + value.replace("\\", "\\\\") + "\"";
     }
 
     private static Path writeTemp(Path root, String prefix, String suffix, byte[] bytes) throws IOException {
@@ -499,7 +500,8 @@ final class PackageCommand {
         }
     }
 
-    private static void moveReplace(Path source, Path target) throws IOException {
+    /** Replaces the target with the source in one step where the file system can, and in two where it cannot. */
+    static void moveReplace(Path source, Path target) throws IOException {
         try {
             Files.move(source, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } catch (AtomicMoveNotSupportedException | UnsupportedOperationException e) {

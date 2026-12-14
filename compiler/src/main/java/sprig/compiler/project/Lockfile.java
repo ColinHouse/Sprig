@@ -118,9 +118,9 @@ public final class Lockfile {
             throw new DepError(Codes.PROJECT_LOCK_SCHEMA,
                     "Unsupported lockfile schema " + lock.lockVersion + "; expected " + VERSION + "; run `sprig resolve`", null);
         }
-        lock.language = unquote(toml.scalar("", "language"));
-        lock.compiler = unquote(toml.scalar("", "compiler"));
-        lock.manifestSha = unquote(toml.scalar("", "manifest-sha256"));
+        lock.language = toml.scalar("", "language");
+        lock.compiler = toml.scalar("", "compiler");
+        lock.manifestSha = toml.scalar("", "manifest-sha256");
         if (toml.scalar("", "stdlib-version") != null || toml.scalar("", "stdlib-sha256") != null)
             throw new DepError(Codes.PROJECT_LOCK_SCHEMA,
                     "Lockfile schema 5 must not contain bundled std identity; run `sprig resolve`", null);
@@ -257,23 +257,7 @@ public final class Lockfile {
     }
 
     private static String text(java.util.Map<String, String> entry, String key) {
-        return unquote(entry.get(key));
-    }
-
-    /** Inverse of {@link #quote}: a Windows path in a lock holds escaped backslashes. */
-    private static String unquote(String value) {
-        if (value == null || value.indexOf('\\') < 0) return value;
-        StringBuilder sb = new StringBuilder(value.length());
-        for (int i = 0; i < value.length(); i++) {
-            char c = value.charAt(i);
-            if (c == '\\' && i + 1 < value.length()) {
-                char escaped = value.charAt(++i);
-                sb.append(escaped == 'n' ? '\n' : escaped);
-            } else {
-                sb.append(c);
-            }
-        }
-        return sb.toString();
+        return entry.get(key);
     }
 
     /** Renders the canonical, deterministic lockfile text. */

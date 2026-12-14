@@ -47,6 +47,7 @@ Use Gradle as usual:
 - `build` generates Java from your checked Sprig code and compiles it along with the project's own copy of the runtime.
 - Java bridge code goes in `src/sprigBridge/java/` by default. The generated Java ends up in `build/generated/sprig/<sourceSet>/java/`, where you can read it.
 - Sprig's tasks only read `sprig.lock` and never go online. To update dependencies, run `./gradlew sprigResolve` explicitly.
+- The plugin works with Gradle's configuration cache, so `./gradlew --configuration-cache build` stores the configuration and the next build reuses it.
 - `./gradlew sprigInfo` shows which compiler and runtime are in use, the target source set, the bridge code, the generated directory and package, the test directory, the lock status and the size of the classpath.
 
 The plugin looks for the `sprig` compiler in this order: an explicit setting such as `sprig { executable = ... }`, then `SPRIG_HOME`, then your `PATH`, and finally an SDK installed under `~/.sprig`.

@@ -72,3 +72,13 @@ let filled = web.Request(method="GET", path="/search", body="", raw=raw, query_v
 print(filled.query("q"))
 print(filled.query("empty") == "")
 print(filled.query("missing"))
+# A percent escape is "%" and two ASCII hex digits. Fullwidth digits are digits
+# of Unicode, not of an escape: "%４１" once decoded to "A".
+print(web.decode("%41", false))
+var fullwidth = "decoded"
+try:
+    web.decode("%\u{FF14}\u{FF11}", false)
+catch problem: Error:
+    fullwidth = "rejected"
+print(fullwidth)
+

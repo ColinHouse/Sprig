@@ -198,6 +198,33 @@ def main():
         check("manifest-accepts-registry-array", array_registry.returncode == 0,
               array_registry.stdout + array_registry.stderr)
 
+        # A string value ends at its closing quote and holds the escapes \" \\ \n \r \t and no
+        # others; a key is given once, whether as a string or as an array.
+        for name, text, line, message in (
+            ("manifest-rejects-key-given-as-string-and-array",
+             'exports = "a.spr"\nexports = ["b.spr"]\n\n[project]\nname = "app"\n', 2, "Duplicate key 'exports'"),
+            ("manifest-rejects-key-given-as-array-and-string",
+             'exports = ["b.spr"]\nexports = "a.spr"\n\n[project]\nname = "app"\n', 2, "Duplicate key 'exports'"),
+            ("manifest-rejects-text-after-a-string",
+             '[project]\nname = "foo\\\\" "bar"\n', 2, "Unexpected text after the closing quote"),
+            ("manifest-rejects-unknown-escape",
+             '[project]\nname = "app"\nsource = "src\\q"\n', 3, "Unsupported escape '\\q'"),
+            ("manifest-rejects-string-ending-in-an-escaped-quote",
+             '[project]\nname = "app\\"\n', 2, "Unterminated string"),
+        ):
+            (work / "sprig.toml").write_text(text)
+            rejected = run(work, "project", "--json")
+            found = json.loads(rejected.stdout).get("diagnostics", [])
+            check(name, rejected.returncode == 1 and found and found[0]["code"] == "SPR-PROJECT-MANIFEST"
+                  and message in found[0]["message"] and f"(line {line})" in found[0]["message"]
+                  and found[0]["range"]["start"]["line"] == line - 1,
+                  rejected.stdout + rejected.stderr)
+        # A "#" inside a string is text, also after an escaped quote; the comment starts after the string.
+        (work / "sprig.toml").write_text('[project]\nname = "app" # a "quoted" comment\nlicense = "A \\"B\\" #1"   # the id\n')
+        commented = run(work, "project", "--json")
+        check("manifest-hash-inside-a-string", commented.returncode == 0
+              and json.loads(commented.stdout)["project"]["name"] == "app", commented.stdout + commented.stderr)
+
         outside = Path(temp) / "outside"
         outside.mkdir()
         missing = run(outside, "project")

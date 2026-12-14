@@ -342,7 +342,11 @@ class Lock:
 
     # Runs the action while holding the lock.
     func run(action: fn() -> Unit) -> Unit:
-        inner.run(action)
+        inner.acquire()
+        try:
+            action()
+        finally:
+            inner.release()
 
     # True when the calling thread is inside run() or locked() on this lock.
     func is_held_by_current_thread() -> Bool:
@@ -355,7 +359,11 @@ func lock() -> Lock:
 # Runs work while holding the lock and returns its result.
 generic T:
     func locked(lock: Lock, work: fn() -> T) -> T:
-        return lock.inner.withLock[T](work)
+        lock.inner.acquire()
+        try:
+            return work()
+        finally:
+            lock.inner.release()
 
 # A count that tasks lower; whoever waits continues when it reaches zero.
 class Latch:

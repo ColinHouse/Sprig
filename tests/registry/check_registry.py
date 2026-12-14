@@ -214,6 +214,70 @@ def main():
         branch_publish = sprig(repo, "publish", "--registry", str(strict), "--branch", "main", "--version", "1.0.1", "--json", env=env)
         check("strict-publish-rejects-branch", branch_publish.returncode == 1, branch_publish.stdout)
 
+        # Text with a quote, a "#" and a backslash is written escaped once and read back as it
+        # was, however often the package is published. It once came back cut at the "#", or
+        # with its backslashes doubled by every publish.
+        quoted = base / "quoted"
+        (quoted / "packages").mkdir(parents=True)
+        text = '5" disk #2 in C:\\tools'
+        line = 'description = "5\\" disk #2 in C:\\\\tools"'
+        entry_file = quoted / "packages" / "mathlib.toml"
+        # The Windows launcher is a cmd script, and a Python argument list is quoted for the C
+        # runtime, not for cmd: a quote or a line break in an argument does not arrive there as
+        # written (tests/launcher/check_windows_arguments.py). On Windows the entry is written
+        # here as publish writes it, and reading it back is what is checked.
+        through_launcher = os.name != "nt"
+
+        def entry_with(description_line):
+            return (f'[package]\nname = "mathlib"\n{description_line}\ngit = "{url}"\n\n'
+                    '[[release]]\nversion = "1.0.0"\ntag = "v1.0.0"\n')
+        if through_launcher:
+            described = sprig(repo, "publish", "--registry", str(quoted), "--git", url, "--tag", "v1.0.0", "--version", "1.0.0",
+                              "--description", text, "--json", env=env)
+            written = entry_file.read_text(encoding="utf-8") if entry_file.is_file() else ""
+            check("publish-escapes-text-once", described.returncode == 0 and line in written, described.stdout + described.stderr + written)
+            republished = sprig(repo, "publish", "--registry", str(quoted), "--tag", "v1.1.0", "--version", "1.1.0", "--json", env=env)
+            rewritten = entry_file.read_text(encoding="utf-8") if entry_file.is_file() else ""
+            check("publish-again-keeps-the-text", republished.returncode == 0 and rewritten.count(line) == 1
+                  and 'version = "1.1.0"' in rewritten, republished.stdout + republished.stderr + rewritten)
+        else:
+            rewritten = entry_with(line)
+            entry_file.write_text(rewritten, encoding="utf-8")
+        (app / "sprig.toml").write_text('[project]\nname = "app"\n\n[[registry]]\nname = "quoted"\npath = "../quoted"\n', encoding="utf-8")
+        found = sprig(app, "search", "mathlib", "--json", env=env)
+        check("search-reads-the-text-back", found.returncode == 0 and body(found)["packages"][0]["description"] == text,
+              found.stdout + found.stderr)
+        # A line break and a tab are written as escapes too, so the entry stays one value per line.
+        broken = base / "two-lines"
+        (broken / "packages").mkdir(parents=True)
+        two_lines = "first line\nsecond\twith a tab"
+        lined_line = 'description = "first line\\nsecond\\twith a tab"'
+        lined_file = broken / "packages" / "mathlib.toml"
+        if through_launcher:
+            lined = sprig(repo, "publish", "--registry", str(broken), "--git", url, "--tag", "v1.0.0", "--version", "1.0.0",
+                          "--description", two_lines, "--json", env=env)
+            lined_entry = lined_file.read_text(encoding="utf-8") if lined_file.is_file() else ""
+            check("publish-escapes-a-line-break", lined.returncode == 0 and lined_line in lined_entry,
+                  lined.stdout + lined.stderr + lined_entry)
+        else:
+            lined_file.write_text(entry_with(lined_line), encoding="utf-8")
+        (app / "sprig.toml").write_text('[project]\nname = "app"\n\n[[registry]]\nname = "lines"\npath = "../two-lines"\n', encoding="utf-8")
+        relisted = sprig(app, "search", "mathlib", "--json", env=env)
+        check("search-reads-a-line-break-back", relisted.returncode == 0
+              and body(relisted)["packages"][0]["description"] == two_lines, relisted.stdout + relisted.stderr)
+        (app / "sprig.toml").write_text('[project]\nname = "app"\n\n[[registry]]\nname = "quoted"\npath = "../quoted"\n', encoding="utf-8")
+        # An array item takes an escaped quote as well: the item is read whole, and then judged as an owner.
+        entry_file.write_text(rewritten.replace('[package]\n', '[package]\nowners = ["a\\"b"]\n', 1), encoding="utf-8")
+        odd_owner = sprig(app, "search", "mathlib", "--json", env=env)
+        check("array-item-with-an-escaped-quote", odd_owner.returncode == 1
+              and "owner 'a\"b'" in body(odd_owner)["diagnostics"][0]["message"], odd_owner.stdout + odd_owner.stderr)
+        # Numeric identifiers of a version compare as numbers of any length; 20 digits once ended the command.
+        entry_file.write_text(rewritten + '\n[[release]]\nversion = "2.0.0-99999999999999999999"\ntag = "v1.0.0"\n'
+                              '\n[[release]]\nversion = "2.0.0-100000000000000000000"\ntag = "v1.0.0"\n', encoding="utf-8")
+        long_number = sprig(app, "search", "mathlib", "--json", env=env)
+        check("numeric-identifier-of-any-length", long_number.returncode == 0
+              and body(long_number)["packages"][0]["latest"] == "2.0.0-100000000000000000000", long_number.stdout + long_number.stderr)
+
         # The index validator: valid index, then the immutability rules against a git base.
         index_repo = base / "index"
         shutil.copytree(strict, index_repo)

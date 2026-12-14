@@ -54,7 +54,7 @@ final class SignatureHelp {
         String prefix = lines.text.substring(0, site.start) + site.callee + "()." + PLACEHOLDER;
         String suffix = lines.text.substring(site.end);
         String probe = prefix + (site.end == lines.text.length() || suffix.startsWith("\n") || suffix.startsWith("\r")
-                ? closers(prefix) : "") + suffix;
+                ? closers(prefix, suffix) : "") + suffix;
         Analysis analysis = checker.apply(probe);
         var module = analysis.module(path);
         if (module == null) return null;
@@ -227,14 +227,29 @@ final class SignatureHelp {
         return start;
     }
 
-    private static String closers(String text) {
+    /**
+     * The closers for what the prefix leaves open and the suffix does not
+     * close. A bracket opened on an earlier line and closed on a later one, as
+     * around a call typed on a line of its own inside a list, has its closer
+     * in the text already; a second one would end the bracket too early.
+     */
+    private static String closers(String prefix, String suffix) {
         List<String> stack = new ArrayList<>();
-        for (Token token : tokens(text)) {
+        for (Token token : tokens(prefix)) {
             if (List.of("(", "[", "{").contains(token.text)) stack.add(token.text);
             else if (!stack.isEmpty() && matches(stack.get(stack.size() - 1), token.text)) stack.remove(stack.size() - 1);
         }
+        // Brackets of the suffix's own are marked, so that only the prefix's remain to be closed here.
+        int fromPrefix = stack.size();
+        for (Token token : tokens(suffix)) {
+            if (List.of("(", "[", "{").contains(token.text)) stack.add(token.text);
+            else if (!stack.isEmpty() && matches(stack.get(stack.size() - 1), token.text)) {
+                stack.remove(stack.size() - 1);
+                fromPrefix = Math.min(fromPrefix, stack.size());
+            }
+        }
         StringBuilder out = new StringBuilder();
-        for (int i = stack.size() - 1; i >= 0; i--) out.append(switch (stack.get(i)) { case "(" -> ")"; case "[" -> "]"; default -> "}"; });
+        for (int i = fromPrefix - 1; i >= 0; i--) out.append(switch (stack.get(i)) { case "(" -> ")"; case "[" -> "]"; default -> "}"; });
         return out.toString();
     }
 

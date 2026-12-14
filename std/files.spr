@@ -1,7 +1,10 @@
 # Ordinary Sprig API. A file operation that fails is an Error whose message
 # says what failed, on which path and why, for example
-# "cannot read data/notes.txt: no such file". Call java.nio.file.Files
-# directly when a program must tell IO failures apart by Java type.
+# "cannot read data/notes.txt: no such file". Text that no file system can
+# hold as a path, such as one with a NUL character, fails the same way
+# ("it is not a valid path"); exists, is_file and is_directory answer false
+# for it and parent null. Call java.nio.file.Files directly when a program
+# must tell IO failures apart by Java type.
 import sprig.runtime.host.HostFiles as HostFiles
 import java.io.IOException as IOException
 import "@std/text.spr" as text
@@ -62,26 +65,35 @@ func make_directory(path: String) -> Unit throws Error:
 # Resolve child against base using lexical path rules. An absolute child replaces
 # base; this does not constrain the result to stay beneath base.
 func join(base: String, child: String) -> String throws Error:
-    let value = HostFiles.join(base, child)
-    if value != null:
-        return value
+    try:
+        let value = HostFiles.join(base, child)
+        if value != null:
+            return value
+    catch problem: IOException:
+        throw failure("join " + base + " and " + child, problem)
     throw Error("host join returned null")
 
 # The path with "." segments and "name/.." pairs removed, worked out from the
 # text alone: nothing on disk is checked. A leading ".." stays, and "a/.."
 # becomes "".
 func normalize(path: String) -> String throws Error:
-    let value = HostFiles.normalize(path)
-    if value != null:
-        return value
+    try:
+        let value = HostFiles.normalize(path)
+        if value != null:
+            return value
+    catch problem: IOException:
+        throw failure("normalize " + path, problem)
     throw Error("host normalize returned null")
 
 # The last name in the path as written: notes.txt for data/notes.txt, ".." for
 # a/.. (nothing is normalized). A root such as / has no name: an Error.
 func file_name(path: String) -> String throws Error:
-    let value = HostFiles.fileName(path)
-    if value != null:
-        return value
+    try:
+        let value = HostFiles.fileName(path)
+        if value != null:
+            return value
+    catch problem: IOException:
+        throw failure("take the file name of " + path, problem)
     throw Error("cannot take the file name of " + path + ": a root has none")
 
 # The lexical parent after normalizing, relative paths staying relative: data
@@ -93,9 +105,12 @@ func parent(path: String) -> String?:
 # The path resolved against the working directory and normalized. It need not
 # exist: nothing on disk is checked and symbolic links are not resolved.
 func absolute(path: String) -> String throws Error:
-    let value = HostFiles.absolute(path)
-    if value != null:
-        return value
+    try:
+        let value = HostFiles.absolute(path)
+        if value != null:
+            return value
+    catch problem: IOException:
+        throw failure("make " + path + " absolute", problem)
     throw Error("host absolute returned null")
 
 # Copies one regular file to a new path; it never overwrites. An Error when

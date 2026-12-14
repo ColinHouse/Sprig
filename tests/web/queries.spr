@@ -1,0 +1,16 @@
+# What a handler sees of a request's query. seen answers the number of query
+# names and the value of the name "", which a request has only when it writes
+# "=value". check_web.py asks over real HTTP.
+import "@web/web.spr" as web
+
+func seen(request: web.Request) -> web.Response:
+    let unnamed = request.query("")
+    var shown = "none"
+    if unnamed != null:
+        shown = "[" + unnamed + "]"
+    return web.text("" + request.query_values.size() + " " + shown, 200)
+
+let app = web.App(title="Queries")
+app.get("/seen", fn(request: web.Request) => seen(request))
+app.run(0)
+print("PORT=" + app.port())

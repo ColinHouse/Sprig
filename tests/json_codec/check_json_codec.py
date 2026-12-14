@@ -237,7 +237,7 @@ print("done")
             "\n"
             "[[dependency]]\n"
             'name = "json-codec"\n'
-            f'path = "{LIB}"\n',
+            f'path = "{LIB.as_posix()}"\n',
             encoding="utf-8")
         (project / "src/main.spr").write_text('''import "@std/json.spr" as json
 import "@json-codec/codec.spr" as codec

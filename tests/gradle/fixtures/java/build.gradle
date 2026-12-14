@@ -16,3 +16,14 @@ application {
 sprig {
     targetSourceSet = "main"
 }
+
+// A duplicate entry in the application jar fails the build instead of being kept or dropped.
+jar {
+    duplicatesStrategy = DuplicatesStrategy.FAIL
+}
+
+// An archive of the build's own that holds no classes. The plugin leaves it alone.
+tasks.register("notesJar", Jar) {
+    archiveClassifier = "notes"
+    from("notes")
+}

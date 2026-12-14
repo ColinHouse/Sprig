@@ -164,6 +164,115 @@ def check_read_only_target(launcher):
             for path in targets:
                 path.chmod(stat.S_IREAD | stat.S_IWRITE)
 
+def check_host_errors(launcher):
+    """A path no file system can hold, a replacement the pattern cannot serve, a date out of
+    range and too many decimals are Errors with messages of their own; each once left the
+    standard module as a Java exception that catch problem: Error does not catch."""
+    with tempfile.TemporaryDirectory(prefix='sprig std host errors ') as work:
+        (Path(work) / 'ok.txt').write_text('still here', encoding='utf-8')
+        result = subprocess.run([launcher, 'run', str(ROOT / 'tests/stdlib/host_errors.spr')], cwd=work,
+                                text=True, encoding='utf-8', capture_output=True)
+        assert result.returncode == 0, (result.stdout, result.stderr)
+        bad = 'bad\x00name.txt'
+        assert result.stdout.splitlines() == [
+            f'read: cannot read {bad}: it is not a valid path',
+            f'read lines: cannot read {bad}: it is not a valid path',
+            f'write: cannot write {bad}: it is not a valid path',
+            f'atomic write: cannot write {bad}: it is not a valid path',
+            f'make directory: cannot create directory {bad}: it is not a valid path',
+            f'copy from: cannot copy {bad} to copy.txt: the source is not a valid path',
+            f'copy to: cannot copy ok.txt to {bad}: the target is not a valid path',
+            f'move from: cannot move {bad} to moved.txt: the source is not a valid path',
+            f'move to: cannot move ok.txt to {bad}: the target is not a valid path',
+            f'remove: cannot remove {bad}: it is not a valid path',
+            f'list: cannot list {bad}: it is not a valid path',
+            f'walk: cannot list {bad}: it is not a valid path',
+            f'join base: cannot join {bad} and x: the base is not a valid path',
+            f'join child: cannot join data and {bad}: the child is not a valid path',
+            f'normalize: cannot normalize {bad}: it is not a valid path',
+            f'file name: cannot take the file name of {bad}: it is not a valid path',
+            f'absolute: cannot make {bad} absolute: it is not a valid path',
+            'false false false true',
+            'still here',
+            # regex.replace_all: four replacements Java refuses, then one it takes
+            'true', 'true', 'true', 'true', 'ok [a]bc',
+            'plus days: date out of range: 2026-01-01 plus 500000000000 days',
+            'minus days: date out of range: 2026-01-01 plus -500000000000 days',
+            'plus every day: date out of range: 2026-01-01 plus 9223372036854775807 days',
+            'plus a day: ok 2027-01-01',
+            'fixed 3000000000: fixed decimals must be at most 100: 3000000000',
+            'fixed 2147483647: fixed decimals must be at most 100: 2147483647',
+            'fixed 101: fixed decimals must be at most 100: 101',
+            'fixed 100: ok 102',
+        ], repr(result.stdout)
+
+
+def check_parent_through_link(launcher):
+    """Where a file goes is decided as the system decides it: "linkdir/.." is the parent of
+    the directory the link leads to, not the directory that holds the link. The parent check
+    once removed ".." from the text first and then looked in the wrong place, so a write
+    through a relative link inside a linked directory failed, and so did a target written
+    with such a "..". Windows needs privileges for links, so this runs on POSIX systems."""
+    if os.name == 'nt':
+        return
+    with tempfile.TemporaryDirectory(prefix='sprig std link parent ') as work:
+        root = Path(work).resolve()
+        (root / 'real' / 'deep').mkdir(parents=True)
+        (root / 'real' / 'other').mkdir()
+        (root / 'ok.txt').write_text('copied', encoding='utf-8')
+        (root / 'spare.txt').write_text('moved', encoding='utf-8')
+        (root / 'linkdir').symlink_to(Path('real') / 'deep')
+        (root / 'real' / 'deep' / 'hop.txt').symlink_to(Path('..') / 'other' / 'reached.txt')
+        result = subprocess.run([launcher, 'run', str(ROOT / 'tests/stdlib/link_parent.spr'), '--', str(root)],
+                                cwd=ROOT, text=True, encoding='utf-8', capture_output=True)
+        assert result.returncode == 0, (result.stdout, result.stderr)
+        assert result.stdout.splitlines() == [
+            'write: ok', 'copy: ok', 'move: ok', 'atomic write: ok',
+            'write beside the link: cannot write ROOT/linkdir/../missing/x.txt: the parent directory does not exist',
+        ], result.stdout
+        other = root / 'real' / 'other'
+        assert {path.name: path.read_text(encoding='utf-8') for path in other.iterdir()} == {
+            'written.txt': 'written', 'copied.txt': 'copied', 'moved.txt': 'moved', 'reached.txt': 'reached'}
+        assert (root / 'real' / 'deep' / 'hop.txt').is_symlink() and not (root / 'spare.txt').exists()
+        assert not (root / 'other').exists() and not (root / 'missing').exists()
+
+
+def check_process_cancel(launcher):
+    """A task cancelled inside process.run leaves nothing running: the process it started is
+    stopped together with that process's own children, as when a run times out. Only the
+    process itself was stopped once, and its children went on. POSIX only: the check reads
+    a process id that a shell wrote."""
+    if os.name == 'nt':
+        return
+    import time
+    with tempfile.TemporaryDirectory(prefix='sprig std process cancel ') as work:
+        pid_file = Path(work) / 'sleep.pid'
+        result = subprocess.run([launcher, 'run', str(ROOT / 'tests/stdlib/process_cancel.spr'), '--', str(pid_file)],
+                                cwd=ROOT, text=True, encoding='utf-8', capture_output=True, timeout=120)
+        assert result.returncode == 0, (result.stdout, result.stderr)
+        assert result.stdout.splitlines() == ['cancelled: true', '2'], result.stdout
+        pid = int(pid_file.read_text(encoding='utf-8'))
+
+        def running():
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                return False
+            except PermissionError:
+                return True
+            # A stopped process stays in the table until its parent has collected it.
+            state = subprocess.run(['ps', '-o', 'stat=', '-p', str(pid)], capture_output=True, text=True).stdout.strip()
+            return bool(state) and not state.startswith('Z')
+        try:
+            deadline = time.monotonic() + 10
+            while running() and time.monotonic() < deadline:
+                time.sleep(0.05)
+            assert not running(), f'the sleep started by the cancelled run is still running (pid {pid})'
+        finally:
+            if running():
+                os.kill(pid, 9)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--launcher', type=Path, default=ROOT / 'bin' / ('sprig.cmd' if os.name == 'nt' else 'sprig'))
@@ -210,6 +319,9 @@ def main():
         ], repr(errors.stdout)
     check_atomic_write(launcher)
     check_read_only_target(launcher)
+    check_parent_through_link(launcher)
+    check_host_errors(launcher)
+    check_process_cancel(launcher)
     result = subprocess.run([launcher, 'run', str(ROOT / 'tests/stdlib/json.spr')], cwd=ROOT, text=True, encoding='utf-8', capture_output=True)
     expected = '{"ok":true,"nested":[null,12.50,"a\\nb",{"x":-2e3}]}\n"你好"\nrejected trailing comma\nrejected duplicate key\nrejected leading zero\nrejected trailing text\n'
     assert result.returncode == 0, result.stderr
@@ -404,7 +516,7 @@ def main():
             ], (timezone, repr(lines))
             practical_outputs.append(lines)
     assert practical_outputs[0] == practical_outputs[1], practical_outputs
-    print('stdlib: UTF-8/path/file operations/temp file, file failure messages, atomic writes (permissions, links, read-only targets), UTC parse/format across timezones, text.join, list/null/text helpers, test checks and runner, process input/output/exit/run, sets/random/regex/dates and recursive JSON contracts passed')
+    print('stdlib: UTF-8/path/file operations/temp file, file failure messages, atomic writes (permissions, links, read-only targets), parents through a linked directory, host exceptions as Errors, the children of a cancelled run, UTC parse/format across timezones, text.join, list/null/text helpers, test checks and runner, process input/output/exit/run, sets/random/regex/dates and recursive JSON contracts passed')
 
 if __name__ == '__main__':
     main()

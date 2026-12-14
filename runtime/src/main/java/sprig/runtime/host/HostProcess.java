@@ -19,6 +19,8 @@ import sprig.runtime.SprigError;
  */
 public final class HostProcess {
     private static final long PROCESS_TIMEOUT_SECONDS = 30;
+    /** How long a cancelled run waits for the process it stopped to be gone. */
+    private static final long STOP_WAIT_SECONDS = 5;
 
     private HostProcess() {}
 
@@ -68,8 +70,7 @@ public final class HostProcess {
             process = builder.start();
             process.getOutputStream().close();
             if (!process.waitFor(PROCESS_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
-                for (ProcessHandle child : process.descendants().toList()) child.destroyForcibly();
-                process.destroyForcibly();
+                stop(process);
                 process.waitFor();
                 throw new SprigError("run timed out after " + PROCESS_TIMEOUT_SECONDS + " seconds");
             }
@@ -78,12 +79,40 @@ public final class HostProcess {
         } catch (IOException e) {
             throw new SprigError("run failed: " + e.getMessage(), e);
         } catch (InterruptedException e) {
+            // A cancelled task: what it started must not outlive it.
+            if (process != null) {
+                stop(process);
+                awaitEnd(process);
+            }
             Thread.currentThread().interrupt();
-            if (process != null) process.destroyForcibly();
             throw new SprigError("run was interrupted", e);
         } finally {
             if (stdout != null) try { Files.deleteIfExists(stdout); } catch (IOException ignored) { }
             if (stderr != null) try { Files.deleteIfExists(stderr); } catch (IOException ignored) { }
+        }
+    }
+
+    /** Ends the process and what it started. The children first: once their parent is gone they are no longer its descendants. */
+    private static void stop(Process process) {
+        for (ProcessHandle child : process.descendants().toList()) child.destroyForcibly();
+        process.destroyForcibly();
+    }
+
+    /**
+     * Waits a short while for a stopped process to be gone, so its output
+     * files are closed before they are deleted. The calling thread has been
+     * interrupted and stays so: the wait itself ignores further interrupts.
+     */
+    private static void awaitEnd(Process process) {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(STOP_WAIT_SECONDS);
+        while (process.isAlive()) {
+            long left = deadline - System.nanoTime();
+            if (left <= 0) return;
+            try {
+                process.waitFor(left, TimeUnit.NANOSECONDS);
+            } catch (InterruptedException again) {
+                // still interrupted; keep waiting until the deadline
+            }
         }
     }
 

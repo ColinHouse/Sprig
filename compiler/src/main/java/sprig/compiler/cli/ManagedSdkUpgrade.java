@@ -8,19 +8,25 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.FileSystem;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.PosixFilePermission;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
+import sprig.compiler.project.Registry;
 
 /** Safe updater for user-scoped, versioned Sprig SDK installations. */
 final class ManagedSdkUpgrade {
@@ -45,8 +51,15 @@ final class ManagedSdkUpgrade {
         try {
             Layout layout = managedLayout();
             String latest = latestRelease();
-            if (layout.activeTag.equals(latest)) {
+            int order = compareTags(latest, layout.activeTag);
+            if (order == 0) {
                 System.out.println("Sprig " + latest + " is already the latest published SDK.");
+                return 0;
+            }
+            if (order < 0) {
+                // An upgrade never goes back: the installed SDK stays.
+                System.out.println("Sprig " + layout.activeTag + " is installed, which is newer than the latest published SDK "
+                        + latest + ".");
                 return 0;
             }
             if (check) {
@@ -129,12 +142,21 @@ final class ManagedSdkUpgrade {
                 HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
         if (response.statusCode() != 200)
             throw new UpgradeFailure("release lookup returned HTTP " + response.statusCode());
+        // The list is in the order the releases were made, so a release made later on an
+        // older line comes first. The latest SDK is the highest version, by SemVer order.
+        String latest = null;
         Matcher matcher = JSON_TAG.matcher(response.body());
         while (matcher.find()) {
             String tag = matcher.group(1);
-            if (TAG.matcher(tag).matches()) return tag;
+            if (TAG.matcher(tag).matches() && (latest == null || compareTags(tag, latest) > 0)) latest = tag;
         }
-        throw new UpgradeFailure("official release list contains no supported Sprig SDK tag");
+        if (latest == null) throw new UpgradeFailure("official release list contains no supported Sprig SDK tag");
+        return latest;
+    }
+
+    /** SemVer order of two release tags such as v0.10.0-beta.1. */
+    private static int compareTags(String left, String right) {
+        return Registry.compareVersions(left.substring(1), right.substring(1));
     }
 
     private static String endpoint(String variable, String official) throws UpgradeFailure {
@@ -166,6 +188,7 @@ final class ManagedSdkUpgrade {
             if (!Files.isRegularFile(candidate.resolve("bin/sprig"))
                     || !Files.isExecutable(candidate.resolve("bin/sprig")))
                 throw new UpgradeFailure("release archive lacks executable bin/sprig");
+            keepExecutables(archive, unpacked);
             smoke(candidate, tag);
 
             Path target = layout.versions.resolve(tag);
@@ -261,6 +284,31 @@ final class ManagedSdkUpgrade {
                     if (output.toString().contains("/bin/sprig")) output.toFile().setExecutable(true, true);
                 }
                 input.closeEntry();
+            }
+        }
+    }
+
+    /**
+     * Makes every extracted file executable whose archive entry is: the SDK
+     * holds programs besides bin/sprig, such as the Gradle wrapper of the
+     * Fabric template. ZipInputStream does not show an entry's permissions,
+     * which are in the archive's directory at its end, so the archive is
+     * opened a second time as a file system that reads them.
+     */
+    private static void keepExecutables(Path archive, Path destination) throws IOException {
+        try (FileSystem zip = FileSystems.newFileSystem(archive, Map.of("enablePosixFileAttributes", true))) {
+            for (Path root : zip.getRootDirectories()) {
+                List<Path> entries;
+                try (var walk = Files.walk(root)) {
+                    entries = walk.filter(Files::isRegularFile).toList();
+                }
+                for (Path entry : entries) {
+                    if (!Files.getPosixFilePermissions(entry).contains(PosixFilePermission.OWNER_EXECUTE)) continue;
+                    Path output = destination.resolve(root.relativize(entry).toString()).normalize();
+                    if (output.startsWith(destination) && Files.isRegularFile(output, LinkOption.NOFOLLOW_LINKS)) {
+                        output.toFile().setExecutable(true, true);
+                    }
+                }
             }
         }
     }

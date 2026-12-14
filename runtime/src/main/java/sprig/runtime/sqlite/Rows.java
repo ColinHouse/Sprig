@@ -28,13 +28,23 @@ public final class Rows {
             List<Object> row = new ArrayList<>();
             for (int column = 1; column <= columns.size(); column++) {
                 Object value = result.getObject(column);
-                if (!(value == null || value instanceof String || value instanceof Number))
-                    throw new SqliteError("Unsupported SQLite result type; select integer or text columns explicitly");
+                // Only what an accessor can read is kept. A REAL or BLOB value fails the whole
+                // query here, inside its transaction, so a RETURNING write is rolled back
+                // instead of committed with a cell that nothing can read.
+                if (!(value == null || value instanceof String || isInteger(value)))
+                    throw new SqliteError("Unsupported SQLite result type " + kind(value) + " in column "
+                            + columns.get(column - 1) + "; select INTEGER or TEXT values, or CAST the value");
                 row.add(value);
             }
             rows.add(java.util.Collections.unmodifiableList(row));
         }
         return new Rows(columns, rows);
+    }
+    private static boolean isInteger(Object value) {
+        return value instanceof Integer || value instanceof Long || value instanceof Short || value instanceof Byte;
+    }
+    private static String kind(Object value) {
+        return value instanceof byte[] ? "BLOB" : value instanceof Number ? "REAL" : value.getClass().getSimpleName();
     }
     public long size() { return rows.size(); }
     private Object value(long row, String column) {
@@ -46,8 +56,7 @@ public final class Rows {
     public boolean isNull(long row, String column) { return value(row, column) == null; }
     public long integer(long row, String column) {
         Object value = value(row, column);
-        if (value instanceof Integer || value instanceof Long || value instanceof Short || value instanceof Byte)
-            return ((Number) value).longValue();
+        if (isInteger(value)) return ((Number) value).longValue();
         throw new SqliteError("Expected non-null SQLite INTEGER in column " + column);
     }
     public String text(long row, String column) {

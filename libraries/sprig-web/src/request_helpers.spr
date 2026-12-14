@@ -16,10 +16,14 @@ func decode(value: String, plus: Bool) -> String:
 # Each decoded query name with its first decoded value ("+" is a space, a
 # name without "=" has ""). Every name and value is decoded, so a malformed
 # escape or UTF-8 anywhere throws BadRequest, as decoding the whole query does.
+# An empty part names nothing: no query, "a=1&&b=2" and a trailing "&" add no
+# name "", which only "=value" does.
 func query_values(raw_query: String) -> Map[String, String] throws Error:
     let values: MutableMap[String, String] = {}
     try:
         for part in strings.split(raw_query, "&"):
+            if part.length() == 0:
+                continue
             let pair = strings.split(part, "=")
             let name = decode(pair.get(0), true)
             var value = ""

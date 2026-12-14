@@ -1,7 +1,10 @@
 # Regular expressions through java.util.regex, with Java's syntax. A pattern
 # that does not compile is an Error carrying Java's message. Replacements use
-# Java's rules too: $1 refers to a group and a backslash escapes.
+# Java's rules too: $1 refers to a group and a backslash escapes; one that
+# breaks them is an Error as well.
 import "@std/jvm.spr" as jvm
+import java.lang.IllegalArgumentException as IllegalArgumentException
+import java.lang.IndexOutOfBoundsException as IndexOutOfBoundsException
 import java.util.regex.Matcher as Matcher
 import java.util.regex.Pattern as Pattern
 import java.util.regex.PatternSyntaxException as PatternSyntaxException
@@ -76,13 +79,27 @@ func find_all_groups(pattern: String, text: String) -> List[List[String?]] throw
             found.append(groups_of(matcher))
     return found.toList()
 
-# The text with every match replaced.
+# Internal: the Error for a replacement Java refused, with Java's reason;
+# callers use replace_all.
+func invalid_replacement(replacement: String, reason: String?) -> Error:
+    if reason != null:
+        return Error("invalid replacement: " + reason)
+    return Error("invalid replacement: " + replacement)
+
+# The text with every match replaced. An Error when a match meets a
+# replacement that names a group the pattern lacks ($2 without a second
+# group) or that ends in a lone backslash or "$".
 func replace_all(pattern: String, text: String, replacement: String) -> String throws Error:
     let matcher = compiled(pattern).matcher(text)
     if matcher != null:
-        let result = matcher.replaceAll(replacement)
-        if result != null:
-            return result
+        try:
+            let result = matcher.replaceAll(replacement)
+            if result != null:
+                return result
+        catch problem: IndexOutOfBoundsException:
+            throw invalid_replacement(replacement, problem.getMessage())
+        catch problem: IllegalArgumentException:
+            throw invalid_replacement(replacement, problem.getMessage())
     throw Error("host returned no replacement")
 
 # The pieces between matches. A trailing empty piece is dropped, as in Java.

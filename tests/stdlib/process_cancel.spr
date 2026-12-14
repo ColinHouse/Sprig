@@ -1,0 +1,25 @@
+# A task that is cancelled while it waits in process.run stops what it
+# started, the children of that process included. The shell here starts a
+# sleep of its own and writes that sleep's process id to the file given after
+# --; scripts/test-stdlib.py checks from outside that the sleep is gone.
+import "@std/concurrent.spr" as concurrent
+import "@std/files.spr" as files
+import "@std/process.spr" as process
+
+let pid_file = process.argument(0)
+
+func run_shell() -> Int:
+    try:
+        process.run(["sh", "-c", "sleep 60 & echo $! > '" + pid_file + "'; wait"])
+        return 0
+    catch problem: Error:
+        return 1
+
+func body(scope: concurrent.Scope) -> Int throws Error:
+    let task = concurrent.spawn(scope, fn() => run_shell())
+    while not files.exists(pid_file) or files.read_utf8(pid_file).length() == 0:
+        concurrent.sleep(10)
+    print("cancelled: " + task.cancel())
+    return task.await_or(2)
+
+print(concurrent.scope(body))

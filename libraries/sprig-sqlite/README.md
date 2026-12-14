@@ -59,9 +59,14 @@ accessor, or incorrect parameter count fail explicitly. Every `Rows` accessor
 except `size()` declares `throws Error`. Each query is limited to
 10,000 snapshot rows; whole result sets are loaded in memory. There is no cursor API.
 BLOB and Decimal bindings are deliberately absent. INTEGER money uses minor units.
+A result value is an INTEGER, a TEXT or NULL. A REAL or BLOB value has no accessor,
+so a query that returns one is an `Error` as a whole, and what an
+`INSERT ... RETURNING` wrote is rolled back; `CAST` the value to INTEGER or TEXT
+in the SQL.
 
 Each SQL string passed to `execute`, `query` or a batch `Statement` holds one
-statement. A trailing `;`, empty statements and comments after it are fine, and
+statement. A trailing `;`, empty statements and comments around it are fine (a text
+with nothing else is an `Error`: it holds no statement), and
 a semicolon inside quotes, a comment or a trigger body does not count. A trigger
 body ends where SQLite's own `sqlite3_complete` ends it: at an `END` that is the
 first token after one of its semicolons, so the `END` of a `CASE` expression or

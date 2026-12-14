@@ -50,8 +50,15 @@ final class Json {
         return parent != null && parent.get(key) instanceof String text ? text : null;
     }
 
+    /** The number as an int; one too large for an int is the largest int, not what its low 32 bits spell. */
     static int integer(Map<String, Object> parent, String key, int fallback) {
-        return parent != null && parent.get(key) instanceof Number number ? number.intValue() : fallback;
+        if (parent == null || !(parent.get(key) instanceof Number number)) {
+            return fallback;
+        }
+        if (number instanceof Long whole) {
+            return (int) Math.max(Integer.MIN_VALUE, Math.min(Integer.MAX_VALUE, whole));
+        }
+        return number.intValue();
     }
 
     static boolean bool(Map<String, Object> parent, String key) {

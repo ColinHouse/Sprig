@@ -573,17 +573,30 @@ final class BundleCommand {
      * Rewrites every central-directory header: "version made by" to Unix (3)
      * and the external attributes to {@code mode << 16}, in entry order.
      */
-    private static void applyUnixModes(byte[] zip, List<Integer> modes) {
+    static void applyUnixModes(byte[] zip, List<Integer> modes) {
         ByteBuffer view = ByteBuffer.wrap(zip).order(ByteOrder.LITTLE_ENDIAN);
         int end = zip.length - 22;
         while (end >= 0 && view.getInt(end) != 0x06054b50) end--;
         if (end < 0) return;
-        int count = view.getShort(end + 10) & 0xffff;
-        int offset = view.getInt(end + 16);
-        for (int i = 0; i < count && i < modes.size(); i++) {
-            if (view.getInt(offset) != 0x02014b50) return;
+        long count = view.getShort(end + 10) & 0xffff;
+        long start = view.getInt(end + 16) & 0xffffffffL;
+        // With more than 65,535 entries the end record holds 0xFFFF for the count (and
+        // 0xFFFFFFFF for an offset past 4 GiB); the numbers are in the ZIP64 end record,
+        // which the locator just before the end record points at.
+        if (count == 0xffff || start == 0xffffffffL) {
+            int locator = end - 20;
+            if (locator < 0 || view.getInt(locator) != 0x07064b50) return;
+            long record = view.getLong(locator + 8);
+            if (record < 0 || record > zip.length - 56 || view.getInt((int) record) != 0x06064b50) return;
+            count = view.getLong((int) record + 32);
+            start = view.getLong((int) record + 48);
+        }
+        if (start < 0 || start > zip.length) return;
+        int offset = (int) start;
+        for (long i = 0; i < count && i < modes.size(); i++) {
+            if (offset > zip.length - 46 || view.getInt(offset) != 0x02014b50) return;
             view.put(offset + 5, (byte) 3); // made by: Unix
-            view.putInt(offset + 38, modes.get(i) << 16);
+            view.putInt(offset + 38, modes.get((int) i) << 16);
             int nameLength = view.getShort(offset + 28) & 0xffff;
             int extraLength = view.getShort(offset + 30) & 0xffff;
             int commentLength = view.getShort(offset + 32) & 0xffff;

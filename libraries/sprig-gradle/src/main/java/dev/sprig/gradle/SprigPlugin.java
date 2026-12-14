@@ -1,8 +1,10 @@
 package dev.sprig.gradle;
 
 import java.io.File;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
-import javax.inject.Inject;
+import java.util.Set;
 import org.gradle.api.GradleException;
 import org.gradle.api.Plugin;
 import org.gradle.api.Project;
@@ -13,17 +15,9 @@ import org.gradle.api.tasks.SourceSetContainer;
 import org.gradle.api.tasks.TaskProvider;
 import org.gradle.api.tasks.compile.JavaCompile;
 import org.gradle.api.tasks.bundling.Jar;
-import org.gradle.process.ExecOperations;
 
 /** Connects Sprig sources to the selected Java source set without a consumer-owned task graph. */
 public final class SprigPlugin implements Plugin<Project> {
-    private final ExecOperations execOperations;
-
-    @Inject
-    public SprigPlugin(ExecOperations execOperations) {
-        this.execOperations = execOperations;
-    }
-
     @Override
     public void apply(Project project) {
         SprigExtension extension = project.getExtensions().create("sprig", SprigExtension.class, project);
@@ -43,7 +37,7 @@ public final class SprigPlugin implements Plugin<Project> {
                     + ". Set `sprig.projectDirectory` to the directory containing sprig.toml.");
         }
 
-        SprigToolchain toolchain = SprigToolchain.discover(project, extension, execOperations);
+        SprigToolchain toolchain = SprigToolchain.discover(project, extension);
         JavaPluginExtension java = project.getExtensions().getByType(JavaPluginExtension.class);
         SourceSetContainer sourceSets = java.getSourceSets();
         SourceSet sourceSet = sourceSets.findByName(extension.getTargetSourceSet());
@@ -76,11 +70,14 @@ public final class SprigPlugin implements Plugin<Project> {
                 JavaCompile::getDestinationDirectory));
         // Some host plugins (notably Loom's remapped mod jar) snapshot source
         // set outputs while configuring their archive task. Keep the bridge
-        // as a regular source-set output and also wire it into binary jars so
-        // the final host artifact cannot omit the Java boundary classes.
+        // as a regular source-set output and also wire it into the jars that
+        // package this source set, so the final host artifact cannot omit the
+        // Java boundary classes: the source set's own jar task, and `jar`,
+        // into which a host that splits its source sets (Loom's client)
+        // packages them all. Every other archive of the build is left alone.
+        Set<String> packaging = new HashSet<>(List.of("jar", sourceSet.getJarTaskName()));
         project.getTasks().withType(Jar.class).configureEach(task -> {
-            String classifier = task.getArchiveClassifier().getOrNull();
-            if (classifier == null || (!classifier.contains("sources") && !classifier.contains("javadoc"))) {
+            if (packaging.contains(task.getName())) {
                 task.from(bridgeCompile.flatMap(JavaCompile::getDestinationDirectory));
                 task.dependsOn(bridgeCompile);
             }
@@ -130,9 +127,12 @@ public final class SprigPlugin implements Plugin<Project> {
                     task.dependsOn(bridgeCompile);
                 });
 
-        project.getTasks().register("sprigResolve", SprigResolveTask.class, task ->
-                configureTask(task, projectDirectory, projectInputs, sprigClasspath, toolchain,
-                        sourceSet.getName()));
+        boolean offline = project.getGradle().getStartParameter().isOffline();
+        project.getTasks().register("sprigResolve", SprigResolveTask.class, task -> {
+            configureTask(task, projectDirectory, projectInputs, sprigClasspath, toolchain,
+                    sourceSet.getName());
+            task.setOffline(offline);
+        });
 
         project.getTasks().register("sprigInfo", SprigInfoTask.class, task -> {
             configureTask(task, projectDirectory, projectInputs, sprigClasspath, toolchain,

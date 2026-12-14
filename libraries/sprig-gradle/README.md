@@ -154,7 +154,17 @@ has the complete rules and what the check costs.
 
 `check` depends on `sprigCheck` and `sprigTest`. The selected Java compile task
 depends on bridge compilation and Sprig generation, so `build`, `jar` and host
-run tasks receive current output without consumer-authored task wiring.
+run tasks receive current output without consumer-authored task wiring. The
+bridge classes go into the jar of the selected source set (and into `jar`,
+where a host that splits its source sets packages them); an archive task of
+your own, such as one for sources or documents, receives nothing from the
+plugin.
+
+The plugin works with Gradle's configuration cache (`--configuration-cache`).
+While the build is configured it asks the compiler for `doctor --json` and
+`capabilities --json`; Gradle stores their output with the cached
+configuration and runs both again to decide whether that configuration still
+applies.
 
 Project checking, generation and testing always consume the current lock in
 offline mode. They never resolve or update dependencies. A missing or stale

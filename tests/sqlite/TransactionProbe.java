@@ -67,6 +67,18 @@ public final class TransactionProbe {
             return tx.query("INSERT INTO entries VALUES ('blob') RETURNING CAST(name AS BLOB) AS data", none());
         }));
         usable(db, 2);
+        failure(() -> db.transaction(tx -> {
+            tx.execute("INSERT INTO entries VALUES ('partial')", none());
+            return tx.query("INSERT INTO entries VALUES ('real') RETURNING 1.5 AS price", none());
+        }));
+        usable(db, 2);
+        for (String nothing : new String[]{"", ";", "-- a comment"}) {
+            failure(() -> db.transaction(tx -> {
+                tx.execute("INSERT INTO entries VALUES ('partial')", none());
+                return tx.execute(nothing, none());
+            }));
+            usable(db, 2);
+        }
         failure(() -> db.transaction(tx -> new Database(args[0]).transaction(inner -> 1)));
         usable(db, 2);
         db.transaction(tx -> {

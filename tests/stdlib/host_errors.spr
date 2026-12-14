@@ -1,0 +1,67 @@
+# What once left @std as a Java exception is an Error with a message of its
+# own: a path no file system can hold, a replacement the pattern cannot serve,
+# a date out of range, more decimals than fixed gives. scripts/test-stdlib.py
+# runs this in a temporary directory that holds ok.txt.
+import "@std/dates.spr" as dates
+import "@std/files.spr" as files
+import "@std/regex.spr" as regex
+import "@std/text.spr" as text
+
+func attempt(label: String, action: fn() -> String throws Error) -> Unit:
+    try:
+        print(label + ": ok " + action())
+    catch problem: Error:
+        print(label + ": " + problem.message)
+
+func attempt_unit(label: String, action: fn() -> Unit throws Error) -> Unit:
+    try:
+        action()
+        print(label + ": ok")
+    catch problem: Error:
+        print(label + ": " + problem.message)
+
+# A NUL character is in no file name, on any system.
+let bad = "bad\u{0}name.txt"
+attempt("read", fn() => files.read_utf8(bad))
+attempt("read lines", fn() => files.read_lines(bad).size().toString())
+attempt_unit("write", fn() => files.write_utf8(bad, "x"))
+attempt_unit("atomic write", fn() => files.atomic_write_utf8(bad, "x"))
+attempt_unit("make directory", fn() => files.make_directory(bad))
+attempt_unit("copy from", fn() => files.copy_file(bad, "copy.txt"))
+attempt_unit("copy to", fn() => files.copy_file("ok.txt", bad))
+attempt_unit("move from", fn() => files.move(bad, "moved.txt"))
+attempt_unit("move to", fn() => files.move("ok.txt", bad))
+attempt_unit("remove", fn() => files.remove_file(bad))
+attempt("list", fn() => files.list(bad).size().toString())
+attempt("walk", fn() => files.walk(bad).size().toString())
+attempt("join base", fn() => files.join(bad, "x"))
+attempt("join child", fn() => files.join("data", bad))
+attempt("normalize", fn() => files.normalize(bad))
+attempt("file name", fn() => files.file_name(bad))
+attempt("absolute", fn() => files.absolute(bad))
+# The questions have an answer for it: nothing is there, and it has no parent.
+print("" + files.exists(bad) + " " + files.is_file(bad) + " " + files.is_directory(bad) + " " + (files.parent(bad) == null))
+print(files.read_utf8("ok.txt"))
+
+# A replacement that names a group the pattern lacks, or ends in a lone
+# backslash or "$". Java's own message follows the prefix.
+func replaced(replacement: String) -> String:
+    try:
+        return "ok " + regex.replace_all("a", "abc", replacement)
+    catch problem: Error:
+        return "" + text.starts_with(problem.message, "invalid replacement: ")
+print(replaced("$2"))
+print(replaced("\\"))
+print(replaced("$"))
+print(replaced("${missing}"))
+print(replaced("[$0]"))
+
+attempt("plus days", fn() => dates.plus_days("2026-01-01", 500000000000))
+attempt("minus days", fn() => dates.plus_days("2026-01-01", -500000000000))
+attempt("plus every day", fn() => dates.plus_days("2026-01-01", 9223372036854775807))
+attempt("plus a day", fn() => dates.plus_days("2026-12-31", 1))
+
+attempt("fixed 3000000000", fn() => text.fixed(1.5, 3000000000))
+attempt("fixed 2147483647", fn() => text.fixed(1e100, 2147483647))
+attempt("fixed 101", fn() => text.fixed(1.5, 101))
+attempt("fixed 100", fn() => text.fixed(1.5, 100).length().toString())

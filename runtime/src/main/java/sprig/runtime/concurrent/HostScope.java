@@ -29,6 +29,12 @@ public final class HostScope {
     private final ConcurrentLinkedQueue<Owned> tasks = new ConcurrentLinkedQueue<>();
     private final AtomicLong taskCount = new AtomicLong();
     private final AtomicReference<Throwable> failure = new AtomicReference<>();
+    /**
+     * Held to end the scope and to add a task to it, so the two cannot cross:
+     * a task is either in {@code tasks} before the scope starts to wait, or
+     * its spawn is told that the scope has ended.
+     */
+    private final Object membership = new Object();
     private volatile boolean closed;
 
     /** Starts work on a virtual thread owned by this scope. */
@@ -63,7 +69,11 @@ public final class HostScope {
 
     private void requireOpen(Fn0<?> work) {
         if (work == null) throw new SprigError("task work must not be null");
-        if (closed) throw new SprigError("the scope has ended; spawn inside the scope body");
+        if (closed) throw ended();
+    }
+
+    private static SprigError ended() {
+        return new SprigError("the scope has ended; spawn inside the scope body");
     }
 
     /**
@@ -87,13 +97,39 @@ public final class HostScope {
         // Known to its body before it can run: a pool's shutdownNow() may cancel
         // the task as soon as it is queued, and the body must see that request.
         self[0] = task;
-        if (pool == null) {
-            task.startOn(virtual);
-        } else {
-            pool.start(task);
+        Owned owned = new Owned(task, done);
+        // In the scope before it can run, so whoever cancels or waits for the
+        // scope's tasks from here on finds it.
+        synchronized (membership) {
+            if (closed) throw ended();
+            tasks.add(owned);
+            taskCount.incrementAndGet();
         }
-        tasks.add(new Owned(task, done));
-        taskCount.incrementAndGet();
+        // A sibling that failed earlier cancelled the tasks it found and did
+        // not find this one. A cancelled task never runs its body.
+        if (failure.get() != null) {
+            task.cancel();
+        }
+        try {
+            if (pool == null) {
+                task.startOn(virtual);
+            } else {
+                pool.start(task);
+            }
+        } catch (RuntimeException | Error refused) {
+            // The scope's own threads stop only after every task in it has
+            // ended, and this one has not run: the scope cancelled it and
+            // ended in the meantime. It stays the cancelled task it is.
+            if (pool == null && task.isCancelled()) {
+                return task;
+            }
+            // A pool that refused it: the task never started, so it is not a
+            // task of the scope, and no body will mark it as ended.
+            tasks.remove(owned);
+            taskCount.decrementAndGet();
+            task.cancel();
+            throw refused;
+        }
         return task;
     }
 
@@ -141,7 +177,7 @@ public final class HostScope {
      * failure as an Error. Leaving the scope never loses a task.
      */
     public void join() {
-        closed = true;
+        close();
         waitAll();
         virtual.shutdown();
         Throwable first = failure.get();
@@ -150,9 +186,16 @@ public final class HostScope {
         }
     }
 
+    /** No task joins the scope after this; the ones in it are all in {@code tasks}. */
+    private void close() {
+        synchronized (membership) {
+            closed = true;
+        }
+    }
+
     /** After the body failed: cancels every task and waits for them; nothing is rethrown. */
     public void abandon() {
-        closed = true;
+        close();
         cancelAll();
         waitAll();
         virtual.shutdown();

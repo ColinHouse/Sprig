@@ -127,8 +127,12 @@ def main():
         shutil.copy(ROOT/'tests/sqlite/contract.spr',sqlite/'src/contract.spr')
         lines=command(sqlite,'run','src/contract.spr','--offline','--',work/'contract.sqlite').splitlines()
         multiple='Error: SQL holds 2 statements; use one statement per SQL text, or a migration for a script'
+        none='Error: SQL holds no statement; use one statement per SQL text'
         assert lines==['null','not null','Error: Unknown query column: missing','Error: Query row index out of bounds',
-                       multiple,multiple,multiple,'ran 1','ran 2','7 seven true','8 eight false'],lines
+                       multiple,multiple,multiple,'ran 1','ran 2',none,none,none,none,'ran 0',
+                       'Error: Unsupported SQLite result type REAL in column amount; select INTEGER or TEXT values, or CAST the value',
+                       'ran 0','ran 150','Error: Cannot open SQLite database: the path is not valid',
+                       '7 seven true','8 eight false'],lines
         # int, text and bool are functions of the module, one for each case of Parameter that holds a value.
         helpers={d['name']:d for d in api['declarations'] if d['name'] in ('int','text','bool')}
         assert {name:(d['kind'],d['parameters'][0]['type'],d['result'],d.get('throws')) for name,d in helpers.items()}=={'int':('function','Int','Parameter',None),'text':('function','String','Parameter',None),'bool':('function','Bool','Parameter',None)},helpers

@@ -1,0 +1,39 @@
+# Text is a sequence of code points, and a search finds whole ones only. Half
+# of a surrogate pair standing alone (json.parse and String.fromCode can make
+# one) is a code point of its own, so it is not found inside 😀, whose two
+# halves are one code point. indexOf once answered 1 for it, an index that
+# 😀 does not have.
+let high = String.fromCode(0xD83D)
+let low = String.fromCode(0xDE00)
+let smile = "😀"
+print(smile.length())
+print("" + smile.indexOf(low) + " " + smile.lastIndexOf(low) + " " + smile.indexOf(high) + " " + smile.lastIndexOf(high))
+print("" + smile.contains(low) + " " + (low in smile) + " " + smile.contains(high) + " " + (high in smile))
+print("" + smile.startsWith(high) + " " + smile.endsWith(low))
+print("" + smile.split(high).size() + " " + smile.split(low).size())
+print("" + (smile.replace(low, "x") == smile) + " " + (smile.replace(high, "x") == smile))
+
+# Standing alone next to a pair, each half is found where it stands.
+let mixed = smile + low + "a" + high + smile
+print(mixed.length())
+print("" + mixed.indexOf(low) + " " + mixed.lastIndexOf(low) + " " + mixed.indexOf(high) + " " + mixed.lastIndexOf(high))
+print("" + mixed.contains(low + "a") + " " + (high in mixed) + " " + mixed.startsWith(smile + low) + " " + mixed.endsWith(high + smile))
+let parts = mixed.split(low)
+print("" + parts.size() + " " + (parts.get(0) == smile) + " " + parts.get(1).length())
+let dashed = mixed.replace(low, "-")
+print("" + dashed.length() + " " + dashed.codeAt(1) + " " + (dashed.charAt(0) == smile))
+
+# Two halves written one after the other are the pair.
+let joined = high + low
+print("" + (joined == smile) + " " + joined.length() + " " + joined.indexOf(low))
+
+# An empty needle stands between code points, never inside one.
+print(smile.replace("", "-"))
+print("a😀b".replace("", "-"))
+print("" + smile.split("").size() + " " + smile.indexOf("") + " " + smile.lastIndexOf(""))
+
+# Every other search is as before.
+print("a,b,,c,".split(","))
+print("" + "banana".indexOf("an") + " " + "banana".lastIndexOf("an") + " " + "banana".replace("an", "AN") + " " + "banana".replace("x", "y"))
+print("" + "😀a😀".indexOf("a") + " " + "😀a😀".lastIndexOf("😀") + " " + "😀a😀".split("a").size() + " " + "😀a😀".replace("😀", "ab"))
+print("" + "sprig".startsWith("sp") + " " + "sprig".endsWith("ig") + " " + "sprig".contains("ri") + " " + ("x" in "sprig") + " " + "sprig".startsWith(""))

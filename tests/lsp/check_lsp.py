@@ -637,6 +637,27 @@ def check_line_endings(directory):
         client.change(path, apply_edits(unimported, edits), 5)
         remaining = client.diagnostics_at(path, 5)
         check("crlf-quick-fix-applied", all(d["code"] != "SPR-NAME-UNRESOLVED" for d in remaining), remaining)
+        # A change given as a range. A position past the end of a line means the end of
+        # its text, which in a CRLF document is before the "\r": the insertion once landed
+        # between "\r" and "\n" and cut the line in two.
+        def insert_at(line, character, text, version):
+            point = {"line": line, "character": character}
+            client.notify("textDocument/didChange", {"textDocument": {"uri": uri(path), "version": version},
+                                                     "contentChanges": [{"range": {"start": point, "end": point}, "text": text}]})
+        client.change(path, 'let a = 1\r\nprint(a)\r\n', 6)
+        check("crlf-before-ranged-change", client.diagnostics_at(path, 6) == [])
+        insert_at(0, 999, " + 1", 7)
+        check("crlf-ranged-change-at-line-end", client.diagnostics_at(path, 7) == [])
+        hovered = hover_text(client, path, 0, 4)
+        check("crlf-ranged-change-text", hovered is not None and "Int" in hovered, hovered)
+        # A column that does not fit 32 bits is past the end of the line too; it once wrapped to column 0.
+        insert_at(0, 2147483648, " + 2", 8)
+        check("ranged-change-at-a-column-past-32-bits", client.diagnostics_at(path, 8) == [])
+        # A lone "\r" ends a line, as the compiler counts lines: a diagnostic on the second
+        # line is reported there, not on the first.
+        client.change(path, 'let a = 1\rlet b: Int = "x"\r', 9)
+        lone = client.diagnostics_at(path, 9)
+        check("lone-cr-diagnostic-position", len(lone) == 1 and lone[0]["range"]["start"] == {"line": 1, "character": 13}, lone)
         if os.name == "nt":
             # VS Code writes a lowercase drive and an escaped colon; diagnostics
             # must come back under that exact URI.
@@ -866,6 +887,44 @@ def check_project(directory):
     check("project-shutdown", client.stop() == 0, "".join(client.stderr))
 
 
+def check_path_dependency_manifest(directory):
+    """The manifest of a path dependency is part of what a project is checked against.
+
+    Changing it after sprig resolve makes the lock stale, and sprig check says so. The
+    server once kept the project it had loaded, since only the root's sprig.toml and
+    sprig.lock told it to look again, and went on reporting nothing."""
+    library = directory / "dep-lib"
+    (library / "src").mkdir(parents=True)
+    manifest = library / "sprig.toml"
+    manifest.write_text('[project]\nname = "dep-lib"\nversion = "0.1.0"\nlanguage = "0.8"\nexports = ["a.spr"]\n', encoding="utf-8")
+    (library / "src/a.spr").write_text("func one() -> Int:\n    return 1\n", encoding="utf-8")
+    app = directory / "dep-app"
+    (app / "src").mkdir(parents=True)
+    (app / "sprig.toml").write_text('[project]\nname = "dep-app"\nversion = "0.1.0"\nlanguage = "0.8"\n\n'
+                                    '[[dependency]]\nname = "lib"\npath = "../dep-lib"\n', encoding="utf-8")
+    main = app / "src/main.spr"
+    main.write_text('import "@lib/a.spr" as a\nprint(a.one())\n', encoding="utf-8")
+    resolved = subprocess.run([str(SPRIG), "resolve", "--offline"], cwd=app, capture_output=True, text=True)
+    check("dependency-manifest-resolve", resolved.returncode == 0, resolved.stdout + resolved.stderr)
+    client = Client(app)
+    try:
+        initialize(client, app)
+        client.open(main, main.read_text(encoding="utf-8"))
+        check("dependency-manifest-clean", client.wait_diagnostics(main) == [])
+        manifest.write_text(manifest.read_text(encoding="utf-8").replace('"0.1.0"', '"0.2.0"'), encoding="utf-8")
+        client.notify("textDocument/didSave", {"textDocument": {"uri": uri(main)}})
+        stale = client.wait_diagnostics(main, lambda found: found != [])
+        check("dependency-manifest-change-noticed", [d["code"] for d in stale] == ["SPR-PROJECT-LOCK-STALE"]
+              and "'lib'" in stale[0]["message"], stale)
+        again = subprocess.run([str(SPRIG), "resolve", "--offline"], cwd=app, capture_output=True, text=True)
+        client.notify("textDocument/didSave", {"textDocument": {"uri": uri(main)}})
+        check("dependency-manifest-resolved-again", again.returncode == 0
+              and client.wait_diagnostics(main, lambda found: found == []) == [], again.stdout + again.stderr)
+        check("dependency-manifest-shutdown", client.stop() == 0, "".join(client.stderr))
+    finally:
+        stop_quietly(client)
+
+
 def check_signature_help(directory):
     """A live call, even without its closing paren, exposes its declaration and active argument."""
     source = '''import java.lang.Math as Math
@@ -924,6 +983,21 @@ let builder = StringBuilder()
             result = response.get("result")
             check("signature-help-" + str(version), result is not None and result["signatures"][0]["label"] == expected
                   and result["activeParameter"] == active, response)
+        # A call left open on its own line inside brackets that close further down: the
+        # bracket's own closer is in the text already and is not added a second time.
+        for version, (before, after) in enumerate([
+            ("let items = [\n    add(1, ", "\n]\n"),
+            ("print(\n    add(1, ", "\n)\n"),
+            ("let table = {\n    \"k\": add(1, ", "\n}\n"),
+            ("let nested = [\n    [\n        add(1, ", "\n    ]\n]\n"),
+        ], 30):
+            client.change(path, source + before + after, version)
+            response = client.at("textDocument/signatureHelp", path, source.count("\n") + before.count("\n"),
+                                 len(before.rsplit("\n", 1)[-1]))
+            result = response.get("result")
+            check("signature-help-inside-open-brackets-" + str(version), result is not None
+                  and result["signatures"][0]["label"] == "func add(left: Int, right: Int) -> Int"
+                  and result["activeParameter"] == 1, response)
         for version, (tail, name, minimum) in enumerate([
             ("Math.max(1, ", "max", 2),
             ("StringBuilder(", "StringBuilder", 2),
@@ -1157,6 +1231,7 @@ def main():
         check_parent_view_completion(parent_view)
         check_project(Path(temp).resolve())
         for name, suite in [("signatures", check_signature_help), ("tokens", check_semantic_tokens),
+                            ("path dependency manifest", check_path_dependency_manifest),
                             ("reference limit", check_reference_limit),
                             ("several cases", check_several_case_branch),
                             ("local var narrowing", check_local_var_narrowing),
