@@ -37,10 +37,10 @@ def inventory(root, executable=("a.spr",), import_only=("mod.spr",),
     (root / "snippets.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
 
 
-def run(root):
+def run(root, *args):
     result = subprocess.run(
         [sys.executable, str(VERIFY), "--snippets", str(root),
-         "--manifest", str(root / "snippets.json")],
+         "--manifest", str(root / "snippets.json"), *args],
         cwd=ROOT, capture_output=True, text=True, timeout=120)
     return result.returncode, result.stdout + result.stderr
 
@@ -54,6 +54,15 @@ def main():
         inventory(good)
         code, output = run(good)
         check("explicit-roles-pass", code == 0 and "2 passed, 0 failed" in output, output)
+
+        parallel = base / "parallel"
+        inventory(parallel, executable=("b.spr", "a.spr"), files={
+            "b.spr": "print(2)\n", "b.out": "3\n",
+        })
+        serial = run(parallel, "--jobs", "1")
+        concurrent = run(parallel, "--jobs", "3")
+        check("parallel-preserves-order-and-failure",
+              concurrent == serial and serial[0] == 1 and "2 passed, 1 failed" in serial[1], concurrent)
 
         missing = base / "missing-golden"
         inventory(missing)
@@ -118,7 +127,7 @@ def main():
         for failure in FAILURES:
             print(f"FAIL {failure}")
         return 1
-    print("documentation roles: 10 checks passed")
+    print("documentation roles: 11 checks passed")
     return 0
 
 

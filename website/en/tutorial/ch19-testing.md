@@ -128,6 +128,8 @@ PASS app_test.spr
 1 passed, 0 failed
 ```
 
+For independent tests, use `sprig test --jobs 4` to run up to four files at once. Results stay in path order. Tests share the project directory, so keep the default of one file at a time if they write to the same file.
+
 `--filter` matches the **file name or path**, not check names: `--filter greets` runs nothing just because a check is called `greets`. `sprig test --json` gives a machine-readable result for tools; like the project's other commands, `sprig test` needs a current `sprig.lock` (run `sprig resolve` first).
 
 ### A temporary directory per test file

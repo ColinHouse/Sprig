@@ -12,6 +12,9 @@
     "still selects it."
   ],
   "gates": {
+    "tests/adversarial/v08/check_generics.py": {},
+    "tests/adversarial/regressions/check_properties.py": {},
+    "tests/bundle/check_bundle.py": {},
     "syntax": {
       "builtin": true
     },
@@ -69,7 +72,6 @@
     "tests/project_deps/check_add_remove.py": {},
     "tests/project_deps/check_cleanup.py": {},
     "tests/registry/check_registry.py": {},
-    "tests/adversarial/v08/check_generics.py": {},
     "tests/capabilities/check_comparable.py": {},
     "tests/capabilities/check_equatable.py": {},
     "tests/adversarial/v08/check_projects.py": {},
@@ -79,7 +81,6 @@
     "tests/adversarial/regressions/check_jvm_limits.py": {},
     "tests/adversarial/regressions/check_layout_lines.py": {},
     "tests/adversarial/regressions/check_jvm_bridges.py": {},
-    "tests/adversarial/regressions/check_properties.py": {},
     "tests/adversarial/regressions/check_install_failures.py": {},
     "tests/adversarial/regressions/check_sdk_composition.py": {
       "serial": "runs scripts/package-alpha.py, which writes the SDK archive under dist/ in the repository; check_installed_sdk does the same"
@@ -106,13 +107,13 @@
       "serial": "runs scripts/refresh-locks.py, which rewrites every tracked sprig.lock in the repository and resolves each through the shared ~/.sprig caches; no other gate may read a lock while it runs"
     },
     "tests/release_hardening/check_hardening.py": {},
-    "tests/bundle/check_bundle.py": {},
     "tests/test_map/check_test_map.py": {},
     "tests/build_downloads/check_build_downloads.py": {},
     "scripts/test-grammar.py": {
       "full": false
     },
     "scripts/internal/verify-doc-snippets.py": {
+      "args": ["--jobs", "1"],
       "full": false
     },
     "scripts/internal/check-doc-outputs.py": {
@@ -148,7 +149,9 @@
     "scripts/verify.sh",
     "tests/test-map.json",
     "tests/agent_tooling/capability-test-map.json",
-    "tests/support/json_output.py"
+    "tests/support/json_output.py",
+    "tests/support/CheckBatch.java",
+    "tests/support/check_batch.py"
   ],
   "map": [
     {

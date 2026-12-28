@@ -8,6 +8,9 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "tests/support"))
+from check_batch import check_many  # noqa: E402
+
 HERE = Path(__file__).resolve().parent
 CLI = ROOT / 'bin' / ('sprig.cmd' if os.name == 'nt' else 'sprig')
 
@@ -15,6 +18,11 @@ CLI = ROOT / 'bin' / ('sprig.cmd' if os.name == 'nt' else 'sprig')
 def command(*args):
     p = subprocess.run([str(CLI), *map(str, args), '--json'], capture_output=True,
                        text=True, timeout=30)
+    return validate(p)
+
+
+def validate(p):
+    args = p.args
     assert not p.stderr, (args, p.stderr)
     data = json.loads(p.stdout)
     assert data['exitCode'] == p.returncode, (args, data)
@@ -53,11 +61,12 @@ def main():
                 print('FAIL', case['name'], str(error))
         # Every prefix is checked, including prefixes ending inside [Args]/payloads.
         source = (HERE / 'fixtures' / '3params.spr').read_text()
-        fuzz = Path(temp) / 'truncated.spr'
-        for length in range(len(source) + 1):
-            fuzz.write_text(source[:length])
+        paths = [Path(temp) / f'truncated{i}.spr' for i in range(len(source) + 1)]
+        for length, path in enumerate(paths):
+            path.write_text(source[:length], encoding='utf-8')
+        for length, proc in enumerate(check_many(paths, timeout=30, syntax_only=True)):
             try:
-                status, data = command('check', '--syntax-only', fuzz)
+                status, data = validate(proc)
                 assert status in (0, 1), data
             except (AssertionError, ValueError, subprocess.TimeoutExpired) as error:
                 failures.append('prefix-' + str(length))

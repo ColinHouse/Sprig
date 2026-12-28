@@ -11,15 +11,16 @@ Two layers:
 
 Run from any directory: python3 tests/recovery/check_recovery.py
 """
-import os
 import json
+import os
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SPRIG = ROOT / "bin" / ("sprig.cmd" if os.name == "nt" else "sprig")
+sys.path.insert(0, str(ROOT / "tests/support"))
+from check_batch import check_many  # noqa: E402
 
 INCOMPLETE = [
     "let x =\n",
@@ -106,39 +107,28 @@ def verify(name, okay, detail=""):
         print(f"FAIL {name}: {detail[:400]}")
 
 
-def check_source(name, text):
-    with tempfile.NamedTemporaryFile("w", suffix=".spr", delete=False,
-                                     dir=ROOT / "build", encoding="utf-8") as handle:
-        handle.write(text)
-        path = Path(handle.name)
+def check_result(name, proc):
+    if proc.returncode not in (0, 1):
+        verify(name, False, f"exit={proc.returncode} stderr={proc.stderr[:200]}")
+        return
     try:
-        proc = subprocess.run([SPRIG, "check", "--json", path],
-                              capture_output=True, text=True, timeout=60)
-        if proc.returncode not in (0, 1):
-            verify(name, False, f"exit={proc.returncode} stderr={proc.stderr[:200]}")
-            return False
-        try:
-            data = json.loads(proc.stdout)
-        except json.JSONDecodeError as exc:
-            verify(name, False, f"invalid JSON ({exc}) stdout={proc.stdout[:200]}")
-            return False
-        codes = [d.get("code") for d in data.get("diagnostics", [])]
-        if "SPR-JVM-INTERNAL" in codes or proc.returncode == 2:
-            verify(name, False, f"internal compiler error: {codes}")
-            return False
-        if data.get("exitCode") != proc.returncode:
-            verify(name, False, f"envelope exitCode {data.get('exitCode')} != {proc.returncode}")
-            return False
-        verify(name, True)
-        return True
-    finally:
-        path.unlink(missing_ok=True)
+        data = json.loads(proc.stdout)
+    except json.JSONDecodeError as exc:
+        verify(name, False, f"invalid JSON ({exc}) stdout={proc.stdout[:200]}")
+        return
+    codes = [d.get("code") for d in data.get("diagnostics", [])]
+    if "SPR-JVM-INTERNAL" in codes:
+        verify(name, False, f"internal compiler error: {codes}")
+        return
+    if data.get("exitCode") != proc.returncode:
+        verify(name, False, f"envelope exitCode {data.get('exitCode')} != {proc.returncode}")
+        return
+    verify(name, True)
 
 
 def main():
     (ROOT / "build").mkdir(exist_ok=True)
-    for index, source in enumerate(INCOMPLETE):
-        check_source(f"incomplete-{index:02d}", source)
+    cases = [(f"incomplete-{i:02d}", text) for i, text in enumerate(INCOMPLETE)]
 
     prefixes = 0
     for relative in FUZZ_FILES:
@@ -146,15 +136,31 @@ def main():
         lines = path.read_text(encoding="utf-8").splitlines()
         for end in range(1, len(lines) + 1):
             prefixes += 1
-            if not check_source(f"fuzz-{relative}-{end}",
-                                "\n".join(lines[:end]) + "\n"):
-                pass
+            cases.append((f"fuzz-{relative}-{end}", "\n".join(lines[:end]) + "\n"))
     for relative in EXTRA_FUZZ_FILES:
         path = ROOT / relative
         lines = path.read_text(encoding="utf-8").splitlines()
         for end in range(1, len(lines) + 1, 4):
             prefixes += 1
-            check_source(f"fuzz-extra-{relative}-{end}", "\n".join(lines[:end]) + "\n")
+            cases.append((f"fuzz-extra-{relative}-{end}", "\n".join(lines[:end]) + "\n"))
+
+    with tempfile.TemporaryDirectory(dir=ROOT / "build") as work:
+        paths = []
+        for index, (_, source) in enumerate(cases):
+            path = Path(work) / f"case{index}.spr"
+            path.write_text(source, encoding="utf-8")
+            paths.append(path)
+        results = check_many(paths, timeout=60)
+        # Compare samples across the batch with fresh CLI runs, including source locations.
+        sprig = ROOT / "bin" / ("sprig.cmd" if os.name == "nt" else "sprig")
+        for index in (0, len(INCOMPLETE), len(paths) - 1):
+            cold = subprocess.run([sprig, "check", "--json", paths[index]],
+                                  capture_output=True, text=True, encoding="utf-8", timeout=60)
+            warm = results[index]
+            verify(f"launcher-{index}", (cold.returncode, cold.stdout) == (warm.returncode, warm.stdout),
+                   cold.stdout + warm.stdout)
+        for (name, _), proc in zip(cases, results, strict=True):
+            check_result(name, proc)
 
     print(f"recovery checks: {passed} passed, {len(failed)} failed "
           f"({prefixes} truncation prefixes)")

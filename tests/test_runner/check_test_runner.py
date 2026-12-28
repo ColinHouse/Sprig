@@ -65,6 +65,28 @@ class TestRunnerContract(unittest.TestCase):
         self.assertEqual(topic["topic"], "testing")
         self.assertTrue(any("sprig test" in item for item in topic["syntax"]))
 
+    def test_parallel_jobs(self):
+        # The first file can finish only after another JVM has run.
+        files = {
+            "tests/a.spr": 'import "@std/files.spr" as files\n'
+                           'import "@std/concurrent.spr" as concurrent\n'
+                           'while not files.exists("ready"):\n    concurrent.sleep(10)\nprint("a")\n',
+            "tests/b.spr": 'import "@std/files.spr" as files\n'
+                           'files.write_utf8("ready", "yes")\nprint("b")\n',
+            "tests/c.spr": 'throw Error("boom")\n',
+        }
+        with project(files) as root:
+            result = invoke("test", "--jobs", "2", "--json", cwd=root)
+            data = payload(result)
+            self.assertEqual(result.returncode, 1, data)
+            self.assertEqual([r["name"] for r in data["tests"]], ["a.spr", "b.spr", "c.spr"])
+            self.assertEqual([r["status"] for r in data["tests"]], ["passed", "passed", "failed"])
+            self.assertEqual([r["programOutput"].strip() for r in data["tests"][:2]], ["a", "b"])
+            for args in [[], ["0"], ["-2"], ["foo"], ["2147483648"]]:
+                invalid = payload(invoke("test", "--json", "--jobs", *args, cwd=root))
+                self.assertEqual(invalid["exitCode"], 2)
+                self.assertIn("--jobs", invalid["diagnostics"][0]["message"])
+
     def test_default_discovery_order_filter_and_json(self):
         files = {
             "tests/zeta.spr": 'print("z")\n',
@@ -85,6 +107,7 @@ class TestRunnerContract(unittest.TestCase):
             self.assertEqual(data["tests"][1]["diagnostics"][0]["code"], "SPR-TYPE-NULLABLE")
             self.assertEqual(data["tests"][0]["programOutput"].replace("\r\n", "\n"), "a\n")
             self.assertEqual(payload(invoke("test", "--json", cwd=root)), data)
+            self.assertEqual(payload(invoke("test", "--jobs", "4", "--json", cwd=root)), data)
             filtered = payload(invoke("test", "--filter", "nested/", "--json", cwd=root))
             self.assertEqual(filtered["summary"], {"total": 1, "passed": 1, "failed": 0})
             self.assertEqual(filtered["tests"][0]["name"], "nested/b.spr")

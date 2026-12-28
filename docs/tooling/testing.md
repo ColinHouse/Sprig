@@ -7,7 +7,7 @@ function or throw `Error` to fail a test.
 
 ```text
 sprig resolve
-sprig test [PATH] [--filter TEXT] [--classpath PATH] [--json] [--offline]
+sprig test [PATH] [--filter TEXT] [--jobs N] [--classpath PATH] [--json] [--offline]
 ```
 
 Run the command inside a `sprig.toml` project or pass a project path. A current
@@ -43,7 +43,12 @@ Each file gets a fresh JVM and a unique temporary directory. The child runs
 with the project root as its working directory and receives
 `SPRIG_TEST_TMPDIR`; the runner removes that directory after the test. A test
 that exits nonzero, raises an uncaught error, fails checking or `javac`, or runs
-longer than 30 seconds fails. Tests currently run sequentially.
+longer than 30 seconds fails. By default, files run one at a time.
+
+Use `sprig test --jobs 4` to check and run up to four files at once. The number
+must be a positive integer. Text and JSON results stay in path order. Files
+share the project directory, so use `testing.temp_dir()` for scratch files
+and keep the default if tests depend on a shared database or a fixed port.
 
 `@std/test.spr` provides the test-specific helpers:
 

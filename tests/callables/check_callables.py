@@ -54,6 +54,27 @@ def main():
         sam.write_text('import fixture.CallableFixture as Fixture\nprint(Fixture.samResult(fn(x: Int) => x.toString() + "!"))\n')
         p=run("run",sam,"--classpath",cp)
         expect(p.returncode==0 and p.stdout=="7!\n",p.stdout+p.stderr)
+        # Evaluate even an unused callback, and only once for multiple calls.
+        sam.write_text("""import fixture.CallableFixture as Fixture
+func make() -> fn(Int) -> String:
+    print("make")
+    return fn(x: Int) => x.toString()
+
+Fixture.sam(make())
+print("between")
+print(Fixture.twice(make()))
+""")
+        p=run("run",sam,"--classpath",cp)
+        expect(p.returncode==0 and p.stdout=="make\nbetween\nmake\n78\n",p.stdout+p.stderr)
+        sam.write_text("""import fixture.CallableFixture as Fixture
+func check(a0: Int) -> Unit:
+    var callback = fn(n: Int) => "old"
+    callback = fn(n: Int) => (n + a0).toString()
+    print(Fixture.samResult(callback))
+check(3)
+""")
+        p=run("run",sam,"--classpath",cp)
+        expect(p.returncode==0 and p.stdout=="10\n",p.stdout+p.stderr)
         for name, source, message in (
             ("null-result", "let f = Fixture.badResult()\nif f != null:\n    print(f(1))\n", "non-null callable result"),
             ("null-input", "print(Fixture.nullInput(fn(s: String) => s))\n", "non-null callable argument"),

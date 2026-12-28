@@ -204,6 +204,7 @@ public final class Catalog {
         testing.put("processApi", "@std/test.spr");
         testing.put("runtimeTimeoutSeconds", 30);
         testing.put("externalClasspath", true);
+        testing.put("defaultJobs", 1);
         result.put("testRunner", testing);
         return result;
     }
