@@ -4,8 +4,50 @@ reported (and that --json output is valid schema-shaped JSON)."""
 import json
 import os
 import sys
+import tempfile
+from pathlib import Path
 
 SCHEMA_KEYS = {"code", "phase", "uri", "range", "message", "related", "suggestedEdits"}
+
+
+def check_reference_positions(check_many):
+    """A discarded inference pass must never swallow the receiver's diagnostic."""
+    prefix = """generic T:
+    class Box:
+        let x: T
+        func get() -> T:
+            return x
+
+generic T:
+    func identity(x: T) -> T:
+        return x
+
+"""
+    positions = {
+        "module": "let read = EXPR",
+        "function": "func f() -> Unit:\n    let read = EXPR",
+        "field": "class Holder:\n    let read: fn() -> Int = EXPR",
+        "method": "class Holder:\n    func f() -> Unit:\n        let read = EXPR",
+        "lambda": "let read = fn() => EXPR",
+        "inference": "let read = identity(EXPR)",
+        "branch": "let read = if true:\n    EXPR\nelse:\n    fn() => 1",
+    }
+    failed = 0
+    with tempfile.TemporaryDirectory(prefix="sprig-positions-") as folder:
+        paths = []
+        for name, template in positions.items():
+            path = Path(folder) / (name + ".spr")
+            path.write_text(prefix + template.replace("EXPR", 'Box[Int](x="bad").get') + "\n",
+                            encoding="utf-8")
+            paths.append(path)
+        for name, result in zip(positions, check_many(paths, timeout=30), strict=True):
+            data = json.loads(result.stdout)
+            codes = [d["code"] for d in data["diagnostics"]]
+            if result.returncode != 1 or codes != ["SPR-TYPE-MISMATCH"]:
+                print(f"FAIL method reference in {name}: {result.returncode} {codes}")
+                failed += 1
+    print(f"method reference positions: {len(positions) - failed} passed, {failed} failed")
+    return failed
 
 
 def main():
@@ -54,6 +96,7 @@ def main():
         else:
             failed += 1
     print(f"semantic cases: {passed} passed, {failed} failed")
+    failed += check_reference_positions(check_many)
     return 1 if failed else 0
 
 

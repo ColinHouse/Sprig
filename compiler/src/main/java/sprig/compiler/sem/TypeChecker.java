@@ -2141,13 +2141,21 @@ public final class TypeChecker {
 
     /**
      * {@code Host.method[Type](...)} or {@code receiver.method[Type](...)};
-     * arguments are written at the call site because the profile never infers
-     * Java method type variables.
+     * explicit arguments bypass inference but still need a non-null contract.
      */
     private Type checkExplicitJvmMethod(ResolvedField field, Expr.Subscript subscript, Expr.Call call) {
         List<Type> args = new ArrayList<>();
         for (sprig.compiler.ast.TypeRef ref : subscript.typeArgs) {
-            args.add(typeResolver.resolve(module, ref, activeTypeParams));
+            Type arg = typeResolver.resolve(module, ref, activeTypeParams);
+            if (arg.isNullable()) {
+                diagnostics.add(TypeRefResolver.nullableJavaArgument(arg, module, ref.span));
+            }
+            if (arg == NativeType.ERROR || arg.isNullable()) {
+                checkArgsUnchecked(call);
+                return NativeType.ERROR;
+            }
+            if (probing == 0) genericUses.javaArgument(arg, module, ref.span);
+            args.add(arg);
         }
         ResolvedCall resolved = resolvedCall(call, ResolvedCall.Kind.JVM_METHOD, null);
         resolved.receiverType = field.receiverType;
@@ -2882,6 +2890,11 @@ public final class TypeChecker {
      */
     private Type functionReference(Expr expr, Type expected) {
         if (expr.rewritten != null) {
+            // A silent pass may have built the forwarding lambda. Its body reads a
+            // hidden local, so check the initializer here in the caller's scope.
+            if (expr.rewritten instanceof Expr.Lambda lambda && lambda.boundReceiver != null) {
+                checkExpr(lambda.boundReceiver, null);
+            }
             return checkExpr(expr.rewritten, expected);
         }
         Decl.Func func = null;
@@ -5415,9 +5428,8 @@ public final class TypeChecker {
 
     /**
      * {@code explicitMethodArgs} is {@code null} for an ordinary call and a
-     * list for {@code receiver.method[Type](...)}. A method with its own type
-     * variables is only a candidate when those arguments are written; the
-     * profile never infers Java method generics.
+     * list for {@code receiver.method[Type](...)}. Written arguments must
+     * match the method's generic arity. Otherwise try inference per overload.
      */
     private Type checkJvmMethod(ResolvedField field, Expr.Call call, List<Type> explicitMethodArgs) {
         Type receiverType = field.receiverType;
@@ -5453,6 +5465,7 @@ public final class TypeChecker {
                 }
                 if (JvmMetadata.unsupportedReason(method) != null) continue;
                 int methodVariables = method.getTypeParameters().length;
+                if (explicitMethodArgs != null && methodVariables != explicitMethodArgs.size()) continue;
                 List<Type> methodArgs = explicitMethodArgs;
                 if (methodVariables > 0) {
                     if (methodArgs == null) {

@@ -929,6 +929,22 @@ if repeated != null:
         verify("run-explicit-generic", explicit.returncode == 0 and explicit.stdout == "exact\n3\n",
                f"exit={explicit.returncode} stdout={explicit.stdout!r} stderr={explicit.stderr!r}")
 
+        # The wrapper is non-null even when its type parameter is nullable.
+        _, wrapped = run_file("wrapped.spr", '''import java.util.Collections as Collections
+
+generic T:
+    class Box:
+        let value: T
+
+generic T:
+    func empty() -> Unit:
+        print(Collections.emptyList[Box[T]]())
+
+empty[String?]()
+''')
+        verify("run-explicit-sprig-wrapper", wrapped.returncode == 0 and wrapped.stdout == "[]\n",
+               f"exit={wrapped.returncode} stdout={wrapped.stdout!r} stderr={wrapped.stderr!r}")
+
         # Method type arguments are inferred when the arguments fix every type
         # variable exactly: identity(T) from its argument, pick(T, T) from two
         # arguments of one type (its recursive bound T extends Comparable<T> is

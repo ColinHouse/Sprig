@@ -1,0 +1,11 @@
+enum Mode:
+    Run
+
+generic T:
+    func select(mode: Mode) -> Int:
+        let size = match mode:
+            case Mode.Run:
+                fn(x: T?) => 1
+        return size(null)
+
+print(select[String?](Mode.Run))

@@ -41,8 +41,8 @@ final class GenericUses {
     private record Use(Decl target, List<Type> args, Module module, Span span) {
     }
 
-    /** A map literal whose key type is a type parameter of the declaration around it. */
-    private record Key(Type type, Module module, Span span) {
+    /** A type parameter used as a map key or an explicit Java method argument. */
+    private record ParameterUse(Type type, Module module, Span span) {
     }
 
     private record Instance(Decl decl, List<Type> args) {
@@ -51,7 +51,8 @@ final class GenericUses {
     /** The uses inside each generic declaration that pass its type parameters on. */
     private final Map<Decl, Set<Use>> usesIn = new IdentityHashMap<>();
     /** The map literals inside each generic declaration keyed by one of its type parameters. */
-    private final Map<Decl, Set<Key>> keysIn = new IdentityHashMap<>();
+    private final Map<Decl, Set<ParameterUse>> keysIn = new IdentityHashMap<>();
+    private final Map<Decl, Set<ParameterUse>> javaArguments = new IdentityHashMap<>();
     /** The uses in the module being checked, verified when it is done. */
     private final Set<Use> pending = new LinkedHashSet<>();
     /** What each instantiation brings in, once computed; every body it reaches is final by then. */
@@ -78,12 +79,20 @@ final class GenericUses {
         }
     }
 
+    /** A Java method argument written as T must still be non-nullable after substitution. */
+    void javaArgument(Type type, Module module, Span span) {
+        if (type instanceof TypeParameterType parameter && parameter.owner != null) {
+            javaArguments.computeIfAbsent(parameter.owner, ignored -> new LinkedHashSet<>())
+                    .add(new ParameterUse(type, module, span));
+        }
+    }
+
     /** Records a map literal at the span whose key type is a type parameter (possibly nullable). */
     void key(Type type, Module module, Span span) {
         if (type != null && type.nonNull() instanceof TypeParameterType parameter && parameter.owner != null
                 && module != null && span != null) {
             keysIn.computeIfAbsent(parameter.owner, ignored -> new LinkedHashSet<>())
-                    .add(new Key(type, module, span));
+                    .add(new ParameterUse(type, module, span));
         }
     }
 
@@ -143,7 +152,13 @@ final class GenericUses {
             for (int i = 0; i < decl.typeParams.size() && i < args.size(); i++) {
                 bindings.put(new TypeParameterType(decl, decl.typeParams.get(i)), args.get(i));
             }
-            for (Key key : keysIn.getOrDefault(decl, Set.of())) {
+            for (ParameterUse argument : javaArguments.getOrDefault(decl, Set.of())) {
+                Type actual = Substitution.apply(argument.type(), bindings);
+                if (actual.isNullable()) {
+                    out.add(TypeRefResolver.nullableJavaArgument(actual, argument.module(), argument.span()));
+                }
+            }
+            for (ParameterUse key : keysIn.getOrDefault(decl, Set.of())) {
                 Type actual = Substitution.apply(key.type(), bindings).nonNull();
                 if (actual == NativeType.FLOAT || actual == NativeType.FLOAT32) {
                     out.add(Diagnostic.error(Codes.NUM_CONVERSION, Phase.TYPE, TypeRefResolver.FLOAT_MAP_KEY,

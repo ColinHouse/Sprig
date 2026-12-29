@@ -92,7 +92,7 @@ public final class Main {
         System.exit(exit);
     }
 
-    private static int dispatch(String[] args) throws IOException, InterruptedException {
+    static int dispatch(String[] args) throws IOException, InterruptedException {
         if (args.length == 0) { usage(System.out); return 2; }
         if (args[0].equals("help") || args[0].equals("--help") || args[0].equals("-h")) return help(args);
         if (args[0].equals("version") || args[0].equals("--version")) {
@@ -815,7 +815,7 @@ public final class Main {
 
     // ------------------------------------------------------------------
 
-    static int check(String[] args) throws IOException {
+    private static int check(String[] args) throws IOException {
         Options options = Options.parse(args, 1);
         Diagnostics diagnostics = new Diagnostics();
         int prepared = prepare(options, diagnostics, "check");

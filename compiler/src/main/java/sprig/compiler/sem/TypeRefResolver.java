@@ -280,10 +280,7 @@ public final class TypeRefResolver {
             Type arg = resolve(module, argRef, typeParams, false);
             sprig.compiler.diag.Span argSpan = argRef != null && argRef.span != null ? argRef.span : span;
             if (arg.isNullable()) {
-                diagnostics.add(Diagnostic.error(Codes.GENERIC_NULLABLE, Phase.TYPE,
-                        "Java type argument '" + arg.display()
-                                + "' is nullable; Java generic arguments carry no null contract",
-                        module.uri, argSpan));
+                diagnostics.add(nullableJavaArgument(arg, module, argSpan));
                 return null;
             }
             if (!namesTypeParameter(argRef, typeParams) && !representableJavaArgument(arg)) {
@@ -299,6 +296,13 @@ public final class TypeRefResolver {
             args.add(arg);
         }
         return args;
+    }
+
+    static Diagnostic nullableJavaArgument(Type arg, Module module, sprig.compiler.diag.Span span) {
+        return Diagnostic.error(Codes.GENERIC_NULLABLE, Phase.TYPE,
+                "Java type argument '" + arg.display()
+                        + "' is nullable; Java generic arguments carry no null contract",
+                module.uri, span);
     }
 
     /** Simple class/interface bounds only; recursive or intersection bounds are rejected. */
@@ -678,6 +682,8 @@ public final class TypeRefResolver {
         else if (expr instanceof Expr.MapLit m) {
             for (Expr e : m.keys) collectExpr(e, refs);
             for (Expr e : m.values) collectExpr(e, refs);
+        } else if (expr instanceof Expr.Match m) {
+            collectStatements(List.of(m.cases), refs);
         } else if (expr instanceof Expr.If i) {
             for (int k = 0; k < i.conditions.size(); k++) {
                 collectExpr(i.conditions.get(k), refs);
