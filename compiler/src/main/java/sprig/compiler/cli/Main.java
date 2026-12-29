@@ -55,7 +55,7 @@ import sprig.runtime.SprigRuntime;
  * <pre>
  *   sprig check file.spr [--json] [--syntax-only]
  *   sprig run file.spr [--json] [--keep] [--no-cache] [-- args...]
- *   sprig test [PATH] [--filter TEXT] [--classpath PATH] [--json] [--offline]
+ *   sprig test [PATH] [--filter TEXT] [--jobs N] [--classpath PATH] [--json] [--offline]
  *   sprig build file.spr [-d outDir]
  *   sprig explain SPR-CODE
  * </pre>
@@ -133,7 +133,7 @@ public final class Main {
         out.println();
         out.println("  check [file.spr] [--bin NAME] [--json] [--syntax-only]   parse and type-check (every bin when a project has no entry)");
         out.println("  run   [file.spr] [--bin NAME] [--json] [--keep] [--no-cache] [--stacktrace] [-- a b] compile and execute on the JVM");
-        out.println("  test [PATH] [--filter TEXT] [--classpath PATH] [--json] [--offline] run project tests and compile-fail fixtures");
+        out.println("  test [PATH] [--filter TEXT] [--jobs N] [--classpath PATH] [--json] [--offline] run project tests and compile-fail fixtures");
         out.println("  build [file.spr] [--bin NAME] [-d dir] [--emit-java-only] [--json] emit Java sources + .class files");
         out.println("  build [file.spr] [--bin NAME] [-d dir] --emit-java-only --with-runtime [--json] Java sources with their own copy of the runtime");
         out.println("  build [file.spr] [--bin NAME] [-d dir] --bundle [--archive] [--json] also write a self-contained bundle (own Java runtime)");
@@ -815,7 +815,7 @@ public final class Main {
 
     // ------------------------------------------------------------------
 
-    private static int check(String[] args) throws IOException {
+    static int check(String[] args) throws IOException {
         Options options = Options.parse(args, 1);
         Diagnostics diagnostics = new Diagnostics();
         int prepared = prepare(options, diagnostics, "check");

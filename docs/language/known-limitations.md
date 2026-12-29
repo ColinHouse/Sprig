@@ -168,8 +168,8 @@ by the historical design kit in `docs/history/design-kit/`.
   aggressive wrapping. See [formatter](../tooling/formatter.md) for file safety and
   comment indentation policy. Editors can request the same formatting through
   `sprig lsp`.
-- `sprig test` is a sequential project runner for ordinary `.spr` programs.
-  It has a fixed 30-second runtime timeout and no parallel execution, watch
+- `sprig test` runs ordinary `.spr` files one at a time unless you pass `--jobs N`.
+  It has a fixed 30-second runtime timeout and no watch
   mode, coverage, snapshots or test-function discovery. It requires a current
   lockfile and checks negative fixtures by diagnostic code, not message. See
   [testing](../tooling/testing.md) for its JSON and temporary directory contracts.

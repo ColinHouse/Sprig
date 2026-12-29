@@ -15,10 +15,13 @@ gate instead of silently choosing a role. Deleting an executable oracle can
 therefore never downgrade runtime coverage to a static check.
 """
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
 import subprocess
 import sys
+
+import gate_runner
 
 ROOT = Path(__file__).resolve().parents[2]
 SPRIG = ROOT / "bin" / ("sprig.cmd" if sys.platform == "win32" else "sprig")
@@ -30,6 +33,14 @@ def run_sprig(*args: str) -> subprocess.CompletedProcess:
     return subprocess.run(
         [str(SPRIG), *args], capture_output=True, text=True, cwd=ROOT
     )
+
+
+def run_all(jobs, commands):
+    """Keep each JVM isolated and consume its output in submission order."""
+    with ThreadPoolExecutor(max_workers=jobs) as pool:
+        pending = [(label, pool.submit(run_sprig, *command)) for label, command in commands]
+        for label, future in pending:
+            yield label, future.result()
 
 
 def display(path: Path) -> str:
@@ -68,7 +79,11 @@ def main() -> int:
                         help="snippet root (default: website/snippets)")
     parser.add_argument("--manifest", type=Path,
                         help="role manifest (default: <snippets>/snippets.json)")
+    parser.add_argument("--jobs", type=int, default=gate_runner.default_jobs(),
+                        help="concurrent snippets (default: SPRIG_TEST_JOBS or up to 8 CPUs)")
     args = parser.parse_args()
+    if args.jobs < 1:
+        parser.error("--jobs must be at least 1")
     snippets_root = args.snippets.resolve()
     manifest_path = (args.manifest or (snippets_root / "snippets.json")).resolve()
 
@@ -89,6 +104,7 @@ def main() -> int:
             failures.append(f"stale manifest entry: {entry}")
 
     passed = 0
+    commands = []
     for entry in sorted(executable):
         snippet = actual.get(entry)
         if snippet is None:
@@ -98,7 +114,8 @@ def main() -> int:
         if not expected_path.is_file():
             failures.append(f"missing oracle: {relative} (executable snippet)")
             continue
-        proc = run_sprig("run", str(snippet))
+        commands.append(((relative, expected_path), ("run", str(snippet))))
+    for (relative, expected_path), proc in run_all(args.jobs, commands):
         actual_output = proc.stdout
         expected_output = expected_path.read_text(encoding="utf-8")
         if proc.returncode == 0 and actual_output == expected_output:
@@ -114,6 +131,7 @@ def main() -> int:
             if proc.stderr:
                 print(proc.stderr, end="")
 
+    commands = []
     for entry in sorted(import_only):
         snippet = actual.get(entry)
         if snippet is None:
@@ -122,7 +140,8 @@ def main() -> int:
         if snippet.with_suffix(".out").exists():
             failures.append(f"import-only snippet has an oracle: {relative}")
             continue
-        proc = run_sprig("check", str(snippet))
+        commands.append((relative, ("check", str(snippet))))
+    for relative, proc in run_all(args.jobs, commands):
         if proc.returncode == 0:
             passed += 1
             print(f"pass check {relative} (import-only)")
@@ -130,6 +149,7 @@ def main() -> int:
             failures.append(f"check {relative}")
             print(proc.stdout, end="")
 
+    commands = []
     for entry in sorted(compile_fail):
         snippet = actual.get(entry)
         if snippet is None:
@@ -151,7 +171,8 @@ def main() -> int:
             failures.append(f"invalid diagnostic oracle: {display(expected_path)} ({error})")
             continue
 
-        proc = run_sprig("check", "--json", str(snippet))
+        commands.append(((relative, expected_codes), ("check", "--json", str(snippet))))
+    for (relative, expected_codes), proc in run_all(args.jobs, commands):
         if proc.returncode == 0:
             failures.append(f"expected compilation failure: {relative}")
             continue

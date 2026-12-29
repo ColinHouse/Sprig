@@ -12,6 +12,9 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.stream.Stream;
 import sprig.compiler.Compilation;
 import sprig.compiler.Compiler;
@@ -40,7 +43,7 @@ public final class TestCommand {
 
     private TestCommand() {}
 
-    private record Options(Path path, String filter, List<String> classpath,
+    private record Options(Path path, String filter, int jobs, List<String> classpath,
                            boolean json, boolean offline, String error) {}
     private record Case(Path source, String name, String mode) {}
     private record Expectation(Set<String> codes, boolean exact) {}
@@ -108,16 +111,36 @@ public final class TestCommand {
         int passed = 0;
         int failed = 0;
         boolean runnerError = false;
-        for (Case test : cases) {
-            Outcome outcome = test.mode.equals("compile_fail")
-                    ? compileFail(test, graph) : runProgram(test, graph, project.root);
-            if (outcome.status.equals("passed")) passed++;
-            else {
-                failed++;
-                if (outcome.status.equals("error")) runnerError = true;
+        // Resolve dependencies and configure the classpath once, before starting workers.
+        // Submit in discovery order and consume in that order, even if a later file finishes first.
+        int workers = Math.min(options.jobs, cases.size());
+        try (var pool = workers > 1 ? Executors.newFixedThreadPool(workers) : null) {
+            List<Future<Outcome>> pending = new ArrayList<>();
+            if (pool != null) {
+                for (Case test : cases) pending.add(pool.submit(() -> execute(test, graph, project.root)));
             }
-            rows.add(row(test, outcome));
-            if (!options.json) printHuman(test, outcome);
+            for (int i = 0; i < cases.size(); i++) {
+                Case test = cases.get(i);
+                Outcome outcome;
+                try {
+                    outcome = pool == null ? execute(test, graph, project.root) : pending.get(i).get();
+                } catch (ExecutionException e) {
+                    pool.shutdownNow();
+                    if (e.getCause() instanceof IOException io) throw io;
+                    if (e.getCause() instanceof InterruptedException interrupted) throw interrupted;
+                    throw new IllegalStateException("Cannot run " + test.name, e.getCause());
+                } catch (InterruptedException e) {
+                    if (pool != null) pool.shutdownNow();
+                    throw e;
+                }
+                if (outcome.status.equals("passed")) passed++;
+                else {
+                    failed++;
+                    if (outcome.status.equals("error")) runnerError = true;
+                }
+                rows.add(row(test, outcome));
+                if (!options.json) printHuman(test, outcome);
+            }
         }
         int exit = runnerError ? 2 : failed == 0 ? 0 : 1;
         Map<String, Object> summary = new LinkedHashMap<>();
@@ -137,9 +160,15 @@ public final class TestCommand {
         return exit;
     }
 
+    private static Outcome execute(Case test, DependencyResolver.Result graph, Path projectRoot)
+            throws IOException, InterruptedException {
+        return test.mode.equals("compile_fail") ? compileFail(test, graph) : runProgram(test, graph, projectRoot);
+    }
+
     private static Options parse(String[] args) {
         Path path = null;
         String filter = null;
+        int jobs = 1;
         List<String> classpath = new ArrayList<>();
         boolean json = false;
         boolean offline = false;
@@ -148,6 +177,18 @@ public final class TestCommand {
             switch (args[i]) {
                 case "--json" -> json = true;
                 case "--offline" -> offline = true;
+                case "--jobs" -> {
+                    if (i + 1 >= args.length || args[i + 1].startsWith("--")) {
+                        error = "--jobs requires a positive integer";
+                    } else {
+                        try {
+                            jobs = Integer.parseInt(args[++i]);
+                            if (jobs < 1) error = "--jobs requires a positive integer";
+                        } catch (NumberFormatException e) {
+                            error = "--jobs requires a positive integer";
+                        }
+                    }
+                }
                 case "--filter" -> {
                     if (i + 1 >= args.length || args[i + 1].startsWith("--"))
                         error = "--filter requires text";
@@ -176,7 +217,7 @@ public final class TestCommand {
                 }
             }
         }
-        return new Options(path, filter, List.copyOf(classpath), json, offline, error);
+        return new Options(path, filter, jobs, List.copyOf(classpath), json, offline, error);
     }
 
     private static List<Case> discover(Path target, Path testsRoot, String filter) throws IOException {

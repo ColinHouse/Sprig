@@ -3,7 +3,6 @@
 reported (and that --json output is valid schema-shaped JSON)."""
 import json
 import os
-import subprocess
 import sys
 
 SCHEMA_KEYS = {"code", "phase", "uri", "range", "message", "related", "suggestedEdits"}
@@ -14,12 +13,11 @@ def main():
     cases_path = os.path.join(root, "tests", "semantics", "cases.json")
     with open(cases_path, encoding="utf-8") as handle:
         cases = json.load(handle)
-    sprig = os.path.join(root, "bin", "sprig.cmd" if os.name == "nt" else "sprig")
+    sys.path.insert(0, os.path.join(root, "tests", "support"))
+    from check_batch import check_many
+    paths = [os.path.join(root, "tests", "semantics", case["file"]) for case in cases]
     passed = failed = 0
-    for case in cases:
-        path = os.path.join(root, "tests", "semantics", case["file"])
-        proc = subprocess.run([sprig, "check", "--json", path],
-                              capture_output=True, text=True)
+    for case, proc in zip(cases, check_many(paths, timeout=60), strict=True):
         try:
             data = json.loads(proc.stdout)
         except json.JSONDecodeError:
@@ -27,6 +25,10 @@ def main():
             failed += 1
             continue
         diagnostics = data.get("diagnostics", [])
+        if proc.returncode != 1 or data.get("exitCode") != proc.returncode:
+            print(f"FAIL {case['file']}: expected check failure, got {proc.returncode}")
+            failed += 1
+            continue
         codes = {d.get("code") for d in diagnostics}
         schema_ok = True
         for diagnostic in diagnostics:

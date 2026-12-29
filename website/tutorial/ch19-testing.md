@@ -128,6 +128,8 @@ PASS app_test.spr
 1 passed, 0 failed
 ```
 
+如果各文件互不依赖，用 `sprig test --jobs 4` 可以同时跑最多四个文件。结果仍按路径排序。测试共用项目目录，如果都要写同一个文件，就保持默认的逐个运行方式。
+
 `--filter` 匹配的是**文件名或路径**，不是检查名：`--filter greets` 不会因为检查名叫 `greets` 而跑任何文件。`sprig test --json` 输出机器可读的结果，给以后要用的工具；`sprig test` 和项目里的其他命令一样，需要一份最新的 `sprig.lock`（先 `sprig resolve`）。
 
 ### 每个测试文件的临时目录

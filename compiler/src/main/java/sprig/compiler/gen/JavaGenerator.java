@@ -2709,11 +2709,14 @@ public final class JavaGenerator {
                 params.append(", ");
                 names.append(", ");
             }
-            params.append(javaSourceType(samParams[i], local)).append(" a").append(i);
-            names.append('a').append(i);
+            String name = freshTemp("arg");
+            params.append(javaSourceType(samParams[i], local)).append(" ").append(name);
+            names.append(name);
         }
         params.append(')');
-        String invoke = "(" + emitExpr(arg) + ").apply(" + names + ")";
+        // The argument is evaluated once at the call, even if Java never calls the adapter.
+        String callback = freshTemp("callback");
+        String invoke = callback + ".apply(" + names + ")";
         FunctionType expected = sprig.compiler.sem.JavaTypes.javaCallable(generic, raw, member.bindings);
         if (expected != null && arg.type != null && arg.type.nonNull() instanceof FunctionType actual
                 && sprig.compiler.sem.TypeChecker.narrowsToInt32(expected.result, actual.result)) {
@@ -2721,7 +2724,9 @@ public final class JavaGenerator {
             invoke = runtime + ".NumericOps.toInt32Exact(" + invoke + ")";
         }
         String body = sam.getReturnType() == void.class ? "{ " + invoke + "; }" : "{ return " + invoke + "; }";
-        return "(" + params + " -> " + body + ")";
+        return runtime + ".SprigRuntime.<" + boxedJavaType(arg.type.nonNull()) + ", "
+                + javaSourceType(generic, member.bindings) + ">bind(" + emitExpr(arg) + ", " + callback + " -> "
+                + params + " -> " + body + ")";
     }
 
     /** Java source spelling of a reflected type with the given variable bindings. */
