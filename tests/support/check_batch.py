@@ -1,4 +1,4 @@
-"""Run a corpus of independent check --json calls in one test-only JVM."""
+"""Run a corpus of independent CLI calls in one test-only JVM."""
 import os
 from pathlib import Path
 import subprocess
@@ -8,6 +8,18 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def check_many(paths, *, timeout, syntax_only=False):
+    flags = ["--syntax-only"] if syntax_only else []
+    return command_many([["check", *flags, path] for path in paths], timeout=timeout)
+
+
+def command_many(commands, *, timeout):
+    """Run ordered --json commands. Program execution still uses a fresh child JVM."""
+    lines = []
+    for command in commands:
+        args = [*map(str, command), "--json"]
+        if any(any(c in arg for c in "\r\n\0") for arg in args):
+            raise ValueError("batch arguments cannot contain line breaks or NUL")
+        lines.append("\0".join(args) + "\n")
     build = ROOT / "build"
     classpath = os.pathsep.join(map(str, [build / "sprig-compiler.jar",
                                          build / "deps/*", build / "deps/resolver/*"]))
@@ -18,16 +30,14 @@ def check_many(paths, *, timeout, syntax_only=False):
                 "-Xlog:disable", "-Xlog:all=warning:stderr", "-XX:+DisplayVMOutputToStderr",
                 f"-Dsprig.home={ROOT}", "-cp", classes + os.pathsep + classpath,
                 "sprig.compiler.cli.CheckBatch", str(timeout)]
-        if syntax_only:
-            args.append("--syntax-only")
         # Also bound the whole process in case it stalls outside a check.
-        result = subprocess.run(args, input="".join(f"{p}\n" for p in paths),
+        result = subprocess.run(args, input="".join(lines),
                                 capture_output=True, text=True, encoding="utf-8",
-                                timeout=max(120, timeout * 2))
+                                timeout=max(120, timeout * 2, len(commands) * 2))
         if result.returncode or result.stderr:
-            raise AssertionError(f"check batch exited {result.returncode}: {result.stderr}")
+            raise AssertionError(f"CLI batch exited {result.returncode}: {result.stderr}")
         fields = result.stdout.split("\0")
-        if len(fields) != 2 * len(paths) + 1 or fields[-1]:
-            raise AssertionError(f"expected {len(paths)} check results, got {len(fields) // 2}")
-        return [subprocess.CompletedProcess(["check", path], int(status), output, "")
-                for path, output, status in zip(paths, fields[:-1:2], fields[1::2], strict=True)]
+        if len(fields) != 2 * len(commands) + 1 or fields[-1]:
+            raise AssertionError(f"expected {len(commands)} command results, got {len(fields) // 2}")
+        return [subprocess.CompletedProcess([*command, "--json"], int(status), output, "")
+                for command, output, status in zip(commands, fields[:-1:2], fields[1::2], strict=True)]

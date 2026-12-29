@@ -100,7 +100,7 @@ The tables below group the codes by prefix. Each line says only when the code ap
 | `SPR-TYPE-FUNCTION-ARITY` | Function types and lambdas support zero to three explicitly typed parameters. |
 | `SPR-TYPE-GENERIC-ARGS-REQUIRED` | A generic call or constructor needs written `[Type]` arguments: the arguments do not say what a type parameter is, or two of them disagree. |
 | `SPR-TYPE-GENERIC-ARITY` | A generic declaration was used with the wrong number of type arguments; supply every parameter in declaration order. |
-| `SPR-TYPE-GENERIC-NULLABLE` | This type parameter is used with `?` in the declaration, so its argument must be non-nullable. |
+| `SPR-TYPE-GENERIC-NULLABLE` | Supply a non-nullable type argument for a Java class or method, or for a Sprig parameter used with `?`. |
 | `SPR-TYPE-INFER` | The type cannot be inferred without an annotation. |
 | `SPR-TYPE-MISMATCH` | The expected and actual types are not compatible. |
 | `SPR-TYPE-NOT-CALLABLE` | The callee is not callable, or a method name was used as a value. |

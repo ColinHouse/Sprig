@@ -3,19 +3,21 @@
 from pathlib import Path
 import json
 import random
-import subprocess
 import sys
 import tempfile
 ROOT = Path(__file__).resolve().parents[3]
-SPRIG = ROOT/'bin'/('sprig.cmd' if sys.platform == 'win32' else 'sprig')
+sys.path.insert(0, str(ROOT / "tests/support"))
+from check_batch import command_many  # noqa: E402
+
 SEEDS = (9282026, 314159)
 
-def call(command, file):
-    result = subprocess.run([str(SPRIG), command, str(file), '--json'], text=True, capture_output=True, timeout=35)
-    assert result.stdout, (command, file, result.returncode, result.stderr)
+
+def validate(result):
+    assert result.stdout, (result.args, result.returncode, result.stderr)
     data = json.loads(result.stdout)
     assert not result.stderr and result.returncode == data['exitCode'], result
     return result.returncode, data
+
 
 def expression(rng, depth):
     if depth == 0:
@@ -30,6 +32,8 @@ def main():
     programs = comparisons = 0
     with tempfile.TemporaryDirectory(prefix='sprig-properties-') as work:
         work = Path(work)
+        valid = {}
+        invalid = {}
         for seed in SEEDS:
             rng = random.Random(seed)
             for number in range(12):
@@ -52,15 +56,7 @@ def main():
                 expected = f'input\n{selected}\n{values[selected][1]+7}\n'
                 for form, source in [('expression',expr), ('statement',stmt)]:
                     path = work/f'{seed}-{number}-{form}.spr'; path.write_text(source)
-                    rc, data = call('run', path)
-                    assert rc == 0 and data.get('programOutput','').replace('\r\n','\n') == expected, (seed, number, form, source, data)
-                    comparisons += 1
-                    rc, formatted = call('fmt', path); assert rc == 0, formatted
-                    canonical = path.read_bytes()
-                    rc, formatted = call('fmt', path); assert rc == 0 and canonical == path.read_bytes(), formatted
-                    rc, data = call('run', path)
-                    assert rc == 0 and data.get('programOutput','').replace('\r\n','\n') == expected, (seed, number, form, data)
-                    comparisons += 1
+                    valid[path] = expected
                 # Delete a case even when it is never selected by this run:
                 # static exhaustiveness must not depend on the runtime value.
                 missing = branches[-1]
@@ -68,11 +64,30 @@ def main():
                 for k, line in enumerate(lines):
                     if line.startswith(f'    case Value.C{missing} '):
                         del lines[k:k+2]; break
-                bad = work/'missing.spr'; bad.write_text(''.join(lines))
-                rc, data = call('check', bad)
-                code = 'SPR-MATCH-NONEXHAUSTIVE' if n > 1 else 'SPR-SYNTAX-ERROR'
-                assert rc == 1 and any(d['code'] == code for d in data['diagnostics']), (seed, number, data)
+                bad = work/f'{seed}-{number}-missing.spr'
+                bad.write_text(''.join(lines))
+                invalid[bad] = 'SPR-MATCH-NONEXHAUSTIVE' if n > 1 else 'SPR-SYNTAX-ERROR'
                 programs += 1
-            print(f'seed {seed}: 12 cases passed', flush=True)
+
+        # Preserve run -> fmt -> snapshot -> fmt -> run for every generated file.
+        # A batch reuses the compiler process, never the program's JVM.
+        first = [[mode, path] for path in valid for mode in ('run', 'fmt')]
+        first.extend(['check', path] for path in invalid)
+        second = [[mode, path] for path in valid for mode in ('fmt', 'run')]
+        for commands in (first, second):
+            for (mode, path), result in zip(commands, command_many(commands, timeout=35), strict=True):
+                rc, data = validate(result)
+                if mode == 'check':
+                    assert rc == 1 and any(d['code'] == invalid[path] for d in data['diagnostics']), (path, data)
+                elif mode == 'fmt':
+                    assert rc == 0, (path, data)
+                else:
+                    assert rc == 0 and data.get('programOutput', '').replace('\r\n', '\n') == valid[path], (path, path.read_text(), data)
+                    comparisons += 1
+            if commands is first:
+                canonical = {path: path.read_bytes() for path in valid}
+            else:
+                for path in valid:
+                    assert canonical[path] == path.read_bytes(), path
     print(f'{programs} seeded variants/expression trees, {comparisons} exact JVM comparisons; 24 missing-case rejections')
 if __name__ == '__main__': main()

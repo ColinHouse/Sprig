@@ -100,7 +100,7 @@ Bad:
 | `SPR-TYPE-FUNCTION-ARITY` | 函数类型和 lambda 只支持 0 到 3 个带类型的参数。 |
 | `SPR-TYPE-GENERIC-ARGS-REQUIRED` | 泛型调用或构造需要写出 `[类型]`：实参说不清某个类型参数，或者两个实参说法矛盾。 |
 | `SPR-TYPE-GENERIC-ARITY` | 泛型声明的类型实参个数不对；按声明顺序全部给出。 |
-| `SPR-TYPE-GENERIC-NULLABLE` | 这个类型参数在声明里带 `?` 使用，所以它的实参必须非空。 |
+| `SPR-TYPE-GENERIC-NULLABLE` | Java 类和方法的类型实参必须非空。Sprig 声明里带 `?` 使用的类型参数也要求实参非空。 |
 | `SPR-TYPE-INFER` | 不给标注就无法推断类型。 |
 | `SPR-TYPE-MISMATCH` | 期望类型和实际类型不兼容。 |
 | `SPR-TYPE-NOT-CALLABLE` | 被调用的东西不可调用，或者把方法名当成了值。 |

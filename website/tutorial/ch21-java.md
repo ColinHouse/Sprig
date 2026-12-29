@@ -134,7 +134,7 @@ SPR-TYPE-NULLABLE [TYPE] main.spr:5:11: Nullable value is not accepted by Java p
 ```
 
 - `Integer.toBinaryString(n)` 要 `int`，`n` 字面上是 `Int` 变量。这种"放得进 32 位"的收窄会自动做，并在运行时检查范围。
-- `Collections.nCopies[String](n, "ab")` 用 `n` 做数量，这里泛型的返回类型参数 `[String]` 要自己写出来（编译器没法从一个 `String` 实参反推出元素类型）。
+- `Collections.nCopies[String](n, "ab")` 的元素类型也能从 `"ab"` 推出来，可以省略 `[String]`。像 `Collections.emptyList[String]()` 这样没有实参的调用，就得写出元素类型。Java 方法的类型实参必须非空，普通方法如 `Math.max(3, 5)` 不接受类型实参。
 - `Math.abs(big)` 里 `big` 是 `4294967296`，超出 32 位。Java 里 `abs` 有 `long` 重载，Sprig 优先选它，因为 `Int` 正好是 `long`，不需要收窄，于是原样打印。
 - 最后一行 `Float` 不会自动变成 `float`。`ratio.toFloat32Lossy()` 明确地说"允许舍入"，才得到 Java 的 `float`。
 

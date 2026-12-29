@@ -735,8 +735,9 @@ public final class Explanations {
                 out.put("relatedCodes", List.of(Codes.TYPE_NOT_CALLABLE, Codes.NAME_UNRESOLVED));
             }
             case Codes.GENERIC_NULLABLE -> {
-                out.put("whyMatters", "A type parameter declared with '?' must be instantiated with a non-nullable type.");
-                out.put("commonCauses", List.of("A nullable type argument was supplied for a '?'-declared parameter."));
+                out.put("whyMatters", "Java type arguments carry no null contract. A Sprig declaration that uses T? already specifies where null is allowed.");
+                out.put("commonCauses", List.of("A nullable type argument was supplied for a '?'-declared parameter.",
+                        "A Java class or method was given a nullable type argument."));
                 out.put("safeFixes", List.of("Pass the non-nullable form: Box[String] instead of Box[String?].",
                         "Declare the parameter without '?' if nullable arguments should be allowed."));
                 out.put("relatedCodes", List.of(Codes.TYPE_NULL, Codes.GENERIC_ARITY));

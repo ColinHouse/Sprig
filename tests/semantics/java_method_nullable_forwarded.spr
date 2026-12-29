@@ -1,0 +1,11 @@
+import java.util.Collections as Collections
+
+generic T:
+    func forward() -> Unit:
+        empty[T]()
+
+generic U:
+    func empty() -> Unit:
+        print(Collections.emptyList[U]())
+
+forward[String?]()

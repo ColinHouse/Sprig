@@ -134,7 +134,7 @@ Three kinds of result come without a question mark:
 ```
 
 - `Integer.toBinaryString(n)` wants an `int`, and `n` is an `Int` variable. That narrowing happens automatically when the value fits in 32 bits, with a runtime range check.
-- `Collections.nCopies[String](n, "ab")` uses `n` as the count; the generic return type argument `[String]` has to be written, because the compiler cannot infer it from a `String` argument.
+- You can omit `[String]` in `Collections.nCopies[String](n, "ab")` because `"ab"` gives the element type. With no arguments to infer it from, write `Collections.emptyList[String]()`. Java methods require non-nullable type arguments. Non-generic methods such as `Math.max(3, 5)` take none.
 - `Math.abs(big)` where `big` is `4294967296`, out of 32-bit range: Java has a `long` overload and Sprig prefers it, because `Int` is exactly `long` and needs no narrowing, so the number prints unchanged.
 - The last line: `Float` never becomes `float` by itself. `ratio.toFloat32Lossy()` says explicitly "rounding is fine", producing Java's `float`.
 

@@ -9,7 +9,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests/support"))
-from check_batch import check_many  # noqa: E402
+from check_batch import check_many, command_many  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 CLI = ROOT / 'bin' / ('sprig.cmd' if os.name == 'nt' else 'sprig')
@@ -35,22 +35,37 @@ def main():
     failures = []
     rows = json.loads((HERE / 'cases.json').read_text())
     with tempfile.TemporaryDirectory(prefix='sprig-v08-regression-') as temp:
+        commands = []
         for case in rows:
+            source = HERE / 'fixtures' / (case['name'] + '.spr')
+            commands.append(['check', source])
+            commands.append(['build', source, '-d', Path(temp) / case['name']])
+            if 'output' in case or 'runtimeMessage' in case:
+                commands.append(['run', source])
+        results = command_many(commands, timeout=30)
+        # Compare a successful build, a rejected check and a child run to fresh CLI processes.
+        for mode, code in [('check', 1), ('build', 0), ('run', 0)]:
+            index = next(i for i, args in enumerate(commands)
+                         if args[0] == mode and results[i].returncode == code)
+            args = commands[index]
+            assert validate(results[index]) == command(*args), args
+        offset = 0
+        for case in rows:
+            width = 3 if 'output' in case or 'runtimeMessage' in case else 2
+            group = results[offset:offset + width]
+            offset += width
             try:
-                source = HERE / 'fixtures' / (case['name'] + '.spr')
-                for mode in ('check', 'build'):
-                    args = [mode, source]
-                    if mode == 'build': args += ['-d', Path(temp) / case['name']]
-                    status, data = command(*args)
+                for proc in group[:2]:
+                    status, data = validate(proc)
                     if 'code' in case:
                         assert status == 1 and case['code'] in [d['code'] for d in data['diagnostics']], data
                     else:
                         assert status == 0 and data['diagnostics'] == [], data
                 if 'output' in case:
-                    status, data = command('run', source)
+                    status, data = validate(group[2])
                     assert status == 0 and data.get('programOutput', '').replace('\r\n', '\n') == case['output'], data
                 elif 'runtimeMessage' in case:
-                    status, data = command('run', source)
+                    status, data = validate(group[2])
                     assert status == 1 and any(d['code'] == 'SPR-RUNTIME-EXCEPTION'
                             and d['phase'] == 'RUNTIME' and case['runtimeMessage'] in d['message']
                             for d in data['diagnostics']), data

@@ -1,0 +1,11 @@
+enum Mode:
+    Run
+
+generic T:
+    func make(mode: Mode) -> Int:
+        let size = match mode:
+            case Mode.Run:
+                fn(m: Map[T, String]) => m.size()
+        return 1
+
+let f = make[Float](Mode.Run)

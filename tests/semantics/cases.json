@@ -989,5 +989,10 @@
   {"file": "list_map_unit_callback.spr", "expected_diagnostic": "SPR-TYPE-MISMATCH", "status": "implemented", "source": "#294: the callback of map returns a value"},
   {"file": "local_self_initializer.spr", "expected_diagnostic": "SPR-NAME-FORWARD-REFERENCE", "status": "implemented", "source": "#294: a local read in its own initializer"},
   {"file": "nested_index_unknown.spr", "expected_diagnostic": "SPR-NAME-UNRESOLVED", "status": "implemented", "source": "#294: an index inside an index is an expression"},
-  {"file": "index_unknown_name.spr", "expected_diagnostic": "SPR-NAME-UNRESOLVED", "status": "implemented", "source": "#294: an unknown name as an index passed the check"}
+  {"file": "index_unknown_name.spr", "expected_diagnostic": "SPR-NAME-UNRESOLVED", "status": "implemented", "source": "#294: an unknown name as an index passed the check"},
+  {"file": "match_generic_nullable.spr", "expected_diagnostic": "SPR-TYPE-GENERIC-NULLABLE", "status": "implemented", "source": "#294: validate written type arguments"},
+  {"file": "match_generic_map.spr", "expected_diagnostic": "SPR-NUM-CONVERSION", "status": "implemented", "source": "#294: validate written type arguments"},
+  {"file": "java_method_nullable.spr", "expected_diagnostic": "SPR-TYPE-GENERIC-NULLABLE", "status": "implemented", "source": "#294: validate written type arguments"},
+  {"file": "java_method_not_generic.spr", "expected_diagnostic": "SPR-JVM-MEMBER", "status": "implemented", "source": "#294: validate written type arguments"},
+  {"file": "java_method_nullable_forwarded.spr", "expected_diagnostic": "SPR-TYPE-GENERIC-NULLABLE", "status": "implemented", "source": "#294: a Java method type argument supplied through another generic function"}
 ]

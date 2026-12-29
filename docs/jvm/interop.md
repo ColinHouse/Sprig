@@ -205,7 +205,10 @@ let first = values.get(0)          # String?
 ```
 
 `Box[String]`, `List[Map[String, Int32]]` and explicit generic methods such as
-`Host.method[String](value)` preserve their concrete arguments. Class type
+`Host.method[String](value)` preserve their concrete arguments. Use non-nullable
+type arguments for Java classes and methods, as in `Collections.emptyList[String]()`.
+When you write type arguments, only overloads with that many method type
+parameters can match. For example, write `Math.max(3, 5)` without brackets. Class type
 variables resolve through the receiver, including inherited interfaces and
 superclasses (`Source[String]` reached through `StringSource`). Java reference
 results stay conservatively nullable: `ArrayList[String].get` is `String?`, not

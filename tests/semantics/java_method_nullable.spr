@@ -1,0 +1,2 @@
+import java.util.Collections as Collections
+let xs = Collections.emptyList[String?]()
