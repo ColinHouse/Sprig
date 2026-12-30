@@ -58,12 +58,75 @@ def write_launchers(home, packaged=False):
     # A Sprig command ends before the C2 JIT pays off, so the compiler JVM uses
     # C1 alone. `sprig lsp` lives for an editor session and keeps tiered
     # compilation (the default, passed so the argument count stays fixed).
+    # A distinct cache per compiler and installation. Only the process that
+    # creates the leaf directory can train the archive. Readers never request
+    # AutoCreate: on an incompatible file that option can print a VM warning.
+    compiler = home / ('lib' if packaged else 'build') / 'sprig-compiler.jar'
+    stamp = hashlib.sha256(compiler.read_bytes()).hexdigest()[:24]
     # LF even when built on Windows: an SDK archive is portable.
-    (bindir / 'sprig').write_text('#!/bin/sh\nset -eu\nHERE="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"\nJIT=-XX:TieredStopAtLevel=1\nif [ "${1:-}" = lsp ]; then JIT=-XX:+TieredCompilation; fi\nexec java -Dfile.encoding=UTF-8 "$JIT" ' + JVM_MESSAGES + ' -cp "' + unix_cp + '" -Dsprig.home="$HERE" sprig.compiler.cli.Main "$@"\n', encoding='utf-8', newline='\n')
+    unix = """#!/bin/sh
+set -eu
+HERE="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+JIT=-XX:TieredStopAtLevel=1
+if [ "${1:-}" = lsp ]; then JIT=-XX:+TieredCompilation; fi
+COMMAND=${1:-}
+set -- -cp "@CP@" -Dsprig.home="$HERE" sprig.compiler.cli.Main "$@"
+BASE=${XDG_CACHE_HOME:-${HOME:+$HOME/.cache}}
+case "$BASE" in
+    *:*) ;; # A colon separates multiple JVM archives.
+    /*)
+        if [ "${SPRIG_JAVAC_CACHE:-}" != off ] && ID=$(printf '%s' "$HERE" | cksum 2>/dev/null); then
+            DIR="$BASE/sprig/cli/@STAMP@-${ID%% *}"
+            if [ -s "$DIR/compiler.jsa" ]; then
+                set -- -Xshare:auto "-XX:SharedArchiveFile=$DIR/compiler.jsa" '-Xlog:cds*=off:stderr' "$@"
+            else
+                case "$COMMAND" in
+                    check|build|run|test)
+                        if (umask 077; mkdir -p "$BASE/sprig/cli" && mkdir "$DIR") 2>/dev/null; then
+                            set -- -Xshare:auto -XX:+AutoCreateSharedArchive "-XX:SharedArchiveFile=$DIR/compiler.jsa" '-Xlog:cds*=off:stderr' "$@"
+                        fi ;;
+                esac
+            fi
+        fi ;;
+esac
+exec java -Dfile.encoding=UTF-8 "$JIT" @MESSAGES@ "$@"
+"""
+    unix = unix.replace('@STAMP@', stamp).replace('@MESSAGES@', JVM_MESSAGES).replace(
+        '@CP@', unix_cp)
+    (bindir / 'sprig').write_text(unix, encoding='utf-8', newline='\n')
     (bindir / 'sprig').chmod(0o755)
-    # An inherited delayed-expansion state (cmd /v:on or the registry default)
-    # would otherwise strip '!' from forwarded arguments and the SDK path.
-    (bindir / 'sprig.cmd').write_bytes(('@echo off\r\nsetlocal DisableDelayedExpansion\r\nfor %%I in ("%~dp0..") do set "SPRIG_HOME=%%~fI"\r\nset "SPRIG_JIT=-XX:TieredStopAtLevel=1"\r\nif /i "%~1"=="lsp" set "SPRIG_JIT=-XX:+TieredCompilation"\r\njava -Dfile.encoding=UTF-8 %SPRIG_JIT% ' + JVM_MESSAGES + ' -cp "' + windows_cp + '" "-Dsprig.home=%SPRIG_HOME%" sprig.compiler.cli.Main %*\r\nexit /b %errorlevel%\r\n').encode('utf-8'))
+    # Delayed expansion would strip '!' from arguments and paths. Keep %*
+    # outside command groups and forward it once, without CALL re-expansion.
+    windows = r"""@echo off
+setlocal DisableDelayedExpansion
+for %%I in ("%~dp0..") do set "SPRIG_HOME=%%~fI"
+set "SPRIG_JIT=-XX:TieredStopAtLevel=1"
+if /i "%~1"=="lsp" set "SPRIG_JIT=-XX:+TieredCompilation"
+if /i "%SPRIG_JAVAC_CACHE%"=="off" goto plain
+if not defined LOCALAPPDATA goto plain
+set "SPRIG_ID=%SPRIG_HOME::=-%"
+set "SPRIG_ID=%SPRIG_ID:\=-%"
+set "SPRIG_CDS=%LOCALAPPDATA%\sprig\cli\@STAMP@-%SPRIG_ID%"
+if exist "%SPRIG_CDS%\compiler.jsa" goto read
+if /i "%~1"=="run" goto create
+if /i "%~1"=="test" goto create
+if /i "%~1"=="build" goto create
+if /i not "%~1"=="check" goto plain
+:create
+mkdir "%SPRIG_CDS%" 2>nul || goto plain
+@JAVA@ -Xshare:auto -XX:+AutoCreateSharedArchive "-XX:SharedArchiveFile=%SPRIG_CDS%\compiler.jsa" "-Xlog:cds*=off:stderr" @MAIN@
+exit /b %errorlevel%
+:read
+@JAVA@ -Xshare:auto "-XX:SharedArchiveFile=%SPRIG_CDS%\compiler.jsa" "-Xlog:cds*=off:stderr" @MAIN@
+exit /b %errorlevel%
+:plain
+@JAVA@ @MAIN@
+exit /b %errorlevel%
+"""
+    windows = windows.replace('@STAMP@', stamp).replace('@JAVA@',
+        'java -Dfile.encoding=UTF-8 %SPRIG_JIT% ' + JVM_MESSAGES).replace('@MAIN@',
+        '-cp "' + windows_cp + '" "-Dsprig.home=%SPRIG_HOME%" sprig.compiler.cli.Main %*')
+    (bindir / 'sprig.cmd').write_bytes(windows.replace('\n', '\r\n').encode('utf-8'))
 
 
 def main():
