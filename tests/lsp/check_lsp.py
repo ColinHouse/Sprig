@@ -1041,6 +1041,8 @@ def check_signature_help(directory):
     source = '''import java.lang.Math as Math
 import java.lang.StringBuilder as StringBuilder
 import "./signature_helper.spr" as helper
+func greet(name: String = "Ada") -> String:
+    return name
 func add(left: Int, right: Int) -> Int:
     return left + right
 func echo(text: String) -> String:
@@ -1071,6 +1073,7 @@ let builder = StringBuilder()
         check("signature-help-capability", caps.get("signatureHelpProvider", {}).get("triggerCharacters") == ["(", ","], caps)
         client.open(path, source)
         for version, (tail, expected, active) in enumerate([
+            ("greet(", "func greet(name: String = ...) -> String", 0),
             ("add(", "func add(left: Int, right: Int) -> Int", 0),
             ("add(1, ", "func add(left: Int, right: Int) -> Int", 1),
             ('add(echo("""\n text"), (#\n """).length(), ', "func add(left: Int, right: Int) -> Int", 1),

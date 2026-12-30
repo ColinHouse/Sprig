@@ -1,0 +1,2 @@
+func g(x: Int = "0") -> Int:
+    return x

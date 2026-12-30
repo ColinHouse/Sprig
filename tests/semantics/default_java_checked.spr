@@ -1,0 +1,3 @@
+import java.io.FileInputStream as FileInputStream
+func example(value: FileInputStream = FileInputStream("a")) -> Unit:
+    print(value)

@@ -78,7 +78,7 @@ functionDefinition
       (THROWS typeRef (COMMA typeRef)* | RETHROWS)? (COLON suite | NEWLINE)
     ;
 parameters: parameter (COMMA parameter)* COMMA?;
-parameter: IDENT COLON typeRef;
+parameter: IDENT COLON typeRef (ASSIGN expression)?;
 
 // Named functions/methods have explicit parameter and return types.
 // Local bindings can infer their type from their initializer.

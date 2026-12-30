@@ -16,14 +16,17 @@ libraries. The generated lock pins their hashes; subsequent runs can use
 ```sprig
 import "@csv/csv.spr" as csv
 
-let format = csv.Format(delimiter=",", header=true)
-let table = csv.parse("name,note\r\n世界,\"tea, cake\"\r\n", format)
+let table = csv.parse("name,note\r\n世界,\"tea, cake\"\r\n")
 print(table.cell(0, "note"))
 let note = table.column_index("note")
 for row in table.rows:
     print(row[note])
-let output = csv.encode(table, format)
+let output = csv.encode(table)
 ```
+
+On `main`, `parse`, `read`, `encode` and `write` default to `csv.Format()`
+(comma separator, first row as headers). Pass a format explicitly to use a
+different delimiter or to run on the published SDK.
 
 The complete [runnable example](../../examples/csv/README.md) creates a table,
 writes UTF-8 CSV, reads it back and accesses cells by header without Java imports.

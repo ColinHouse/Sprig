@@ -1064,15 +1064,7 @@ public final class JavaGenerator {
         return "this";
     }
 
-    private void emitFunction(JavaWriter w, Decl.Func func, Decl.ClassDecl owner) {
-        resetLocals();
-        markTextAccumulators(func.body, 0, new HashMap<>());
-        currentClassDecl = owner;
-        currentReturnType = func.returnType;
-        lambdaDepth = 0;
-        w.map(func.span);
-        w.line("// Sprig " + commentText(currentModule.path.getFileName()) + ":" + func.span.display()
-                + (owner == null ? " func " + func.name : " method " + owner.name + "." + func.name));
+    private String signature(Decl.Func func, Decl.ClassDecl owner, int arity) {
         StringBuilder sig = new StringBuilder();
         if (owner == null) {
             sig.append("public static ");
@@ -1081,7 +1073,7 @@ public final class JavaGenerator {
         }
         sig.append(func.returnType == NativeType.UNIT ? "void" : javaType(func.returnType));
         sig.append(' ').append(owner == null ? fnName(func) : methodName(func)).append('(');
-        for (int i = 0; i < func.params.size(); i++) {
+        for (int i = 0; i < arity; i++) {
             if (i > 0) {
                 sig.append(", ");
             }
@@ -1098,10 +1090,37 @@ public final class JavaGenerator {
         if (!throwsClauses.isEmpty()) {
             sig.append(" throws ").append(String.join(", ", throwsClauses));
         }
+        return sig.toString();
+    }
+
+    private void emitFunction(JavaWriter w, Decl.Func func, Decl.ClassDecl owner) {
+        resetLocals();
+        markTextAccumulators(func.body, 0, new HashMap<>());
+        currentClassDecl = owner;
+        currentReturnType = func.returnType;
+        lambdaDepth = 0;
+        w.map(func.span);
+        w.line("// Sprig " + commentText(currentModule.path.getFileName()) + ":" + func.span.display()
+                + (owner == null ? " func " + func.name : " method " + owner.name + "." + func.name));
+        for (int arity = func.requiredArity(); arity < func.params.size(); arity++) {
+            // Each overload evaluates just the next omitted expression, once and
+            // in declaration order. Java callers use exactly the same entry points.
+            Decl.Param next = func.params.get(arity);
+            w.map(next.defaultExpr.span);
+            w.open(signature(func, owner, arity));
+            if (owner == null && initializes(currentModule)) w.line("$ensureInit();");
+            List<String> args = new ArrayList<>();
+            for (int i = 0; i < arity; i++) args.add(localName(func.params.get(i).symbol));
+            args.add(convertedExpression(next.defaultExpr, next.type));
+            String call = (owner == null ? fnName(func) : methodName(func)) + "(" + String.join(", ", args) + ");";
+            w.line((func.returnType == NativeType.UNIT ? "" : "return ") + call);
+            w.close();
+        }
         if (func.foreignBoundary) {
             w.line("@Override"); // javac confirms the witness really overrides the Java method
         }
-        w.open(sig.toString());
+        w.map(func.span);
+        w.open(signature(func, owner, func.params.size()));
         if (owner == null && initializes(currentModule)) {
             w.line("$ensureInit();");
         }

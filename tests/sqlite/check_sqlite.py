@@ -122,6 +122,14 @@ def main():
         # The Sprig API: every Rows accessor that can fail declares throws Error,
         # and an SQL text with a second statement is an Error instead of half a run.
         api=json.loads(command(sqlite,'api','@sqlite/sqlite.spr','--json'))
+        api_text=command(sqlite,'api','@sqlite/sqlite.spr')
+        assert api_text.count('parameters: List[Parameter] = default') == 4, api_text
+        for owner in ("Database", "Transaction"):
+            cls = next(d for d in api["declarations"] if d["name"] == owner)
+            for name in ("query", "execute"):
+                method = next(m for m in cls["methods"] if m["name"] == name)
+                sql, values = method["parameters"]
+                assert not sql.get("hasDefault", False) and values.get("hasDefault") is True, method
         rows=next(d for d in api['declarations'] if d['name']=='Rows')
         assert {m['name']:m.get('throws') for m in rows['methods']}=={'size':None,'is_null':['Error'],'integer':['Error'],'text':['Error'],'boolean':['Error']},rows['methods']
         shutil.copy(ROOT/'tests/sqlite/contract.spr',sqlite/'src/contract.spr')

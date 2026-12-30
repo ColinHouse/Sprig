@@ -62,7 +62,7 @@ require(csv.parse("\"a\" ,b\n", raw).rows == [["a", "b"]], "whitespace after clo
 require(csv.parse("a\"b,c\n", raw).rows == [["a\"b", "c"]], "literal quote inside unquoted field")
 require(csv.parse("\"a\r\nb\"\n", raw).rows == [["a\r\nb"]], "embedded CRLF kept")
 require(csv.parse("x\n\n", csv.Format()).rows == [[""]], "one-column blank data record")
-require(csv.parse("x,X\n1,2\n", csv.Format()).cell(0, "X") == "2", "case sensitive headers")
+require(csv.parse("x,X\n1,2\n").cell(0, "X") == "2", "case sensitive headers")
 require(csv.parse("x\n", csv.Format()).rows.isEmpty(), "header-only table")
 require(csv.parse(String.fromCode(65279) + "x\n世界\n", csv.Format()).cell(0, "x") == "世界", "UTF-8 BOM")
 let tab = csv.Format(delimiter="\t", header=false)

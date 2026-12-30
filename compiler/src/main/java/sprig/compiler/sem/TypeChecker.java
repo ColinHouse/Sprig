@@ -488,6 +488,9 @@ public final class TypeChecker {
         tryThrown.clear();
         escaping = new ArrayList<>();
         narrowing.push(new HashMap<>());
+        for (Decl.Param param : func.params) {
+            if (param.defaultExpr != null) checkParameterDefault(func, param);
+        }
         checkSequence(func.body);
         narrowing.pop();
         if (!func.abstractMethod) {
@@ -504,6 +507,28 @@ public final class TypeChecker {
         }
         currentFunction = null;
         currentClass = null;
+    }
+
+    private void checkParameterDefault(Decl.Func func, Decl.Param param) {
+        Expr value = param.defaultExpr;
+        if (func.abstractMethod || func.foreignBoundary) {
+            diagnostics.add(Diagnostic.error(func.abstractMethod ? Codes.CLASS_ABSTRACT : Codes.CONFORM_MEMBER,
+                    Phase.TYPE, "A contract declaration or Java override cannot have default parameters",
+                    module.uri, value.span).withHint("Keep the full signature and supply this argument in the caller."));
+            return;
+        }
+        List<Type> effects = new ArrayList<>();
+        effectCollectors.push(effects);
+        Type actual = checkExpr(value, param.type);
+        effectCollectors.pop();
+        requireAssignable(param.type, actual, value.span, Codes.TYPE_MISMATCH, "parameter default");
+        // An omitted callback to a rethrowing function must not introduce a
+        // checked effect absent from that call's explicit arguments.
+        if (!effects.isEmpty() || func.rethrows && actual instanceof FunctionType fn && fn.throwsAny()) {
+            diagnostics.add(Diagnostic.error(Codes.FLOW_THROWS, Phase.FLOW,
+                    "The default for '" + param.name + "' must not throw", module.uri, value.span)
+                    .withHint("Use a nullable parameter with a null default and compute the value in the body."));
+        }
     }
 
     private void checkSequence(List<Stmt> body) {
@@ -2219,9 +2244,11 @@ public final class TypeChecker {
                     module.uri, call.span));
         }
         List<Expr.Arg> args = call.args;
-        if (args.size() != func.params.size()) {
+        if (!func.acceptsArity(args.size())) {
             diagnostics.add(Diagnostic.error(Codes.CALL_ARITY, Phase.TYPE,
-                    "Function '" + label + "' expects " + func.params.size()
+                    "Function '" + label + "' expects "
+                            + (func.requiredArity() < func.params.size() ? func.requiredArity() + " to " : "")
+                            + func.params.size()
                             + " argument(s) but got " + args.size(),
                     module.uri, call.span));
         }
@@ -3684,7 +3711,7 @@ public final class TypeChecker {
         if (inference.valid) {
             checkComparableArguments(func, map, calleeSpan(call));
             checkEquatableArguments(func, map, calleeSpan(call));
-        } else if (call.args.size() == func.params.size() && !call.hasNamedArgs()) {
+        } else if (func.acceptsArity(call.args.size()) && !call.hasNamedArgs()) {
             // A wrong argument count or named arguments explain a missing type argument themselves.
             reportUninferred(func, inference, callee, typeArgs -> callee + typeArgs + "(...)", call.span);
         }
@@ -4007,9 +4034,11 @@ public final class TypeChecker {
                     .withHint("Ordinary functions and JVM methods use positional arguments; only Sprig class/variant constructors use named arguments."));
         }
         List<Expr.Arg> args = call.args;
-        if (args.size() != func.params.size()) {
+        if (!func.acceptsArity(args.size())) {
             diagnostics.add(Diagnostic.error(Codes.CALL_ARITY, Phase.TYPE,
-                    "Function '" + label + "' expects " + func.params.size()
+                    "Function '" + label + "' expects "
+                            + (func.requiredArity() < func.params.size() ? func.requiredArity() + " to " : "")
+                            + func.params.size()
                             + " argument(s) but got " + args.size(),
                     module.uri, call.span));
         }

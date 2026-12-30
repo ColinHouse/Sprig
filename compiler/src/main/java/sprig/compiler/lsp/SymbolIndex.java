@@ -329,6 +329,7 @@ final class SymbolIndex {
             container = name;
             for (Decl.Param param : func.params) {
                 typeRef(param.typeRef);
+                if (param.defaultExpr != null) expr(param.defaultExpr);
             }
             typeRef(func.returnTypeRef);
             for (TypeRef ref : func.throwsRefs) {

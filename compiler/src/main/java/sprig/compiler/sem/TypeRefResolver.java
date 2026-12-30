@@ -625,7 +625,10 @@ public final class TypeRefResolver {
     }
 
     private void collectFunctionRefs(Decl.Func f, List<TypeRef> refs) {
-        for (Decl.Param p : f.params) refs.add(p.typeRef);
+        for (Decl.Param p : f.params) {
+            refs.add(p.typeRef);
+            collectExpr(p.defaultExpr, refs);
+        }
         refs.add(f.returnTypeRef);
         refs.addAll(f.throwsRefs);
         collectStatements(f.body, refs);

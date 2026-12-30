@@ -368,6 +368,12 @@ public final class Explanations {
                         "Return a real value from functions whose result is used."));
                 out.put("relatedCodes", List.of(Codes.TYPE_INFER, Codes.TYPE_MISMATCH));
             }
+            case Codes.CALL_DEFAULT -> {
+                out.put("whyMatters", "Direct calls can omit a trailing group of arguments. A function value keeps its full arity.");
+                out.put("commonCauses", List.of("An optional parameter precedes a required one.", "A lambda parameter has a default."));
+                out.put("safeFixes", List.of("Move parameters with defaults to the end of a named function."));
+                out.put("relatedCodes", List.of(Codes.CALL_ARITY, Codes.FLOW_THROWS));
+            }
             case Codes.CALL_ARITY -> {
                 out.put("whyMatters", "Calls are resolved against explicit parameter lists; there are no default values.");
                 out.put("commonCauses", List.of("Wrong number of arguments.",

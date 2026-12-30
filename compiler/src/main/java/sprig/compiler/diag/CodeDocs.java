@@ -66,6 +66,7 @@ public final class CodeDocs {
             Map.entry(Codes.COLLECTION_IMMUTABLE, "List/Map are read-only; convert with toMutableList()/toMutableMap()."),
             Map.entry(Codes.CALL_NAMED_REQUIRED, "Sprig class and variant constructors require named arguments."),
             Map.entry(Codes.CALL_POSITIONAL_REQUIRED, "Functions and JVM calls require positional arguments."),
+            Map.entry(Codes.CALL_DEFAULT, "Only trailing parameters of a named function or method can have defaults."),
             Map.entry(Codes.CALL_ARITY, "Wrong number of arguments."),
             Map.entry(Codes.CALL_UNKNOWN_FIELD, "Named argument does not match any field."),
             Map.entry(Codes.CALL_MISSING_FIELD, "A required field was not provided."),

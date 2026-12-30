@@ -177,6 +177,7 @@ public final class SprigApi {
             Map<String, Object> entry = new LinkedHashMap<>();
             entry.put("name", param.name);
             entry.put("type", display(param.type));
+            if (param.defaultExpr != null) entry.put("hasDefault", true);
             parameters.add(entry);
         }
         item.put("parameters", parameters);

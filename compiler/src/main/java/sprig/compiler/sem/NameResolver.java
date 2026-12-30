@@ -529,6 +529,11 @@ public final class NameResolver {
         }
         Map<String, Type> previous = bodyTypeParams;
         bodyTypeParams = func.typeParamTypes;
+        // A header has access to its module and its type parameters, never the
+        // receiver or another parameter, regardless of declaration order.
+        for (Decl.Param param : func.params) {
+            if (param.defaultExpr != null) resolveExpr(module, new Scope(null, module, null, null), param.defaultExpr);
+        }
         for (Stmt stmt : func.body) {
             resolveStmt(module, scope, stmt);
         }

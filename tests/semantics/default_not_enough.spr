@@ -1,0 +1,3 @@
+func sum(x: Int, y: Int = 1) -> Int:
+    return x + y
+print(sum())

@@ -52,6 +52,18 @@ SPR-SYNTAX-ERROR [SYNTAX] main.spr:1:20: 'func double(n: Int)' has no result typ
 
 `1:20` 指向行尾冒号的位置：函数头到那里就结束了，`->` 和结果类型没写。提示给了两种可能：有结果就写 `-> Int`，没有结果就写 `-> Unit`（下一节讲）。参数类型漏了也一样不行，同样要在定义处补上。
 
+### 默认参数（`main` 版）
+
+<<< @/snippets/book/ch07_defaults.spr
+
+```text
+Hello Ada!
+Hi Lin!
+Welcome Jo.
+```
+
+直接调用 `greet` 时，可以省略最后的 `end`，也可以把 `prefix` 和 `end` 一起省掉。实参从左往右填。每次调用时才会求出省略的值，所以用列表做默认值，每次拿到的都是新列表。默认值能用模块里的名字，不能读取其他参数，也不能抛出需要处理的错误。把 `greet` 存进 `announce` 后，调用它就要传齐三个实参。
+
 ## 7.3 不返回东西：Unit
 
 不是所有函数都要还一个值。只做一件事（比如打印）的函数，返回类型写 `-> Unit`：

@@ -26,6 +26,11 @@ FIXED = {
         assign_unknown_field compound_assign_unknown_field function_map_key_written modulo_assign_text
         local_self_initializer java_serializable_list java_comparable_class
     """,
+    "parameter default rules depend on the declaration or function value signature": """
+        default_non_trailing default_lambda default_reference default_contract
+        default_earlier default_type default_foreign default_not_enough
+        default_throws default_java_checked default_field_throws
+    """,
     "return, reachability, loop or throw rule needs its enclosing control flow": """
         wrong_return no_truthiness unreachable break_outside missing_return return_outside
         while_true_break_missing_return unit_return_value throw_plain_class expected_argument_wins

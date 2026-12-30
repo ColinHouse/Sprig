@@ -80,6 +80,7 @@ public final class Codes {
     // CALL
     public static final String CALL_NAMED_REQUIRED = "SPR-CALL-NAMED-REQUIRED";
     public static final String CALL_POSITIONAL_REQUIRED = "SPR-CALL-POSITIONAL-REQUIRED";
+    public static final String CALL_DEFAULT = "SPR-CALL-DEFAULT";
     public static final String CALL_ARITY = "SPR-CALL-ARITY";
     public static final String CALL_UNKNOWN_FIELD = "SPR-CALL-UNKNOWN-FIELD";
     public static final String CALL_MISSING_FIELD = "SPR-CALL-MISSING-FIELD";

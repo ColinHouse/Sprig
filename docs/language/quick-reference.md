@@ -49,6 +49,15 @@ print(eval(Expr.Add(left=Expr.Literal(value=1), right=Expr.Literal(value=2))))
 ```
 
 Every named function/method has typed parameters and an explicit `->` result.
+You can give trailing parameters defaults, as in `func greet(name: String = "Ada") -> String:`.
+A direct call may omit a suffix. The generated overloads evaluate missing
+values from left to right on every call, with the module's names in scope.
+Defaults cannot depend on parameters or the receiver or propagate an error.
+A contract signature, Java override or lambda cannot declare them. A concrete
+method that satisfies a Sprig contract may offer defaults on the concrete type.
+`sprig api --json` marks these parameters with `hasDefault: true`.
+A function value always takes every declared parameter.
+
 A function, module function or method name without a call is a function value
 (`items.map(shout)`, `counter.bump`, `lists.sum`; a generic one writes its type
 arguments, `identity[Int]`); `print` is one where a `fn(T) -> Unit` is expected

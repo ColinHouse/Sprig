@@ -99,7 +99,7 @@ func validate_headers(headers: List[String]) -> Unit throws Error:
 # Parse all records, preserving text/whitespace/newlines. Empty input with a
 # header is an error; without a header it is an empty table. Ragged headerless
 # records are supported; with headers, every data row must match their width.
-func parse(source: String, format: Format) -> Table throws Error:
+func parse(source: String, format: Format = Format()) -> Table throws Error:
     let dialect = host_format(format)
     var input = source
     if input.startsWith(String.fromCode(65279)):
@@ -156,7 +156,7 @@ func parse(source: String, format: Format) -> Table throws Error:
 
 # Serialize all records with CRLF terminators and RFC-style quote escaping.
 # A zero-cell record is rejected; use [""] for a record with one empty cell.
-func encode(table: Table, format: Format) -> String throws Error:
+func encode(table: Table, format: Format = Format()) -> String throws Error:
     let dialect = host_format(format)
     if format.header:
         validate_headers(table.headers)
@@ -185,7 +185,7 @@ func encode(table: Table, format: Format) -> String throws Error:
     return writer.toString()
 
 # Whole-file strict UTF-8; all handles close before returning or throwing.
-func read(path: String, format: Format) -> Table throws Error:
+func read(path: String, format: Format = Format()) -> Table throws Error:
     try:
         let source = HostFiles.readUtf8(path)
         if source == null:
@@ -201,7 +201,7 @@ func read(path: String, format: Format) -> Table throws Error:
 
 # Encode before opening the destination, then replace through a temporary
 # sibling (atomic rename where supported, no fsync), using strict UTF-8.
-func write(path: String, table: Table, format: Format) -> Unit throws Error:
+func write(path: String, table: Table, format: Format = Format()) -> Unit throws Error:
     try:
         let source = encode(table, format)
         HostFiles.atomicWriteUtf8(path, source)

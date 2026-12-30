@@ -138,7 +138,7 @@ final class SignatureHelp {
 
     private static Signature function(Decl.Func func) {
         return new Signature(Describe.functionLine(func), func.params.stream()
-                .map(p -> p.name + ": " + p.typeRef.display()).toList(), func.params.stream().map(p -> p.name).toList(), false);
+                .map(Describe::parameter).toList(), func.params.stream().map(p -> p.name).toList(), false);
     }
 
     private static Signature constructor(String name, List<Decl.Field> fields) {

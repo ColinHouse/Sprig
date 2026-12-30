@@ -162,6 +162,27 @@ func describe() -> String:
 """
 
 
+def check_defaults(home: Path) -> None:
+    project = make_project(home, "defaults", {"src/main.spr": """
+let initial = "init"
+
+func tag(label: String = initial, end: String = "!") -> String:
+    return label + end
+
+class Box:
+    func log(values: MutableList[Int] = []) -> Unit:
+        values.append(1)
+        print(values.size())
+"""})
+    shapes = build_shapes(project)
+    drive("defaults for Java callers", project, shapes, "Defaults",
+          '        System.out.println(sprig.user.defaults.$M_main.fn$tag());\n'
+          '        System.out.println(sprig.user.defaults.$M_main.fn$tag("given"));\n'
+          '        var box = new sprig.user.defaults.$Box();\n'
+          '        box.log(); box.log();\n',
+          "init!\ngiven!\n1\n1\n")
+
+
 def check_reproduction(home: Path) -> None:
     project = make_project(home, "callers", {"src/main.spr": CALLERS_MAIN, "src/store.spr": STORE,
                                              "src/limits.spr": LIMITS})
@@ -673,6 +694,7 @@ def main() -> int:
         return 1
     with tempfile.TemporaryDirectory(prefix="sprig java callers ") as directory:
         home = Path(directory).resolve()
+        check_defaults(home)
         check_reproduction(home)
         check_order(home)
         check_constructors(home)

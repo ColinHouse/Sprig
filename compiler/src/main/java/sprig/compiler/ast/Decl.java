@@ -33,6 +33,8 @@ public abstract class Decl extends Node {
         public Type type;
         public Span nameSpan;
 
+        public Expr defaultExpr;
+
         public Param(String name, TypeRef typeRef) {
             this.name = name;
             this.typeRef = typeRef;
@@ -41,6 +43,17 @@ public abstract class Decl extends Node {
 
     public static final class Func extends Decl {
         public final List<Param> params;
+
+        public int requiredArity() {
+            int count = params.size();
+            while (count > 0 && params.get(count - 1).defaultExpr != null) count--;
+            return count;
+        }
+
+        public boolean acceptsArity(int count) {
+            return count >= requiredArity() && count <= params.size();
+        }
+
         public final TypeRef returnTypeRef;
         public final List<TypeRef> throwsRefs;
         public final List<Stmt> body;

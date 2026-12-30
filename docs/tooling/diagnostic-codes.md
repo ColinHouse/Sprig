@@ -10,6 +10,7 @@ new behavior gets a new code. See also `sprig explain <code>`.
 | SPR-API-TARGET | The requested Sprig module or project API target cannot be resolved. |
 | SPR-API-MEMBER | The requested `--member` does not exist on the inspected Sprig declaration. |
 | SPR-CALL-ARITY | Wrong number of arguments. |
+| SPR-CALL-DEFAULT | Only trailing parameters of a named function or method can have defaults. |
 | SPR-CALL-DUPLICATE-FIELD | The same named field was provided twice. |
 | SPR-CALL-MISSING-FIELD | A required field was not provided. |
 | SPR-CALL-NAMED-REQUIRED | Sprig class and variant constructors require named arguments. |

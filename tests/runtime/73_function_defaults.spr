@@ -1,0 +1,48 @@
+func mark(note: String) -> String:
+    print(note)
+    return note
+
+func join(left: String, middle: String = mark("B"), right: String = mark("C")) -> String:
+    return left + middle + right
+
+func append_size(item: Int, items: MutableList[Int] = []) -> Int:
+    items.append(item)
+    return items.size()
+
+generic T:
+    func single(value: T, tail: List[T] = []) -> List[T]:
+        let result: MutableList[T] = [value]
+        for x in tail:
+            result.append(x)
+        return result.toList()
+
+class Label:
+    let name: String
+    func text(prefix: String = "[", suffix: String = "]") -> String:
+        return prefix + name + suffix
+
+class Writer:
+    func write(data: String) -> Unit
+
+class Console:
+    func write(data: String = "default") -> Unit:
+        print(data)
+
+conform Console to Writer
+
+print(join(mark("A")))
+print(join("a", "b"))
+let full: fn(String, String, String) -> String = join
+print(full("1", "2", "3"))
+print(append_size(1))
+print(append_size(2))
+print(single(42))
+print(single("first", ["last"]))
+let tag = Label(name="ok")
+print(tag.text())
+print(tag.text("("))
+print(tag.text("<", ">"))
+let output = Console()
+output.write()
+let writer: Writer = output
+writer.write("full")

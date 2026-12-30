@@ -52,6 +52,22 @@ SPR-SYNTAX-ERROR [SYNTAX] main.spr:1:20: 'func double(n: Int)' has no result typ
 
 `1:20` points at the colon at the end of the line: the function header stopped there, with no `->` or result type. The hint offers the two possibilities: a result means `-> Int`, no result means `-> Unit` (the next section). A missing parameter type will not compile either; add it at the definition.
 
+### Default arguments (`main`)
+
+<<< @/snippets/book/ch07_defaults.spr
+
+```text
+Hello Ada!
+Hi Lin!
+Welcome Jo.
+```
+
+Call `greet` directly and you can leave off `end` or both `prefix` and `end`.
+The caller supplies arguments from the left. Each omitted value is computed
+on that call, so a default list starts fresh. The default can use names in
+the module, but it cannot read another parameter or throw a checked error.
+The value `announce` has the full three-argument function type.
+
 ## 7.3 Returning nothing: Unit
 
 Not every function hands a value back. A function that just does something, such as printing, writes `-> Unit`:

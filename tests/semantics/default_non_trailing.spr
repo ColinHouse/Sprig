@@ -1,0 +1,2 @@
+func wrong(x: Int = 1, y: Int) -> Int:
+    return x + y

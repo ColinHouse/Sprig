@@ -1,0 +1,7 @@
+func greet(name: String, prefix: String = "Hello", end: String = "!") -> String:
+    return prefix + " " + name + end
+
+print(greet("Ada"))
+print(greet("Lin", "Hi"))
+let announce = greet
+print(announce("Jo", "Welcome", "."))

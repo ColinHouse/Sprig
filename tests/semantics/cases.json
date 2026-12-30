@@ -1005,5 +1005,16 @@
   {"file": "java_comparable_class.spr", "expected_diagnostic": "SPR-TYPE-ASSIGN", "status": "implemented", "source": "#294: java comparable class"},
   {"file": "java_wildcard_wrong_width.spr", "expected_diagnostic": "SPR-JVM-MEMBER", "status": "implemented", "source": "#294: java wildcard wrong width"},
   {"file": "nonascii_escape.spr", "expected_diagnostic": "SPR-LEX-STRING", "status": "implemented", "source": "#294: nonascii escape"},
-  {"file": "expected_argument_wins.spr", "expected_diagnostic": "SPR-TYPE-RETURN", "status": "implemented", "source": "#258: an argument fixes T even if the return type disagrees"}
+  {"file": "expected_argument_wins.spr", "expected_diagnostic": "SPR-TYPE-RETURN", "status": "implemented", "source": "#258: an argument fixes T even if the return type disagrees"},
+  {"file": "default_non_trailing.spr", "expected_diagnostic": "SPR-CALL-DEFAULT", "status": "implemented", "source": "#268: default non trailing"},
+  {"file": "default_lambda.spr", "expected_diagnostic": "SPR-CALL-DEFAULT", "status": "implemented", "source": "#268: default lambda"},
+  {"file": "default_reference.spr", "expected_diagnostic": "SPR-CALL-ARITY", "status": "implemented", "source": "#268: default reference"},
+  {"file": "default_contract.spr", "expected_diagnostic": "SPR-CLASS-ABSTRACT", "status": "implemented", "source": "#268: default contract"},
+  {"file": "default_earlier.spr", "expected_diagnostic": "SPR-NAME-UNRESOLVED", "status": "implemented", "source": "#268: default earlier"},
+  {"file": "default_type.spr", "expected_diagnostic": "SPR-TYPE-MISMATCH", "status": "implemented", "source": "#268: default type"},
+  {"file": "default_foreign.spr", "expected_diagnostic": "SPR-CONFORM-MEMBER", "status": "implemented", "source": "#268: default foreign"},
+  {"file": "default_not_enough.spr", "expected_diagnostic": "SPR-CALL-ARITY", "status": "implemented", "source": "#268: default not enough"},
+  {"file": "default_throws.spr", "expected_diagnostic": "SPR-FLOW-THROWS", "status": "implemented", "source": "#268: default throws"},
+  {"file": "default_java_checked.spr", "expected_diagnostic": "SPR-FLOW-THROWS", "status": "implemented", "source": "#268: default java checked"},
+  {"file": "default_field_throws.spr", "expected_diagnostic": "SPR-FLOW-THROWS", "status": "implemented", "source": "#268: default field throws"}
 ]

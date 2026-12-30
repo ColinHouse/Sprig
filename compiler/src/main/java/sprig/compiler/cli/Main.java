@@ -586,6 +586,7 @@ public final class Main {
         for (int i = 0; i < parameters.size(); i++) {
             if (i > 0) sb.append(", ");
             sb.append(parameters.get(i).get("name")).append(": ").append(parameters.get(i).get("type"));
+            if (Boolean.TRUE.equals(parameters.get(i).get("hasDefault"))) sb.append(" = default");
         }
         sb.append("): ").append(function.get("result"));
         List<String> throwsTypes = (List<String>) function.get("throws");

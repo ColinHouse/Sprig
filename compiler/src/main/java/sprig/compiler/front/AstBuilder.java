@@ -221,7 +221,13 @@ public final class AstBuilder {
         if (ctx.parameters() != null) {
             for (SprigParser.ParameterContext param : ctx.parameters().parameter()) {
                 Decl.Param p = new Decl.Param(param.IDENT().getText(), buildTypeRef(param.typeRef()));
-                p.symbol = null;
+                if (param.expression() != null) {
+                    p.defaultExpr = buildExpression(param.expression());
+                } else if (!params.isEmpty() && params.get(params.size() - 1).defaultExpr != null) {
+                    diagnostics.add(Diagnostic.error(Codes.CALL_DEFAULT, Phase.TYPE,
+                            "A required parameter cannot follow one with a default", uri, span(param.IDENT()))
+                            .withHint("Put the parameters with defaults at the end."));
+                }
                 p.nameSpan = span(param.IDENT());
                 params.add(p);
             }
@@ -708,6 +714,11 @@ public final class AstBuilder {
         if (ctx.parameters() != null) {
             for (SprigParser.ParameterContext param : ctx.parameters().parameter()) {
                 Decl.Param p = new Decl.Param(param.IDENT().getText(), buildTypeRef(param.typeRef()));
+                if (param.expression() != null) {
+                    diagnostics.add(Diagnostic.error(Codes.CALL_DEFAULT, Phase.TYPE,
+                            "Lambda parameters cannot have defaults", uri, span(param.expression()))
+                            .withHint("Use a named function for trailing defaults."));
+                }
                 p.nameSpan = span(param.IDENT());
                 params.add(p);
             }

@@ -90,6 +90,7 @@
     "book/ch06_while_sum.spr",
     "book/ch06_while_true_pass.spr",
     "book/ch07_call_before.spr",
+    "book/ch07_defaults.spr",
     "book/ch07_define.spr",
     "book/ch07_enum_match.spr",
     "book/ch07_ex_countdown.spr",

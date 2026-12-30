@@ -1,0 +1,2 @@
+class Service:
+    func run(count: Int = 1) -> Int

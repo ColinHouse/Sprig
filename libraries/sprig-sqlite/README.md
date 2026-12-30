@@ -11,14 +11,17 @@ name = "sqlite"
 path = "../../libraries/sprig-sqlite"
 ```
 
+On `main` you can omit the parameter list for SQL with no placeholders,
+on both `Database` and `Transaction`. With the published SDK, pass `[]`.
+
 ```sprig
 import "@sqlite/sqlite.spr" as sqlite
 
 func demo() -> Unit throws Error:
     let db = sqlite.open("notes.sqlite")
-    db.execute("CREATE TABLE IF NOT EXISTS notes (body TEXT NOT NULL)", [])
+    db.execute("CREATE TABLE IF NOT EXISTS notes (body TEXT NOT NULL)")
     db.execute("INSERT INTO notes(body) VALUES (?)", [sqlite.text("user text")])
-    let rows = db.query("SELECT body FROM notes ORDER BY rowid", [])
+    let rows = db.query("SELECT body FROM notes ORDER BY rowid")
     if rows.size() > 0:
         print(rows.text(0, "body"))
 
@@ -36,12 +39,12 @@ absolute path is recorded as written and needs `sprig resolve` after a move.
 | --- | --- |
 | `open(path) -> Database` | Create/open an ordinary file-backed SQLite DB; existing parent required |
 | `Database.check(sql) -> Int` | Prepare one statement without running it and return its bind count |
-| `Database.execute(sql, List[Parameter]) -> Int` | One prepared statement; return affected row count |
-| `Database.query(sql, List[Parameter]) -> Rows` | Prepared query with detached snapshot; `INSERT ... RETURNING` is supported |
+| `Database.execute(sql, List[Parameter] = []) -> Int` | One prepared statement; return affected row count |
+| `Database.query(sql, List[Parameter] = []) -> Rows` | Prepared query with detached snapshot; `INSERT ... RETURNING` is supported |
 | `transaction[T](Database, fn(Transaction) -> T throws Error) -> T` | Scoped read-check-write transaction; commit and return the callback result |
 | `transaction_run(Database, fn(Transaction) -> Unit throws Error)` | The same transaction for a callback that returns nothing |
-| `Transaction.execute(sql, List[Parameter]) -> Int` | One prepared update on the scope connection |
-| `Transaction.query(sql, List[Parameter]) -> Rows` | Detached query snapshot on the same scope connection |
+| `Transaction.execute(sql, List[Parameter] = []) -> Int` | One prepared update on the scope connection |
+| `Transaction.query(sql, List[Parameter] = []) -> Rows` | Detached query snapshot on the same scope connection |
 | `Database.batch(List[Statement]) -> Int` | One transaction; commit all commands or rollback on failure |
 | `Statement(sql=..., parameters=...)` | Visible SQL (one statement) and explicit typed parameters |
 | `int(Int) -> Parameter` | Exact signed 64-bit INTEGER; makes `Parameter.Integer(value=...)` |
