@@ -86,7 +86,7 @@ func equal_text(actual: String, expected: String, what: String) -> Unit throws E
         throw Error(what + ": expected \"" + wanted + "\", got \"" + found + "\"" + TestDifference.detail(actual, expected))
 
 # Any value that supports ==, lists and maps included; both values are shown
-# the way print shows them. A nested difference names its index or key.
+# the way print shows them. A nested difference names its field, index or key.
 generic T:
     func equal(actual: T, expected: T, what: String) -> Unit throws Error:
         requires T: Equatable

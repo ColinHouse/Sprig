@@ -1,3 +1,4 @@
+import sprig.runtime.TestDifference;
 import sprig.runtime.SprigMutableList;
 import sprig.runtime.SprigMutableMap;
 
@@ -17,6 +18,8 @@ public final class DataValueProbe {
         var c = loop(2);
         if (!a.equals(b) || !b.equals(a) || a.equals(c)) throw new AssertionError("cyclic equality");
         if (a.hashCode() != b.hashCode()) throw new AssertionError("cyclic hash");
+        String detail = TestDifference.detail(a, c);
+        if (!detail.contains("cycle")) throw new AssertionError("unbounded test difference " + detail);
         b.set(1, 2);
         if (a.equals(b) || !b.equals(c)) throw new AssertionError("guard escaped the comparison");
         if (c.hashCode() != b.hashCode()) throw new AssertionError("guard escaped hashing");

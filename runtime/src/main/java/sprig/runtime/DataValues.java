@@ -10,6 +10,14 @@ import java.util.function.IntSupplier;
 public final class DataValues {
     private DataValues() {}
 
+    /** Only consulted on a failed test. Generated code knows the Sprig field
+     * names and declaration order even when a Java name has been escaped. */
+    public interface Structural {
+        Difference $difference(Object other);
+    }
+
+    public record Difference(String field, Object actual, Object expected) {}
+
     /**
      * The caller supplies a finite prefix description of the read-only part
      * of the field: L followed by its element, M by key and value, . for a

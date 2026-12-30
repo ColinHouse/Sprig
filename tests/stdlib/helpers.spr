@@ -1,3 +1,4 @@
+import "@std/bytes.spr" as bytes
 import "@std/nulls.spr" as nulls
 import "@std/test.spr" as test
 import "@std/text.spr" as text
@@ -131,6 +132,22 @@ difference({"a": 1}, {"a": 2})
 difference({"b": 1}, {"a": 1})
 difference({"a": 2, "b": 3}, {"a": 2})
 difference(Point(x=1), Point(x=1))
+
+class Block(payload: Bytes)
+conform Block to Data
+variant Frame:
+    Received(blocks: List[Block])
+    Done
+
+let got = bytes.from_hex("00ff")
+let want = bytes.from_hex("00fe")
+difference(got, want)
+difference(got, bytes.from_hex("00ff02"))
+difference(Frame.Received(blocks=[Block(payload=got)]), Frame.Received(blocks=[Block(payload=want)]))
+class Datum(x: Float)
+conform Datum to Data
+let nan = 0.0 / 0.0
+difference(Datum(x=nan), Datum(x=nan))
 try:
     test.equal_text("title\n🌱ab", "title\n🌱ac", "body")
 catch problem: Error:

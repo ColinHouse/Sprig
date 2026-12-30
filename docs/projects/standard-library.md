@@ -105,9 +105,11 @@ the value of each nonliteral operand.
 line feeds (`\n`), carriage returns (`\r`) and tabs (`\t`), so a difference in
 line endings or surrounding spaces is visible. The next line points to the
 first difference, counting lines and Unicode code points from one. `equal`
-uses zero-based indices and map keys for nested values. A missing key is
-distinct from a key storing `null`. Two class instances can display the same
-fields and still differ by identity.
+follows fields of `Data` classes and variant cases, map keys, list elements and
+individual bytes. For example, `blocks[0].payload[1]` points to the second
+byte of the first block. A missing key is distinct from a key storing `null`.
+Two ordinary class instances can display the same fields and still differ
+by identity.
 They are ordinary functions that declare `throws Error`.
 
 File text always uses UTF-8. `write_utf8` replaces existing file content,

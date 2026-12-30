@@ -119,6 +119,12 @@ that throws `Error`, so a check body can be the code under test itself.
 `testing.run_process` is `process.run` from `@std/process.spr` under its
 earlier name; both run an argv vector with no shell.
 
+For a nested failure, follow the path in the message. For example,
+`at blocks[0].payload[1]: expected 254, got 255` points to the second byte
+of the first block. `equal` can follow public data fields, variant payloads,
+list indices and map keys. If a path loops back to the same mutable
+collection, the message stops there and reports the cycle.
+
 ## Testing a program: keep `main.spr` thin
 
 A test imports the module it checks with a relative path, such as

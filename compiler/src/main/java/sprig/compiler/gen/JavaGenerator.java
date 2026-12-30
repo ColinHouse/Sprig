@@ -490,7 +490,8 @@ public final class JavaGenerator {
         w.map(decl.span);
         // Nested final case classes are the implicitly permitted subclasses, so
         // Java code cannot add cases that exhaustive Sprig matches never saw.
-        w.open(visibility(decl) + "sealed interface " + simpleName(typeNames.get(decl)));
+        w.open(visibility(decl) + "sealed interface " + simpleName(typeNames.get(decl))
+                + " extends " + runtime + ".DataValues.Structural");
         for (Decl.VariantCase variantCase : decl.cases) {
             generateVariantCase(w, decl, variantCase);
         }
@@ -560,25 +561,29 @@ public final class JavaGenerator {
         w.line("if (this == other) return true;");
         w.line("if (!(other instanceof " + className + ")) return false;");
         w.line(className + " that = (" + className + ") other;");
-        if (fields.isEmpty()) {
-            w.line("return true;");
-        } else {
-            StringBuilder comparison = new StringBuilder("return ");
-            for (int i = 0; i < fields.size(); i++) {
-                if (i > 0) {
-                    comparison.append(" && ");
-                }
-                Decl.Field field = fields.get(i);
-                String name = mangle(field.name);
-                if (isPrimitive(field.type)) {
-                    comparison.append("this.").append(name).append(" == that.").append(name);
-                } else {
-                    comparison.append(runtime + ".SprigRuntime.equalsValue(this.").append(name)
-                            .append(", that.").append(name).append(')');
-                }
-            }
-            w.line(comparison.append(';').toString());
+        List<String> comparisons = new ArrayList<>();
+        for (Decl.Field field : fields) {
+            String name = mangle(field.name);
+            comparisons.add(isPrimitive(field.type)
+                    ? "this." + name + " == that." + name
+                    : runtime + ".SprigRuntime.equalsValue(this." + name + ", that." + name + ")");
         }
+        w.line("return " + (fields.isEmpty() ? "true" : String.join(" && ", comparisons)) + ";");
+        w.close();
+
+        // Reuse the exact same comparisons. Successful equality never allocates
+        // a difference, boxes a primitive field or asks for a field name.
+        w.blank();
+        String difference = runtime + ".DataValues.Difference";
+        w.open("@Override public " + difference + " $difference(java.lang.Object other)");
+        w.line("if (!(other instanceof " + className + " that)) return null;");
+        for (int i = 0; i < fields.size(); i++) {
+            Decl.Field field = fields.get(i);
+            String name = mangle(field.name);
+            w.line("if (!(" + comparisons.get(i) + ")) return new " + difference
+                    + "(\"" + field.name + "\", this." + name + ", that." + name + ");");
+        }
+        w.line("return null;");
         w.close();
         w.blank();
         w.open("@Override public int hashCode()");
@@ -673,8 +678,9 @@ public final class JavaGenerator {
         if (classDecl.superclass != null) {
             header.append(" extends ").append(sourceName(classDecl.superclass));
         }
-        if (!classDecl.conformedInterfaces.isEmpty() || !classDecl.conformedContracts.isEmpty()) {
+        if (classDecl.data != null || !classDecl.conformedInterfaces.isEmpty() || !classDecl.conformedContracts.isEmpty()) {
             List<String> interfaces = new ArrayList<>();
+            if (classDecl.data != null) interfaces.add(runtime + ".DataValues.Structural");
             for (Decl.ClassDecl contract : classDecl.conformedContracts) {
                 interfaces.add(simpleName(typeNames.get(contract)));
             }

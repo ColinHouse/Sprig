@@ -1,5 +1,7 @@
 package sprig.runtime;
 
+import java.util.IdentityHashMap;
+
 /** Extra detail for failed @std/test comparisons, using the same equality and
  * deterministic traversal order as SprigList and SprigMap. */
 public final class TestDifference {
@@ -8,8 +10,31 @@ public final class TestDifference {
     @NonNull public static String detail(Object actual, Object expected) {
         StringBuilder path = new StringBuilder();
         String sizes = "";
+        var visited = new IdentityHashMap<Object, Boolean>();
         while (true) {
-            if (actual instanceof SprigList<?> a && expected instanceof SprigList<?> e) {
+            // Following the first unequal member of a recursive value can
+            // lead back to its mutable storage. Stop before growing the path again.
+            if ((actual instanceof SprigMutableList<?> || actual instanceof SprigMutableMap<?, ?>)
+                    && visited.put(actual, true) != null) {
+                return "\n  at " + path + ": cycle while comparing values";
+            }
+            if (actual instanceof DataValues.Structural value && expected != null
+                    && actual.getClass() == expected.getClass()) {
+                var part = value.$difference(expected);
+                if (part == null) break;
+                if (!path.isEmpty()) path.append('.');
+                path.append(part.field());
+                actual = part.actual();
+                expected = part.expected();
+            } else if (actual instanceof SprigBytes a && expected instanceof SprigBytes e) {
+                long i = 0;
+                while (i < a.length() && i < e.length() && a.byteAt(i) == e.byteAt(i)) i++;
+                if (i == a.length() && i == e.length()) break;
+                path.append('[').append(i).append(']');
+                sizes = sizes(a.length(), e.length());
+                actual = i < a.length() ? a.byteAt(i) : Missing.VALUE;
+                expected = i < e.length() ? e.byteAt(i) : Missing.VALUE;
+            } else if (actual instanceof SprigList<?> a && expected instanceof SprigList<?> e) {
                 long i = 0;
                 while (i < a.size() && i < e.size() && SprigRuntime.equalsValue(a.get(i), e.get(i))) i++;
                 if (i == a.size() && i == e.size()) break;
@@ -33,10 +58,20 @@ public final class TestDifference {
         String wanted = display(expected);
         if (found.equals(wanted) && actual != Missing.VALUE && expected != Missing.VALUE) {
             String note = actual instanceof Double d && d.isNaN() || actual instanceof Float f && f.isNaN()
-                    ? "NaN compares unequal to itself" : "same display; class instances compare by identity";
+                    ? "NaN compares unequal to itself"
+                    : inheritsIdentity(actual) ? "same display; class instances compare by identity"
+                    : "same display, different values";
             return (where.isEmpty() ? "\n  " : where) + note;
         }
         return where.isEmpty() ? "" : where + "expected " + wanted + ", got " + found + sizes;
+    }
+
+    private static boolean inheritsIdentity(Object value) {
+        try {
+            return value != null && value.getClass().getMethod("equals", Object.class).getDeclaringClass() == Object.class;
+        } catch (ReflectiveOperationException | SecurityException ignored) {
+            return false;
+        }
     }
 
     private enum Missing { VALUE }
