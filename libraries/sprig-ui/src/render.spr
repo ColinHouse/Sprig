@@ -15,10 +15,32 @@ func hint(value: String) -> String:
         return ""
     return " title=\"" + safe(value) + "\""
 
-func many(items: List[ui.Node], revision: String) -> String:
+# Only a test page collects labels. Record them while emitting real controls,
+# so a handler bound by the view but absent from the tree cannot be clicked.
+class Targets:
+    priv let labels: MutableMap[String, Int] = {}
+
+    func record(label: String, action: Int) -> Unit:
+        if labels.containsKey(label):
+            labels.set(label, -1)
+        else:
+            labels.set(label, action)
+
+    func find(label: String) -> Int throws Error:
+        let result = labels[label]
+        if result == null:
+            throw Error("Button not found: " + label)
+        if result < 0:
+            throw Error("Button label is ambiguous: " + label)
+        return result
+
+func targets() -> Targets:
+    return Targets()
+
+func many(items: List[ui.Node], revision: String, buttons: Targets?, owner: Int) -> String:
     var out = ""
     for item in items:
-        out += render(item, revision)
+        out += render(item, revision, buttons, owner)
     return out
 
 func source(content: String) -> String:
@@ -36,14 +58,14 @@ func chooser(name: String, label: String, placeholder: String, limit: Int) -> St
     let area = "<label>" + safe(label) + "<textarea name=\"" + key + "\" placeholder=\"" + safe(placeholder) + "\" rows=\"5\" spellcheck=\"false\"></textarea></label>"
     return "<div class=\"ui-upload\" data-limit=\"" + limit + "\">" + pick + area + "<input type=\"hidden\" name=\"" + key + ".file\"><span role=\"alert\"></span></div>"
 
-func render(item: ui.Node, revision: String) -> String:
+func render(item: ui.Node, revision: String, buttons: Targets?, owner: Int) -> String:
     match item:
         case ui.Node.Text as t:
             return "<span" + classes(t.style) + hint(t.tip) + ">" + safe(t.value) + "</span>"
         case ui.Node.Heading as h:
             return "<h1>" + safe(h.value) + "</h1>"
         case ui.Node.Group as g:
-            return "<div" + classes(g.style) + ">" + many(g.children, revision) + "</div>"
+            return "<div" + classes(g.style) + ">" + many(g.children, revision, buttons, owner) + "</div>"
         case ui.Node.Meter as m:
             var value = m.percent
             if value < 0:
@@ -55,22 +77,28 @@ func render(item: ui.Node, revision: String) -> String:
             var flag = ""
             if d.expanded:
                 flag = " open"
-            return "<details" + classes(d.style) + flag + "><summary>" + render(d.summary, revision) + "</summary>" + render(d.body, revision) + "</details>"
+            return "<details" + classes(d.style) + flag + "><summary>" + render(d.summary, revision, buttons, owner) + "</summary>" + render(d.body, revision, buttons, owner) + "</details>"
         case ui.Node.Code as c:
             return source(c.content)
         case ui.Node.Field as f:
             let label = safe(f.label)
             let attributes = " name=\"" + safe(f.name) + "\" value=\"" + safe(f.value) + "\""
             if f.search:
+                if buttons != null and owner >= 0:
+                    buttons.record("Search", owner)
                 return "<div class=\"ui-search\"><button type=\"submit\" aria-label=\"Search\"></button><input type=\"search\" aria-label=\"" + label + "\" placeholder=\"" + label + "\"" + attributes + "></div>"
             return "<label>" + label + "<input type=\"text\"" + attributes + "></label>"
         case ui.Node.Upload as u:
             return chooser(u.name, u.label, u.placeholder, u.limit)
         case ui.Node.Submit as b:
+            if buttons != null and owner >= 0:
+                buttons.record(b.label, owner)
             return "<button type=\"submit\"" + classes(b.style) + ">" + safe(b.label) + "</button>"
         case ui.Node.Form as f:
-            return "<form method=\"post\" action=\"/event/" + safe(revision) + "/" + f.action + "\"" + classes(f.style) + ">" + many(f.children, revision) + "</form>"
+            return "<form method=\"post\" action=\"/event/" + safe(revision) + "/" + f.action + "\"" + classes(f.style) + ">" + many(f.children, revision, buttons, f.action) + "</form>"
         case ui.Node.Dialog as d:
+            if buttons != null:
+                buttons.record(d.title, d.action)
             let id = "dialog-" + d.action
             let title = safe(d.title)
             let target = " popovertarget=\"" + id + "\""
@@ -82,7 +110,11 @@ func render(item: ui.Node, revision: String) -> String:
             if not d.error.isEmpty():
                 error = "<p role=\"alert\">" + safe(d.error) + "</p>"
             let action = "/event/" + safe(revision) + "/" + d.action
-            return trigger + "<div class=\"ui-dialog\" id=\"" + id + "\" role=\"dialog\" aria-labelledby=\"" + id + "-heading\" popover>" + heading + "<form method=\"post\" action=\"" + action + "\">" + many(d.children, revision) + error + controls + "</form></div>"
+            return trigger + "<div class=\"ui-dialog\" id=\"" + id + "\" role=\"dialog\" aria-labelledby=\"" + id + "-heading\" popover>" + heading + "<form method=\"post\" action=\"" + action + "\">" + many(d.children, revision, buttons, d.action) + error + controls + "</form></div>"
 
-func document(title: String, body: ui.Node, revision: String) -> String:
-    return "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>" + safe(title) + "</title><link rel=\"stylesheet\" href=\"/ui.css\"><script src=\"/ui.js\" defer></script></head><body><main>" + render(body, revision) + "</main></body></html>"
+# Render an escaped HTML fragment. A preview has no server-side event handlers.
+func render_html(item: ui.Node) -> String:
+    return render(item, "preview", null, -1)
+
+func document(title: String, body: ui.Node, revision: String, buttons: Targets?) -> String:
+    return "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>" + safe(title) + "</title><link rel=\"stylesheet\" href=\"/ui.css\"><script src=\"/ui.js\" defer></script></head><body><main>" + render(body, revision, buttons, -1) + "</main></body></html>"

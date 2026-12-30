@@ -46,7 +46,12 @@ public final class HostProcess {
         private String input;
 
         public void directory(String path) { directory = path; }
-        public void variable(String name, String value) { environment.put(name, value); }
+        public void variable(String name, String value) {
+            // ProcessBuilder.environment().putAll can bypass key checks on Windows.
+            if (name.indexOf('=') >= 0)
+                throw new SprigError("run environment variable name cannot contain '='");
+            environment.put(name, value);
+        }
         public void input(String text) { input = text; }
 
         public void add(String argument) {

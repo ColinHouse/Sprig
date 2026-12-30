@@ -5,6 +5,7 @@ import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.TypeVariable;
 import java.lang.reflect.WildcardType;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import sprig.compiler.jvm.JvmMetadata;
@@ -234,7 +235,9 @@ public final class JavaTypes {
             return byClass;
         }
         TypeVariable<?>[] variables = receiver.getTypeParameters();
-        Map<TypeVariable<?>, Type> root = new java.util.IdentityHashMap<>();
+        // Reflection can create distinct but equal TypeVariables for one declaration,
+        // especially when test workers first read its signature concurrently.
+        Map<TypeVariable<?>, Type> root = new HashMap<>();
         if (arguments.size() == variables.length) {
             for (int i = 0; i < variables.length; i++) {
                 root.put(variables[i], arguments.get(i));
@@ -254,7 +257,7 @@ public final class JavaTypes {
             for (java.lang.reflect.Type parent : parents) {
                 Class<?> raw = rawClass(parent);
                 if (raw == null) continue;
-                Map<TypeVariable<?>, Type> mapped = new java.util.IdentityHashMap<>();
+                Map<TypeVariable<?>, Type> mapped = new HashMap<>();
                 TypeVariable<?>[] parentVariables = raw.getTypeParameters();
                 if (parent instanceof ParameterizedType applied
                         && applied.getActualTypeArguments().length == parentVariables.length) {

@@ -91,7 +91,7 @@ def main():
 
         tasks = work / "examples" / "tasks"
         # java.exe reads its command line in the ANSI code page (a documented limit), so
-        # the Windows lane keeps the path and the title ASCII; Linux and macOS carry UTF-8.
+        # the Windows preview keeps the path and the title ASCII; Linux and macOS carry UTF-8.
         windows = os.name == "nt"
         store = work / ("tasks list.json" if windows else "tasks 清单.json")
         title = "milk" if windows else "milk 牛奶"

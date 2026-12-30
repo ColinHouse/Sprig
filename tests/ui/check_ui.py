@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from http.client import HTTPConnection
 from pathlib import Path
+import json
 import re
 import shutil
 import sys
@@ -159,9 +160,16 @@ def main():
         counter(project)
         shutil.copy(ROOT / "examples/gateboard/sprig.toml", project / "sprig.toml")
         shutil.copytree(ROOT / "examples/gateboard/src", project / "src", dirs_exist_ok=True)
+        shutil.copytree(ROOT / "examples/gateboard/tests", project / "tests")
+        shutil.copy(ROOT / "tests/ui/controls_test.spr", project / "tests")
         command(project, "resolve", "--offline")
+        result = json.loads(command(project, "test", "--offline", "--json"))
+        assert result["summary"] == {"passed": 2, "failed": 0, "total": 2}, result
+        outputs = [row["programOutput"] for row in result["tests"]]
+        assert any("3 passed, 0 failed" in text for text in outputs), outputs
+        assert any("1 passed, 0 failed" in text for text in outputs), outputs
         board(project)
-    print("UI passed: typed actions, session isolation, stale pages, HTML escaping and Gateboard logs")
+    print("UI passed: headless sessions, nested components, typed actions, session isolation, stale pages, HTML escaping and Gateboard logs")
 
 
 if __name__ == "__main__":

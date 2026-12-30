@@ -407,6 +407,10 @@ catch problem: Error:
 
 
 def main():
+    bindings = subprocess.run(
+        ["java", "-cp", str(ROOT / "build/sprig-compiler.jar"), str(Path(__file__).with_name("ReflectionBindings.java"))],
+        text=True, errors="replace", capture_output=True, timeout=60)
+    verify("generic-reflection-bindings", bindings.returncode == 0, bindings.stdout + bindings.stderr)
     with tempfile.TemporaryDirectory(prefix="sprig-interop-") as tmp:
         directory = Path(tmp)
         source_dir = directory / "src" / "audit"

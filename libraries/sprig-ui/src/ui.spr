@@ -1,5 +1,6 @@
 # Public components and the local application runner.
 import "./components.spr" as pieces
+import "./render.spr" as html
 import "./server.spr" as local
 
 export pieces.Node
@@ -17,5 +18,9 @@ export pieces.upload
 export pieces.submit
 export pieces.Fields
 export pieces.View
+export pieces.map_messages
+export html.render_html
 export local.App
 export local.app
+export local.TestSession
+export local.test_session

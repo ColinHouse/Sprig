@@ -60,9 +60,12 @@ def main():
     expected = ""
     for shell in ("bash", "zsh", "fish"):
         path = PROJECT / ("completion." + shell)
-        expected += path.read_text(encoding="utf-8") + "\n"
+        script = path.read_text(encoding="utf-8")
+        expected += script + "\n"
         if shutil.which(shell):
-            subprocess.run([shell, "--no-execute" if shell == "fish" else "-n", path], check=True)
+            # Parse the script a user receives, independent of checkout EOLs and shell path syntax.
+            subprocess.run([shell, "--no-execute" if shell == "fish" else "-n"],
+                           input=script.encode("utf-8"), check=True)
     assert scripts == expected, scripts
 
     help_block, _ = run()

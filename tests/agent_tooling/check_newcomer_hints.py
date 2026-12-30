@@ -442,7 +442,8 @@ def main():
         check("match-expression-no-edit", len(unmatched) == 2 and all(
             d["code"] == "SPR-MATCH-NONEXHAUSTIVE" and not d["suggestedEdits"] for d in unmatched), unmatched)
         for name, source, code, new_text, expected_exit in EDITS:
-            (work / "case.spr").write_text(source, encoding="utf-8")
+            # Keep both the explicit CRLF fixture and the LF fixtures byte-for-byte.
+            (work / "case.spr").write_text(source, encoding="utf-8", newline="")
             diagnostics = json_output(run("check", "case.spr", "--json", cwd=work))["diagnostics"]
             first = diagnostics[0] if diagnostics else {}
             if name.startswith("match-"):
@@ -453,7 +454,7 @@ def main():
             check("edit-" + name, ok, json.dumps(first))
             if not ok:
                 continue
-            (work / "case.spr").write_text(apply_edit(source, edits[0]), encoding="utf-8")
+            (work / "case.spr").write_text(apply_edit(source, edits[0]), encoding="utf-8", newline="")
             again = run("check", "case.spr", "--json", cwd=work)
             remaining = json_output(again)["diagnostics"]
             if expected_exit is None:

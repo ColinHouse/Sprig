@@ -44,7 +44,7 @@ func main() -> Unit throws Error:
         process.run_with([python, "--version"], process.Options(environment={"bad=name": "value"}))
         assert(false)
     catch problem: Error:
-        assert(problem.message.contains("run"))
+        assert(problem.message == "run environment variable name cannot contain '='", problem.message)
     refuse("")
     refuse(".")
     refuse(files.join(tree, ".."))

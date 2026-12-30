@@ -13,6 +13,10 @@ built-in example. Click **Failed** to see just the failures. Expand a row to
 read its output and copy the part you need. Press Enter in **Find a gate** to
 filter names. **Duration** reverses the sort.
 
+Run `../../bin/sprig test --offline` here to exercise the search, comparison
+dialog and sort controls without opening a browser. The test starts with
+one SQLite row, filters for HTTP and checks that sorting keeps the row hidden.
+
 To capture a real run, use `python3 scripts/test.py | tee current.log` in the
 repository root. In a shell script enable `pipefail` so a failed test still
 fails the script. **Open log** reads a UTF-8 file or pasted output and clears

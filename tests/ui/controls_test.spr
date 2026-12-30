@@ -1,0 +1,86 @@
+import "@std/lists.spr" as lists
+import "@std/test.spr" as test
+import "@ui/ui.spr" as ui
+
+class Step:
+    let label: String
+    let amount: Int = 1
+
+conform Step to Data
+
+variant Change:
+    By(amount: Int)
+    Reset
+
+func update(n: Int, message: Change) -> Int:
+    match message:
+        case Change.By as step:
+            return n + step.amount
+        case Change.Reset:
+            return 0
+
+func button(props: Step, events: ui.View[Int]) -> ui.Node:
+    return events.button(props.label, props.amount)
+
+func view(n: Int, events: ui.View[Change]) -> ui.Node:
+    let add = Step(label="Add")
+    let child = ui.map_messages(events, fn(value: Int) => Change.By(amount=value))
+    let ignored = child.button("Detached", 100)
+    let first = button(add, child)
+    let reset = events.button("Reset", Change.Reset)
+    let grandchild = ui.map_messages(child, fn(value: String) => value.length())
+    let form = grandchild.form([ui.field("text", "Value"), ui.submit("Save")], fn(f: ui.Fields) => f.get("text"))
+    let more: List[ui.Node] = if n > 0:
+        [button(add.with(label="Subtract", amount=-1), child)]
+    else:
+        []
+    let caption = ui.heading("Count <" + n + ">")
+    return ui.stack(lists.flatten[ui.Node]([[caption, first, reset], more, [ui.details(ui.text("Edit"), form)]]))
+
+func drives_events() -> Unit throws Error:
+    let counter = ui.app[Int, Change]("A & B", fn() => 0, update, view)
+    let session = ui.test_session(counter)
+    let other = ui.test_session(counter)
+    assert(session.html() == other.html())
+    assert(session.html().contains("<title>A &amp; B</title>"))
+    assert(not session.html().contains("Subtract"))
+    session.click("Add")
+    assert(session.html().contains("Count &lt;1&gt;"))
+    session.click("Save", {"text": "xyz"})
+    test.equal_int(session.model(), 4, "compose child decoders through two levels")
+    session.click("Subtract")
+    test.equal_int(session.model(), 3, "new page includes the conditional button")
+    session.click("Reset")
+    test.equal_int(session.model(), 0, "parent action")
+    session.dispatch(Change.By(amount=9))
+    test.equal_int(session.model(), 9, "dispatch without a click")
+    test.equal_int(other.model(), 0, "independent sessions")
+    assert(ui.render_html(ui.text("<x> & y")) == "<span>&lt;x&gt; &amp; y</span>")
+
+func rejects_ambiguous() -> Unit throws Error:
+    func repeated(n: Int, events: ui.View[Int]) -> ui.Node:
+        return ui.row([events.button("Add", 1), events.button("Add", 2)])
+    let session = ui.test_session(ui.app[Int, Int]("Duplicate", fn() => 0, fn(n: Int, d: Int) => n + d, repeated))
+    try:
+        session.click("Add")
+        assert(false)
+    catch problem: Error:
+        assert(problem.message.contains("ambiguous") and problem.message.contains("Add"))
+    test.equal_int(session.model(), 0, "no callback ran")
+
+func rejects_absent() -> Unit throws Error:
+    let session = ui.test_session(ui.app[Int, Change]("Missing", fn() => 0, update, view))
+    session.click("Add")
+    session.click("Subtract")
+    for label in ["Detached", "Subtract", "add"]:
+        try:
+            session.click(label)
+            assert(false)
+        catch problem: Error:
+            assert(problem.message.contains("not found") and problem.message.contains(label))
+    test.equal_int(session.model(), 0, "missing and stale controls leave the model alone")
+
+test.check("parent, child and nested form", drives_events)
+test.check("ambiguous actions", rejects_ambiguous)
+test.check("absent actions", rejects_absent)
+test.finish()

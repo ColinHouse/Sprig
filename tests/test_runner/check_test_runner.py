@@ -65,6 +65,21 @@ class TestRunnerContract(unittest.TestCase):
         self.assertEqual(topic["topic"], "testing")
         self.assertTrue(any("sprig test" in item for item in topic["syntax"]))
 
+    def test_parallel_generic_adapters(self):
+        # Independent compilers encounter the same generic Java methods on first use.
+        files = {}
+        for key, value in [("String", '"abc"'), ("Int", "731"), ("Bool", "true")]:
+            files[f"tests/{key}.spr"] = (
+                'import "@std/jvm.spr" as jvm\n'
+                f'let values: List[{key}] = [{value}]\n'
+                f'let foreign = jvm.list_copy[{key}](values)\n'
+                f'assert(jvm.list_snapshot[{key}](foreign) == values)\n')
+        with project(files) as root:
+            result = invoke("test", "--jobs", "3", "--json", cwd=root)
+            data = payload(result)
+            self.assertEqual(result.returncode, 0, data)
+            self.assertEqual(data["summary"], {"total": 3, "passed": 3, "failed": 0})
+
     def test_parallel_jobs(self):
         # The first file can finish only after another JVM has run.
         files = {

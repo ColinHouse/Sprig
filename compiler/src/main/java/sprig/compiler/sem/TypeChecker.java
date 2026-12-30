@@ -5673,7 +5673,7 @@ public final class TypeChecker {
                     if (!typeArgumentsSatisfyBounds(method, methodArgs,
                             hierarchy.getOrDefault(method.getDeclaringClass(), Map.of()))) continue;
                 }
-                Map<TypeVariable<?>, Type> bindings = new java.util.IdentityHashMap<>(
+                Map<TypeVariable<?>, Type> bindings = new HashMap<>(
                         hierarchy.getOrDefault(method.getDeclaringClass(), Map.of()));
                 if (methodVariables > 0) {
                     TypeVariable<?>[] variables = method.getTypeParameters();
@@ -5794,7 +5794,7 @@ public final class TypeChecker {
         if (expand ? args.size() < fixed : args.size() != raw.length) {
             return null;
         }
-        Map<TypeVariable<?>, Type> inferred = new java.util.IdentityHashMap<>();
+        Map<TypeVariable<?>, Type> inferred = new HashMap<>();
         for (int i = 0; i < fixed; i++) {
             if (JavaTypes.isCallableClass(raw[i]) || JavaTypes.functionalFormal(generic[i], raw[i])) {
                 continue; // callables are checked, never used for inference

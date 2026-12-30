@@ -1,0 +1,29 @@
+import "@std/test.spr" as test
+import "@ui/ui.spr" as ui
+import "../src/logs.spr" as logs
+import "../src/model.spr" as board
+import "../src/view.spr" as page
+
+func keeps_query() -> Unit throws Error:
+    let row = logs.parse("== SQLite == ok (1.0s)\n", "single.log")
+    let initial = board.Model(run=row)
+    let app = ui.app[board.Model, board.Message]("Gateboard", fn() => initial, board.update, page.view)
+    let session = ui.test_session(app)
+    session.click("Search", {"q": " http "})
+    let filtered = initial.with(query="http")
+    assert(session.model() == filtered)
+    assert(session.html().contains("No gates match."))
+    session.click("Compare", {"log": "no timings"})
+    assert(not session.model().compare_error.isEmpty())
+    session.click("Duration ↓")
+    assert(session.model() == filtered.with(descending=false))
+    assert(session.html().contains("No gates match."))
+    session.click("Duration ↑")
+    assert(session.model() == filtered)
+    assert(session.html().contains("No gates match."))
+    session.click("Open log", {"log": "== HTTP == ok (1.0s)\n", "log.file": "new.log"})
+    assert(session.model().run.file == "new.log")
+    assert(not session.html().contains("No gates match."))
+
+test.check("sorting twice keeps filters and dismisses errors", keeps_query)
+test.finish()
