@@ -106,6 +106,15 @@ class Request:
     func header(name: String) -> String?:
         return raw.header(name)
 
+    # Decodes a UTF-8 application/x-www-form-urlencoded body. As for query,
+    # the first occurrence wins. A different media type or a malformed
+    # escape raises BadRequest. The query string never supplies a field.
+    func form() -> Map[String, String] throws Error:
+        let media = header("Content-Type")
+        if media == null or media.split(";")[0].trim().toLowerCase() != "application/x-www-form-urlencoded":
+            throw BadRequest("Expected a URL-encoded form")
+        return request_helpers.query_values(body)
+
     # The body parsed with @std/json. Malformed JSON, duplicate keys included,
     # throws BadRequest, an Error: catch it to answer yourself, or let it
     # escape the handler and the client gets 400.

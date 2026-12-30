@@ -24,11 +24,13 @@ func query_values(raw_query: String) -> Map[String, String] throws Error:
         for part in strings.split(raw_query, "&"):
             if part.length() == 0:
                 continue
-            let pair = strings.split(part, "=")
-            let name = decode(pair.get(0), true)
+            let equals = part.indexOf("=")
+            var key = part
             var value = ""
-            if pair.size() > 1:
-                value = decode(part.substring(pair.get(0).length() + 1, part.length()), true)
+            if equals >= 0:
+                key = part.substring(0, equals)
+                value = decode(part.substring(equals + 1), true)
+            let name = decode(key, true)
             if not values.containsKey(name):
                 values[name] = value
     catch problem: Error:

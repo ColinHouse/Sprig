@@ -10,7 +10,15 @@ func seen(request: web.Request) -> web.Response:
         shown = "[" + unnamed + "]"
     return web.text("" + request.query_values.size() + " " + shown, 200)
 
+func form(request: web.Request) -> web.Response throws Error:
+    let fields = request.form()
+    let value = fields["text"]
+    if value == null:
+        return web.text("no text", 400)
+    return web.text("" + fields.size() + " [" + value + "]", 200)
+
 let app = web.App(title="Queries")
 app.get("/seen", fn(request: web.Request) => seen(request))
+app.post("/form", form)
 app.run(0)
 print("PORT=" + app.port())
