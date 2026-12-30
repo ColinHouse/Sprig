@@ -1,0 +1,25 @@
+class Reading:
+    let amount: Float
+
+generic T:
+    variant Marker:
+        Tag(name: String)
+
+variant Measurement:
+    Value(amount: Float)
+
+let nan = 0.0 / 0.0
+let a = [nan]
+let b = [nan]
+let measured = Measurement.Value(amount=nan)
+print(a == a)
+print(a == b)
+print(measured == measured)
+print(measured == Measurement.Value(amount=nan))
+let first = Reading(amount=nan)
+let table = {[first]: "same instance"}
+print(table[[first]])
+let kept: Map[Marker[Float], Int] = {Marker.Tag(name="a"): 1}
+print(kept[Marker.Tag(name="a")])
+let nested = {[{"a": 7}]: "found"}
+print(nested[[{"a": 7}]])

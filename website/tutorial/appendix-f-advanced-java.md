@@ -279,7 +279,7 @@ hi ada
 
 规则：
 
-- 一个抽象方法、没有方法级类型参数、最多三个参数；
+- 一个抽象方法、没有方法级类型参数、最多八个参数；
 - 形参类型必须和接口方法的映射完全一致（第 21 章的 `SPR-SYNTAX-ERROR` 就是漏写类型）；
 - `void` 的结果接受任何 lambda 结果；`int` 结果也接受返回 `Int` 的 lambda（带运行时范围检查）；
 - 接口类型实参里的通配符按上界读，例如实现 `Consumer<String>` 的 lambda 满足 `Consumer<? super String>`；

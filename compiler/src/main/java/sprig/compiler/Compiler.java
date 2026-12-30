@@ -130,16 +130,7 @@ public final class Compiler {
         for (Decl.Import imp : module.imports) {
             String alias = sprig.compiler.sem.ImportNames.aliasFor(imp);
             if (imp.fileImport) {
-                Path dependency;
-                if (imp.pathOrClass.startsWith("@std/")) {
-                    dependency = sprig.compiler.project.StdLibrary.resolve(imp.pathOrClass, diagnostics, module.uri, imp.span);
-                } else if (importResolver != null) {
-                    dependency = importResolver.resolve(abs, imp.pathOrClass, diagnostics,
-                            module.uri, imp.span);
-                } else {
-                    Path base = abs.getParent() == null ? Path.of(".") : abs.getParent();
-                    dependency = base.resolve(imp.pathOrClass).normalize().toAbsolutePath();
-                }
+                Path dependency = resolveFileImport(abs, imp.pathOrClass, importResolver, diagnostics, module.uri, imp.span);
                 if (dependency != null) {
                     Module dependencyModule = load(dependency, modules, order, stack);
                     if (dependencyModule != null && alias != null) {
@@ -176,6 +167,17 @@ public final class Compiler {
         modules.put(abs, module);
         order.add(module);
         return module;
+    }
+
+    /** Both a cold compile and a cached run must use today's exports and actual import targets. */
+    public static Path resolveFileImport(Path from, String spec, FileImportResolver resolver,
+                                         Diagnostics diagnostics, String uri, Span span) {
+        if (spec.startsWith("@std/")) {
+            return sprig.compiler.project.StdLibrary.resolve(spec, diagnostics, uri, span);
+        }
+        if (resolver != null) return resolver.resolve(from, spec, diagnostics, uri, span);
+        Path base = from.getParent() == null ? Path.of(".") : from.getParent();
+        return base.resolve(spec).normalize().toAbsolutePath();
     }
 
     /** Resolves a file import in project context (package deps, exports). */

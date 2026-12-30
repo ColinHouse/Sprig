@@ -52,6 +52,22 @@ SPR-SYNTAX-ERROR [SYNTAX] main.spr:1:20: 'func double(n: Int)' has no result typ
 
 `1:20` points at the colon at the end of the line: the function header stopped there, with no `->` or result type. The hint offers the two possibilities: a result means `-> Int`, no result means `-> Unit` (the next section). A missing parameter type will not compile either; add it at the definition.
 
+### Default arguments (`main`)
+
+<<< @/snippets/book/ch07_defaults.spr
+
+```text
+Hello Ada!
+Hi Lin!
+Welcome Jo.
+```
+
+Call `greet` directly and you can leave off `end` or both `prefix` and `end`.
+The caller supplies arguments from the left. Each omitted value is computed
+on that call, so a default list starts fresh. The default can use names in
+the module, but it cannot read another parameter or throw a checked error.
+The value `announce` has the full three-argument function type.
+
 ## 7.3 Returning nothing: Unit
 
 Not every function hands a value back. A function that just does something, such as printing, writes `-> Unit`:
@@ -317,7 +333,7 @@ Hint: the base case returns 0 when `n <= 0`; otherwise return `n + sum_to(n - 1)
 
 ::: tip Coming from another language?
 
-- Python: `def` becomes `func`, and colons and indentation are the same; but the types must be written in the signature, and there are no default arguments, no `*args` and no nested functions.
+- Python: `def` becomes `func`, and colons and indentation are the same; but the types must be written in the signature, and defaults go on trailing parameters. There is no `*args`.
 - Java / JavaScript: no `function` keyword; functions cannot share a name (no overloading); there is no "last line is the result", so every path needs an explicit `return`.
 - Parameters are immutable like `let`; for a mutable copy, declare a `var` inside the function.
 - When you need a "small local function", use the lambdas of chapter 15.

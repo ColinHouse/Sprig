@@ -8,6 +8,9 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tests" / "support"))
+from check_batch import command_many  # noqa: E402
+
 SPRIG = ROOT / "bin" / ("sprig.cmd" if sys.platform == "win32" else "sprig")
 CODES_JAVA = ROOT / "compiler/src/main/java/sprig/compiler/diag/Codes.java"
 CODE_DOCS = ROOT / "compiler/src/main/java/sprig/compiler/diag/CodeDocs.java"
@@ -44,13 +47,43 @@ def sprig(*args):
                           capture_output=True, text=True, encoding="utf-8")
 
 
-def explain(code):
-    result = sprig("explain", code, "--json")
+def explanation(code, result):
     assert result.returncode == 0, (code, result.stdout, result.stderr)
     return json.loads(result.stdout)
 
 
+def check_unused_imports():
+    with tempfile.TemporaryDirectory(prefix="sprig-import-lint-") as work:
+        root = Path(work)
+        entry = root / "main.spr"
+        (root / "lib.spr").write_text("class Point:\n    let x: Int\n", encoding="utf-8")
+        (root / "init.spr").write_text('print("initialized")\n', encoding="utf-8")
+        source = ('import "./lib.spr" as lib\nimport "@std/text.spr" as words\n'
+                  'import java.time.LocalDate as Date\nimport "./init.spr" as init\n'
+                  'func label(p: lib.Point) -> Int:\n    return p.x\nprint("words Date")\n')
+        entry.write_text(source, encoding="utf-8")
+        result = sprig("check", entry, "--json")
+        warnings = json.loads(result.stdout)["diagnostics"]
+        check("unused-imports-warning", result.returncode == 0 and len(warnings) == 2 and
+              all(w["code"] == "SPR-NAME-UNUSED-IMPORT" and w["severity"] == "warning" for w in warnings), warnings)
+        edits = [e for w in warnings for e in w["suggestedEdits"]]
+        check("unused-import-removes-whole-lines", len(edits) == 2 and all(
+            e["newText"] == "" and e["range"]["start"] == {"line": i, "character": 0}
+            and e["range"]["end"] == {"line": i + 1, "character": 0}
+            for i, e in enumerate(edits, 1)), edits)
+        ran = sprig("run", entry, "--json")
+        check("unused-imports-run-clean", ran.returncode == 0 and not json.loads(ran.stdout)["diagnostics"]
+              and "initialized" in ran.stdout, ran)
+        entry.write_text('import "./lib.spr" as lib\nimport java.lang.Runnable as Runnable\n'
+                         'export lib.Point\nclass Worker:\n    func run() -> Unit:\n        pass\n'
+                         'conform Worker to Runnable\n', encoding="utf-8")
+        result = sprig("check", entry, "--json")
+        check("conform-export-imports-used", result.returncode == 0 and
+              not json.loads(result.stdout)["diagnostics"], result.stdout)
+
+
 def main():
+    check_unused_imports()
     codes_text = CODES_JAVA.read_text(encoding="utf-8")
     constants = dict(re.findall(r'public static final String (\w+) = "([^"]+)";', codes_text))
     codes = sorted(constants.values())
@@ -73,9 +106,15 @@ def main():
 
     # Every explain payload must be schema-valid, actionable and deterministic.
     help_topics = json.loads(sprig("help", "--json").stdout)["topics"]
-    topic_ok = {}
-    for topic in help_topics:
-        topic_ok[topic] = sprig("help", topic, "--json").returncode == 0
+    # Check the same payload twice in separate JVMs. A fresh Main.dispatch
+    # per command keeps flags and diagnostics local without a launch per code.
+    commands = [["explain", code] for code in codes] + [["help", topic] for topic in help_topics]
+    answers = command_many(commands, timeout=60)
+    second = command_many(commands[:len(codes)], timeout=60)
+    topic_ok = {topic: result.returncode == 0
+                for topic, result in zip(help_topics, answers[len(codes):], strict=True)}
+    pairs = zip(codes, answers[:len(codes)], second, strict=True)
+    explanations = {}
     catalog_version = json.loads(sprig("capabilities", "--json").stdout)["compilerVersion"]
     bad_fields = []
     bad_topics = []
@@ -83,10 +122,9 @@ def main():
     non_deterministic = []
     machine_applicable = []
     known_count = 0
-    for code in codes:
-        first = explain(code)
-        second = explain(code)
-        if first != second:
+    for code, result, other in pairs:
+        first = explanations[code] = explanation(code, result)
+        if first != explanation(code, other):
             non_deterministic.append(code)
         if not (first.get("schemaVersion") == 1 and first.get("code") == code
                 and first.get("compilerVersion") == catalog_version and first.get("known") is True):
@@ -121,7 +159,7 @@ def main():
     placeholder = []
     thin = []
     for code in HIGH_VALUE:
-        payload = explain(code)
+        payload = explanations[code]
         text = " ".join([payload["whyMatters"], *payload["commonCauses"], *payload["safeFixes"]])
         if any(marker in text for marker in GENERIC_MARKERS):
             placeholder.append(code)
@@ -140,7 +178,7 @@ def main():
     }
     missing_steering = []
     for code, marker in steering.items():
-        fixes = " ".join(explain(code)["safeFixes"]).lower()
+        fixes = " ".join(explanations[code]["safeFixes"]).lower()
         if marker not in fixes:
             missing_steering.append((code, marker))
     check("high-value-explanations-steer-to-tools", not missing_steering, missing_steering)

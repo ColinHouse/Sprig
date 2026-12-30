@@ -33,6 +33,7 @@ public final class BuiltinMembers {
         STATIC.put(NativeType.FLOAT, List.of("sqrt", "floor", "ceil", "abs"));
         STATIC.put(NativeType.DECIMAL, List.of("parse", "parseOrNull", "fromJava"));
         STATIC.put(NativeType.BIGINT, List.of("parse", "parseOrNull", "fromInt", "fromJava"));
+        STATIC.put(NativeType.BYTES, List.of("fromJava"));
         STATIC.put(NativeType.STRING, List.of("join", "fromCode"));
 
         INSTANCE.put(NativeType.INT, List.of("toFloatExact", "toFloatLossy", "toInt32Exact",
@@ -45,6 +46,7 @@ public final class BuiltinMembers {
                 "toJava", "compareTo", "toString"));
         INSTANCE.put(NativeType.BIGINT, List.of("divTrunc", "toIntExact", "toFloatExact", "toFloatLossy",
                 "toDecimal", "toJava", "compareTo", "toString"));
+        INSTANCE.put(NativeType.BYTES, List.of("length", "byte_at", "slice", "toJava", "toString"));
         INSTANCE.put(NativeType.BOOL, List.of("toString"));
         INSTANCE.put(NativeType.STRING, List.of("length", "isEmpty", "charAt", "codeAt", "substring",
                 "indexOf", "contains", "startsWith", "endsWith", "compareTo", "toUpperCase", "toLowerCase", "trim",

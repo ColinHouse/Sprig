@@ -154,7 +154,7 @@ print(vector.length_squared(3, 4))
 - **把它提交到版本库。** 这样别人构建出来的结果和你的完全一样。
 - **只有三个命令会改它。** `check`、`build`、`run` 只读锁文件。锁文件不存在，或者和 `sprig.toml` 对不上时，它们会直接报错，不会自己去解析依赖。能更新锁文件的只有 `resolve`、`add` 和 `remove`。
 - **Git 依赖锁定到具体的 commit。** 之后分支怎么移动，已经锁定的构建都不受影响。想更新，就重新运行 `sprig resolve`。
-- **换了 SDK 要重新解析。** 锁文件记录了编译器版本，换成别的版本后，`check` 会报 `SPR-PROJECT-LOCK-STALE`，运行一次 `sprig resolve` 就好。
+- **升级 SDK** 后，只要锁文件格式兼容，就能继续用旧锁。反过来，如果你的 SDK 比写锁的版本旧，可以升级 SDK，或用当前 SDK 运行 `sprig resolve`。
 - **锁文件格式目前是第 5 版。** 用相对路径声明的本地依赖记成相对位置（`portable = true`），整个工作区可以一起搬走；用绝对路径声明的记为 `portable = false`。内置的 `@std` 标准库来自你安装的 SDK，不写进锁文件。
 - **v0.5.0-beta.1 用的是第 4 版。** 那一版还会把 `@std` 的版本记进锁文件。升级以后，运行一次 `sprig resolve`，旧的锁文件就会按第 5 版重写。
 

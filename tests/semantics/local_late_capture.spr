@@ -1,0 +1,5 @@
+func outer() -> Int:
+    func read() -> Int:
+        return x
+    let x = 1
+    return read()

@@ -1,4 +1,4 @@
-# Sprig agent bootstrap guide (main, after v0.10.0-beta.1)
+# Sprig agent bootstrap guide (main, after v0.11.0-beta.1)
 
 This guide assumes only the release archive and a JDK 21+ are available.
 The compiler's versioned catalog is the quickest source of implemented syntax.
@@ -9,6 +9,9 @@ bin/sprig doctor --json
 bin/sprig capabilities --json
 bin/sprig help language --json
 bin/sprig help strings --json
+bin/sprig help bytes --json
+bin/sprig help codec --json
+bin/sprig help from-json --json
 bin/sprig help match --json
 bin/sprig help conform --json
 bin/sprig help generics --json
@@ -93,6 +96,40 @@ Generate an editable wrapper for an ecosystem class with
 classpath as `api`, skips unsupported members with the shared reason codes and
 never writes a file that fails checking.
 
+## JSON source
+
+```sh
+sprig from-json a.json b.json --name Repo --out src/repo.spr
+sprig codec src/models.spr --out src/models_json.spr
+```
+
+Pick the first command for JSON objects (`-` reads one from stdin). You get
+`Data` classes, `decode_repo(reader: codec.Reader)` and `encode_repo(value: Repo)`.
+The reader accepts only listed keys and reports paths like `$.owner.id`.
+Names use snake case and a suffix for collisions or keywords. The code keeps
+the original wire keys. A missing or null member makes the field nullable.
+When a member is missing in some samples the extra `_present` field lets you
+write it back as missing, distinct from a present null.
+
+Integers in range become `Int`, fractional or exponent forms `Float`.
+The latter rounds to machine precision. For exact digits keep `json.Value` or
+choose `Decimal` in your own model. Mixed kinds, empty arrays, out-of-range
+numbers and null-only members leave a `json.Value` at the unsettled position.
+Check the reported paths (`unresolved` with `--json`).
+
+Pick the second command for existing, concrete, non-generic classes with
+`let` fields. Supported types are `String`, `Bool`, `Int`, `Float`,
+`Decimal`, `json.Value`, classes in that module, `List[T]`, `Map[String, T]`
+and nullable forms. A nullable field reads a missing member as null and
+writes an explicit null. A non-null field is required even if the class
+has a constructor default.
+
+Both commands format and check the source before writing. They leave existing
+files alone unless you pass `--force`. Review the file as ordinary Sprig code.
+Neither command executes the input module or attaches a regeneration step.
+
+## Project tests
+
 For package/application tests, run `sprig resolve` and then `sprig test --json`.
 The runner discovers ordinary `tests/**/*.spr` programs, each in a separate
 JVM. Negative fixtures under `tests/compile_fail/` have sibling
@@ -168,11 +205,10 @@ code. Query `sprig api module.spr --json` for exported signatures, origins and
 `doc`, the `#` comment written directly above a declaration or member.
 No wildcard, renaming or implicit reexport exists. See docs/language/module-reexports.md.
 
-Every declaration and method of `@std` and the bundled packages has a `doc`
-that states its result, what throws `Error`, when it returns `null` and its
-edge cases; `tests/agent_tooling/check_api_docs.py` keeps it that way. A `doc`
-that starts with `Internal:` marks a helper the module needs but callers should
-not use: Sprig has no private declarations, so that label is the boundary.
+Public declarations and methods in `@std` and bundled packages carry a `doc`
+comment. The API docs gate checks these comments. Mark helpers `priv` to
+keep them inside one file. `api` and completion in importing modules omit
+them. If `privateConstructor` is true, use a public factory function.
 `sprig help api --json` summarizes what `api` reports for modules and Java
 classes; behaviour that spans several declarations stays in the topic guides,
 `docs/projects/standard-library.md` and each package README.

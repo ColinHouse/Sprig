@@ -1,0 +1,6 @@
+generic K, V:
+    func collect(key: K, value: V) -> Int:
+        let table = {key: 0}
+        return collect([value], [key]) + table.size()
+
+print(collect([1], [0.5]))

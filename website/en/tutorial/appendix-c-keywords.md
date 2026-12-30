@@ -63,7 +63,7 @@ There are only three:
 |---|---|---|
 | `print(value)` | prints one value and ends the line | takes exactly one argument; `print(a, b)` is `SPR-CALL-ARITY`; a `null` can be printed too |
 | `range(stop)`, `range(start, stop)`, `range(start, stop, step)` | returns a `List[Int]` | `stop` is not included; `step` may be negative; written directly after `for`, it counts without building the list |
-| `assert(condition)`, `assert(condition, message)` | throws an `Error` when the condition is `false` | useful in tests and when hunting bugs; without `message` the text is `assertion failed` |
+| `assert(condition)`, `assert(condition, message)` | throws an `Error` when the condition is `false` | shows the condition and the values in a comparison |
 
 <<< @/snippets/book_en/appendix_c_builtins.spr
 

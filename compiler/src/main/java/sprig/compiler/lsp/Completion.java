@@ -54,11 +54,11 @@ final class Completion {
     private static final int TYPE_PARAMETER = 25;
 
     private static final List<String> BUILTIN_TYPES = List.of("Int", "Int32", "Float", "Float32", "Decimal",
-            "BigInt", "Bool", "String", "Unit", "Error");
+            "BigInt", "Bytes", "Bool", "String", "Unit", "Error");
     private static final List<String> COLLECTION_TYPES = List.of("List", "MutableList", "Map", "MutableMap");
     private static final List<String> BUILTIN_FUNCTIONS = List.of("print", "range", "assert");
     private static final Set<String> DECLARING_KEYWORDS = Set.of("let", "var", "func", "class", "enum", "variant",
-            "for", "catch", "generic", "as", "conform", "import");
+            "for", "catch", "priv", "generic", "as", "conform", "import");
     /**
      * Where an unfinished line puts a type: after {@code ->}, after the colon
      * of a let/var/catch binding or a parameter, or inside {@code Type[...]}.
@@ -79,10 +79,10 @@ final class Completion {
     }
 
     static List<Map<String, Object>> complete(Path path, TextLines lines, int line, int character,
-                                              Module lastGood, Checker checker) {
+                                              Module lastGood, boolean snippets, Checker checker) {
         String content = lines.line(line);
         int cursor = Math.max(0, Math.min(character, content.length()));
-        if (insideCommentOrString(content, cursor)) {
+        if (SignatureHelp.insideCommentOrString(lines.text, lines.offset(line, cursor))) {
             return List.of();
         }
         int start = cursor;
@@ -111,6 +111,10 @@ final class Completion {
         if (member) {
             completion.members(path, checker.check(text));
         } else {
+            if (before.stripTrailing().endsWith("(") || before.stripTrailing().endsWith(",") || before.isBlank()) {
+                List<Decl.Field> fields = SignatureHelp.missingFields(path, lines, from, checker::check);
+                if (!fields.isEmpty()) return fieldItems(fields, snippets);
+            }
             Module module = parse(path, text);
             if (module != null) {
                 ScopeFinder finder = new ScopeFinder(PLACEHOLDER).find(module);
@@ -127,9 +131,30 @@ final class Completion {
     }
 
     // ------------------------------------------------------------------
-    // Members after a dot
+    // Named constructor arguments
     // ------------------------------------------------------------------
 
+    private static List<Map<String, Object>> fieldItems(List<Decl.Field> fields, boolean snippets) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        List<String> required = new ArrayList<>();
+        for (Decl.Field field : fields) {
+            String label = field.name + "=";
+            boolean optional = field.defaultExpr != null;
+            Map<String, Object> entry = item(label, FIELD, field.typeRef.display(), optional ? "2" : "1");
+            entry.put("insertText", label);
+            out.add(entry);
+            if (!optional) required.add(label + "${" + (required.size() + 1) + "}");
+        }
+        if (snippets && !required.isEmpty()) {
+            Map<String, Object> snippet = item("All required fields", 15, "Insert named arguments", "0");
+            snippet.put("insertTextFormat", 2);
+            snippet.put("insertText", String.join(", ", required));
+            out.add(snippet);
+        }
+        return out;
+    }
+
+    // Members after a dot
     private void members(Path path, Analysis analysis) {
         Module module = analysis.module(path);
         if (module == null || !analysis.resolved()) {
@@ -173,7 +198,7 @@ final class Completion {
                 default -> {
                     Type type = receiver.type != null ? receiver.type : symbol.type;
                     if (type != null && !type.isError()) {
-                        valueMembers(type.nonNull());
+                        valueMembers(type.nonNull(), module);
                     }
                     return;
                 }
@@ -189,7 +214,7 @@ final class Completion {
             return;
         }
         if (receiver.type != null && !receiver.type.isError()) {
-            valueMembers(receiver.type.nonNull());
+            valueMembers(receiver.type.nonNull(), module);
         }
     }
 
@@ -198,6 +223,7 @@ final class Completion {
             return;
         }
         for (Symbol symbol : target.scope.types.values()) {
+            if (symbol.modulePrivate()) continue;
             if (symbol.decl != null) {
                 typeItem(symbol.decl, "1");
             }
@@ -206,11 +232,13 @@ final class Completion {
             return;
         }
         for (Symbol symbol : target.scope.functions.values()) {
+            if (symbol.modulePrivate()) continue;
             if (symbol.decl instanceof Decl.Func func) {
                 add(func.name, FUNCTION, Describe.functionLine(func), "1");
             }
         }
         for (Symbol symbol : target.scope.topVars.values()) {
+            if (symbol.modulePrivate()) continue;
             add(symbol.name, symbol.mutable ? VARIABLE : CONSTANT,
                     (symbol.mutable ? "var " : "let ") + symbol.name
                             + (symbol.type == null || symbol.type.isError() ? "" : ": " + symbol.type.display()), "1");
@@ -236,12 +264,14 @@ final class Completion {
         }
     }
 
-    private void valueMembers(Type type) {
+    private void valueMembers(Type type, Module module) {
         if (type instanceof ClassType classType) {
             for (Decl.Field field : classType.decl.fields) {
+                if (field.modulePrivate && classType.decl.symbol.module != module) continue;
                 add(field.name, FIELD, Describe.field(field), "1");
             }
             for (Decl.Func method : classType.decl.methods) {
+                if (method.modulePrivate && classType.decl.symbol.module != module) continue;
                 add(method.name, METHOD, Describe.functionLine(method), "1");
             }
             add("toString", METHOD, "func toString() -> String", "2");
@@ -326,7 +356,7 @@ final class Completion {
             List<ScopeFinder.Binding> visible = finder.visible;
             for (int i = visible.size() - 1; i >= 0; i--) {
                 ScopeFinder.Binding binding = visible.get(i);
-                add(binding.name(), VARIABLE, binding.detail(), "0");
+                add(binding.name(), binding.function() ? FUNCTION : VARIABLE, binding.detail(), "0");
             }
             if (finder.classDecl != null && finder.function != null) {
                 for (Decl.Field field : finder.classDecl.fields) {
@@ -437,26 +467,6 @@ final class Completion {
 
     private static boolean identifierPart(char c) {
         return c == '_' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
-    }
-
-    /** Strings cannot span lines in Sprig, so the line prefix decides. */
-    static boolean insideCommentOrString(String line, int cursor) {
-        boolean string = false;
-        for (int i = 0; i < cursor; i++) {
-            char c = line.charAt(i);
-            if (string) {
-                if (c == '\\') {
-                    i++;
-                } else if (c == '"') {
-                    string = false;
-                }
-            } else if (c == '"') {
-                string = true;
-            } else if (c == '#') {
-                return true;
-            }
-        }
-        return string;
     }
 
     private static boolean declaresName(String before) {

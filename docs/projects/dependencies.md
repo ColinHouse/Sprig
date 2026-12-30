@@ -1,4 +1,4 @@
-# Dependency contract (main, after v0.10.0-beta.1)
+# Dependency contract (main, after v0.11.0-beta.1)
 
 `sprig resolve`, `sprig add` and `sprig remove` are explicit dependency
 resolution commands: they may write `sprig.lock` and follow branches and tags.
@@ -7,8 +7,8 @@ change the lock; when the Git cache lacks a locked commit, they clone exactly
 that commit (`--offline` makes that an error instead).
 A source file explicitly outside the discovered project source root remains standalone.
 The public v0.2 release did not implement Maven. These rules describe the
-Maven/JVM dependency support first shipped in v0.4.0-alpha.1 and remains part of
-the v0.10.0-beta.1 SDK.
+Maven/JVM dependency support that first shipped in v0.4.0-alpha.1 and is part
+of the v0.11.0-beta.1 SDK.
 
 ## Sprig packages
 
@@ -39,8 +39,8 @@ whole workspace unchanged. An absolute declaration keeps a canonical absolute pa
 paths are runtime facts only; the lock never pins the source tree or a symlink target.
 Schema 5 is current. Schemas 1–4 are rejected with `SPR-PROJECT-LOCK-SCHEMA`;
 run `sprig resolve` to write a new lock (there is no automatic migration).
-The lock records the compiler version and consumers reject a mismatch, so a
-compiler upgrade requires explicit resolution. Source edits do not stale the
+An SDK reads locks written by the same or an older compiler when the schema
+matches. A newer or invalid compiler version gives `SPR-PROJECT-LOCK-STALE`. Source edits do not stale the
 lock; manifest edits and locator changes do. Manifest digests read CRLF line
 endings as LF, so a checkout that converts newlines (Git `core.autocrlf` on
 Windows) keeps a lock written on another platform current. Absolute package
@@ -286,8 +286,7 @@ dependency. `std` is a reserved alias. `@std` is SDK/compiler identity, not a
 project-selected dependency: it cannot be independently resolved or pinned and
 is not recorded in `sprig.lock`. The installed SDK supplies its contents.
 Changing bundled std bytes alone does not stale or rewrite a project lock.
-Consumers do require the lock's compiler version to match, so upgrading to a
-different compiler version requires `sprig resolve`. Published SDK archive
+You can use an older lock of the same schema offline without rewriting it. Published SDK archive
 checksums and extracted-archive smoke tests cover distribution integrity; the
 project lock no longer pins the exact installed std bytes. See
 [standard library](../projects/standard-library.md) and the

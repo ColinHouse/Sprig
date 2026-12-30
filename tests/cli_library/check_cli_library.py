@@ -3,6 +3,7 @@
 from pathlib import Path
 import os
 import subprocess
+import shutil
 
 ROOT = Path(__file__).resolve().parents[2]
 PROJECT = Path(__file__).resolve().parent
@@ -47,6 +48,22 @@ def main():
         out, _ = run(*args)
         # toString() on an Error is its message, with no Java class name in front.
         assert out.startswith("ERR:" + message), (args, message, out)
+
+    for typo in ("ouput", "outtput", "otuptu", "outptu", "ouput=log"):
+        got, _ = run("--" + typo)
+        name = typo.split("=")[0]
+        suffix = "" if typo == "otuptu" else " (did you mean --output?)"
+        assert got == "ERR:unknown option: --" + name + suffix + "\n", got
+    assert run("tie")[0] == "ERR:unknown option: --cut\n"
+    assert run("--far-away")[0] == "ERR:unknown option: --far-away\n"
+    scripts, _ = run("completions")
+    expected = ""
+    for shell in ("bash", "zsh", "fish"):
+        path = PROJECT / ("completion." + shell)
+        expected += path.read_text(encoding="utf-8") + "\n"
+        if shutil.which(shell):
+            subprocess.run([shell, "--no-execute" if shell == "fish" else "-n", path], check=True)
+    assert scripts == expected, scripts
 
     help_block, _ = run()
     expected_usage = "Usage: probe [options] [--] [arguments...]\nCLI parser contract\n\nOptions:\n"

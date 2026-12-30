@@ -1,0 +1,4 @@
+func outer(step: Int) -> Unit:
+    if step != 0:
+        func step() -> Unit:
+            pass

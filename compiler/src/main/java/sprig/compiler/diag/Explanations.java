@@ -99,7 +99,7 @@ public final class Explanations {
                 out.put("relatedCodes", List.of(Codes.MATCH_DUPLICATE, Codes.MATCH_WRONG_TYPE));
             }
             case Codes.GENERIC_ARGS_REQUIRED -> {
-                out.put("whyMatters", "Type arguments come only from a call's arguments, so a call means the same wherever its result goes; when the arguments cannot say, the call writes them.");
+                out.put("whyMatters", "Sprig uses the arguments first. If the immediate result type still leaves a parameter unknown, write the type arguments.");
                 out.put("confusedWith", List.of("Java diamond inference from the assignment target", "TypeScript contextual typing"));
                 out.put("commonCauses", List.of("No argument mentions a type parameter, as in a make() -> List[T] call.",
                         "The only argument for a parameter is null, [] or {}, which say nothing about it.",
@@ -220,7 +220,7 @@ public final class Explanations {
             case Codes.TYPE_FUNCTION_ARITY -> {
                 out.put("whyMatters", "The callable ABI is explicit and bounded; no variadic or untyped signatures exist.");
                 out.put("confusedWith", List.of("JavaScript variadic lambdas", "Java functional interfaces"));
-                out.put("commonCauses", List.of("A lambda or fn type has more than three parameters."));
+                out.put("commonCauses", List.of("A lambda or fn type has more than eight parameters."));
                 out.put("safeFixes", List.of("Group parameters into a class or variant, then pass one value."));
             }
             case Codes.TYPE_CAPTURE -> {
@@ -367,6 +367,12 @@ public final class Explanations {
                         "In a Unit function, call it as a statement and then write a bare return.",
                         "Return a real value from functions whose result is used."));
                 out.put("relatedCodes", List.of(Codes.TYPE_INFER, Codes.TYPE_MISMATCH));
+            }
+            case Codes.CALL_DEFAULT -> {
+                out.put("whyMatters", "Direct calls can omit a trailing group of arguments. A function value keeps its full arity.");
+                out.put("commonCauses", List.of("An optional parameter precedes a required one.", "A lambda parameter has a default."));
+                out.put("safeFixes", List.of("Move parameters with defaults to the end of a named function."));
+                out.put("relatedCodes", List.of(Codes.CALL_ARITY, Codes.FLOW_THROWS));
             }
             case Codes.CALL_ARITY -> {
                 out.put("whyMatters", "Calls are resolved against explicit parameter lists; there are no default values.");
@@ -569,6 +575,21 @@ public final class Explanations {
                         "Compute a new let value instead of mutating."));
                 out.put("relatedCodes", List.of(Codes.TYPE_ASSIGN));
             }
+            case Codes.NAME_PRIVATE -> {
+                out.put("whyMatters", "Only the declaring module may use a priv declaration or member.");
+                out.put("commonCauses", List.of("Calling a module helper or reading a private field.",
+                        "A class with a private field can be constructed only in its declaring file."));
+                out.put("safeFixes", List.of("Query the module with sprig api and use a public function or factory."));
+                out.put("relatedCodes", List.of(Codes.MODULE_EXPORT, Codes.NAME_UNRESOLVED));
+            }
+            case Codes.NAME_UNUSED_IMPORT -> {
+                out.put("whyMatters", "The import brings a name into scope that this module never uses.");
+                out.put("commonCauses", List.of("A call or type annotation was removed or replaced."));
+                out.put("safeFixes", List.of("Remove the unused import, or use the imported name."));
+                out.put("badExample", "import java.time.Instant\nprint(1)");
+                out.put("goodExample", "print(1)");
+                out.put("relatedCodes", List.of(Codes.NAME_IMPORT));
+            }
             case Codes.NAME_IMPORT -> {
                 out.put("whyMatters", "Every import resolves to a real file, bundled module, or class; nothing is implicit.");
                 out.put("commonCauses", List.of("The imported .spr file does not exist at the path relative to the importing file.",
@@ -617,10 +638,18 @@ public final class Explanations {
                         "Use sprig api . or sprig api <module.spr> --json and read the diagnostic."));
                 out.put("relatedCodes", List.of(Codes.API_MEMBER, Codes.PROJECT_LOCK_STALE));
             }
+            case Codes.CONFORM_DATA -> {
+                out.put("whyMatters", "A structural copy or Map key must keep the same value as its source fields.");
+                out.put("commonCauses", List.of("A mutable field, a Java object or a class that compares by identity.",
+                        "A generic data class was instantiated with a mutable collection."));
+                out.put("safeFixes", List.of("Use public let fields and immutable values, or keep identity equality.",
+                        "Pass a List or Map snapshot when the type argument must be data."));
+                out.put("relatedCodes", List.of(Codes.CONFORM_SOURCE, Codes.NUM_CONVERSION));
+            }
             case Codes.CONFORM_SOURCE, Codes.CONFORM_TARGET -> {
                 out.put("whyMatters", "conform declares, next to the class, the one contract, Java interface or Java class it stands for; the checker matches every required method exactly instead of adapting anything.");
                 out.put("commonCauses", List.of("The left name is not a class declared in this module (imported, dependency or value name): there is no retroactive conformance.",
-                        "The class is generic, or is itself a contract: neither conforms in the 0.8 language.",
+                        "A contract cannot conform. A generic class can conform only to Data.",
                         "The target alias is not an imported public Java interface, or the interface is generic, sealed or an annotation.",
                         "A Java class is named without parentheses, an interface with them, the class is final, generic or sealed, or the named fields select no public or protected constructor."));
                 out.put("safeFixes", List.of("Declare conform in the same file as a non-generic class with method bodies.",
@@ -692,13 +721,13 @@ public final class Explanations {
                 out.put("relatedCodes", List.of(Codes.NUM_CONVERSION, Codes.TYPE_MISMATCH));
             }
             case Codes.LEX_STRING -> {
-                out.put("whyMatters", "Strings are single-line, double-quoted literals with a small escape set.");
+                out.put("whyMatters", "Double quotes hold one line. A text block starts with three quotes followed by a newline.");
                 out.put("commonCauses", List.of("A closing quote is missing.",
                         "A raw newline appears inside the literal.",
                         "An unsupported escape (such as \\u or a backslash before a normal character)."));
                 out.put("safeFixes", List.of("Close the literal on the same line.",
                         "Use the supported escapes \\\" \\\\ \\n \\r \\t, or String.fromCode for other code points.",
-                        "Concatenate with + across lines if a long text is needed."));
+                        "For several lines use a text block with matching triple quotes."));
                 out.put("relatedCodes", List.of(Codes.LEX_UNCLOSED, Codes.LEX_CHAR));
             }
             case Codes.LEX_UNCLOSED, Codes.LEX_UNMATCHED -> {
@@ -820,7 +849,7 @@ public final class Explanations {
         if (code.startsWith("SPR-DEP-")) return "dependencies";
         if (code.startsWith("SPR-PROJECT-")) return "projects";
         if (code.startsWith("SPR-MODULE-") || code.equals(Codes.NAME_IMPORT)
-                || code.equals(Codes.NAME_IMPORT_CYCLE)) return "modules";
+                || code.equals(Codes.NAME_IMPORT_CYCLE) || code.equals(Codes.NAME_PRIVATE) || code.equals(Codes.NAME_UNUSED_IMPORT)) return "modules";
         if (code.startsWith("SPR-BUNDLE-")) return "build";
         if (code.startsWith("SPR-API-") || code.startsWith("SPR-CLI-") || code.startsWith("SPR-WRAP-")) return "agents";
         if (code.startsWith("SPR-LEX-") || code.startsWith("SPR-SYNTAX-")) return "language";

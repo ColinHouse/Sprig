@@ -10,6 +10,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicLong;
 import sprig.runtime.Fn0;
+import sprig.runtime.ModuleStart;
 import sprig.runtime.NonNull;
 import sprig.runtime.SprigError;
 
@@ -46,7 +47,12 @@ public final class HostTask<T> {
      */
     static <T> HostTask<T> prepare(Fn0<T> work, Runnable whenComplete) {
         if (work == null) throw new SprigError("task work must not be null");
-        FutureTask<T> future = new FutureTask<>(work::apply) {
+        ModuleStart.Context context = ModuleStart.current();
+        FutureTask<T> future = new FutureTask<>(() -> {
+            try (var ignored = context.enter()) {
+                return work.apply();
+            }
+        }) {
             @Override
             protected void done() {
                 if (whenComplete != null) whenComplete.run();

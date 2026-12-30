@@ -4,7 +4,7 @@
 # sets.of[String]([]).
 generic T:
     class Set:
-        let members: MutableMap[T, Bool] = {}
+        priv let members: MutableMap[T, Bool] = {}
 
         # True when the value was not there before.
         func add(value: T) -> Bool:

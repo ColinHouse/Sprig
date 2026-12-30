@@ -45,10 +45,10 @@ class Table:
             throw CsvError(message="CSV data row " + (row + 1) + " has no column " + column)
         return record.get(index)
 
-# Internal: what went wrong, in the words of the innermost Java cause and
+# what went wrong, in the words of the innermost Java cause and
 # without its class name; callers read CsvError.message, and CsvError.cause
 # still holds the exception.
-func reason(problem: Throwable) -> String:
+priv func reason(problem: Throwable) -> String:
     var current = problem
     var depth = 0
     while depth < 8:
@@ -62,8 +62,8 @@ func reason(problem: Throwable) -> String:
         return message
     return current.toString()
 
-# Internal: construct the format; the Java parser owns CSV quoting rules.
-func host_format(format: Format) -> CSVFormat throws Error:
+# construct the format; the Java parser owns CSV quoting rules.
+priv func host_format(format: Format) -> CSVFormat throws Error:
     if format.delimiter.length() != 1 or format.delimiter == "\"" or format.delimiter == "\r" or format.delimiter == "\n" or format.delimiter.codeAt(0) == 0:
         throw CsvError(message="CSV delimiter must be one character other than quote, CR, LF or NUL")
     let base = CSVFormat.RFC4180
@@ -82,8 +82,8 @@ func host_format(format: Format) -> CSVFormat throws Error:
         return result
     throw CsvError(message="CSV format builder returned null")
 
-# Internal: reject missing, ASCII-blank or repeated exact header names.
-func validate_headers(headers: List[String]) -> Unit throws Error:
+# reject missing, ASCII-blank or repeated exact header names.
+priv func validate_headers(headers: List[String]) -> Unit throws Error:
     if headers.isEmpty():
         throw CsvError(message="CSV header record is missing")
     let seen: MutableList[String] = []
@@ -99,7 +99,7 @@ func validate_headers(headers: List[String]) -> Unit throws Error:
 # Parse all records, preserving text/whitespace/newlines. Empty input with a
 # header is an error; without a header it is an empty table. Ragged headerless
 # records are supported; with headers, every data row must match their width.
-func parse(source: String, format: Format) -> Table throws Error:
+func parse(source: String, format: Format = Format()) -> Table throws Error:
     let dialect = host_format(format)
     var input = source
     if input.startsWith(String.fromCode(65279)):
@@ -149,14 +149,12 @@ func parse(source: String, format: Format) -> Table throws Error:
             line = parser.getCurrentLineNumber()
             record_number = parser.getRecordNumber() + 1
             parser.close()
-    catch problem: IOException:
-        throw CsvError(message="CSV parse failed near record " + record_number + ", line " + line + ": " + reason(problem), cause=problem)
-    catch problem: UncheckedIOException:
+    catch problem: IOException, UncheckedIOException:
         throw CsvError(message="CSV parse failed near record " + record_number + ", line " + line + ": " + reason(problem), cause=problem)
 
 # Serialize all records with CRLF terminators and RFC-style quote escaping.
 # A zero-cell record is rejected; use [""] for a record with one empty cell.
-func encode(table: Table, format: Format) -> String throws Error:
+func encode(table: Table, format: Format = Format()) -> String throws Error:
     let dialect = host_format(format)
     if format.header:
         validate_headers(table.headers)
@@ -185,7 +183,7 @@ func encode(table: Table, format: Format) -> String throws Error:
     return writer.toString()
 
 # Whole-file strict UTF-8; all handles close before returning or throwing.
-func read(path: String, format: Format) -> Table throws Error:
+func read(path: String, format: Format = Format()) -> Table throws Error:
     try:
         let source = HostFiles.readUtf8(path)
         if source == null:
@@ -194,20 +192,16 @@ func read(path: String, format: Format) -> Table throws Error:
             return parse(source, format)
         catch problem: CsvError:
             throw CsvError(message="CSV read " + path + ": " + problem.message, cause=problem)
-    catch problem: IOException:
-        throw CsvError(message="CSV read " + path + ": " + reason(problem), cause=problem)
-    catch problem: InvalidPathException:
+    catch problem: IOException, InvalidPathException:
         throw CsvError(message="CSV read " + path + ": " + reason(problem), cause=problem)
 
 # Encode before opening the destination, then replace through a temporary
 # sibling (atomic rename where supported, no fsync), using strict UTF-8.
-func write(path: String, table: Table, format: Format) -> Unit throws Error:
+func write(path: String, table: Table, format: Format = Format()) -> Unit throws Error:
     try:
         let source = encode(table, format)
         HostFiles.atomicWriteUtf8(path, source)
     catch problem: CsvError:
         throw CsvError(message="CSV write " + path + ": " + problem.message, cause=problem)
-    catch problem: IOException:
-        throw CsvError(message="CSV write " + path + ": " + reason(problem), cause=problem)
-    catch problem: InvalidPathException:
+    catch problem: IOException, InvalidPathException:
         throw CsvError(message="CSV write " + path + ": " + reason(problem), cause=problem)

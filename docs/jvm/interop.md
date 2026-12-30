@@ -1,4 +1,4 @@
-# Implemented JVM interop (main, after v0.10.0-beta.1)
+# Implemented JVM interop (main, after v0.11.0-beta.1)
 
 For verified before/after recipes, read the [Java interop cookbook](https://colinhouse.github.io/Sprig/en/guide/java-interop-cookbook) ([中文](https://colinhouse.github.io/Sprig/guide/java-interop-cookbook)).
 
@@ -33,14 +33,14 @@ generic signatures, and `usableFromSprig`/`unusableReason`. Use
 shared classification the checker uses: `direct` (no generic or array shape),
 `concrete-generic` (every argument is concrete and preserved), `opaque-array`
 (array values cross unchanged), `adaptable` (an explicit collection adapter is
-available), `sprig-callable` (concrete Fn0..Fn3 slots), `java-callable` (a
+available), `sprig-callable` (concrete Fn0..Fn8 slots), `java-callable` (a
 functional-interface parameter accepts a Sprig `fn` value through a generated
 adapter), `erased-generic`
 (generic information exists but this raw context binds the erased boundary) and
 `unsupported`. Additive machine-readable fields are
 `interopReasonCodes` (stable ids such as `varargs-expansion`,
 `java-callable-adapter`, `wildcard-bounds`, `raw-generic-boundary`,
-`explicit-type-arguments-required`, `generic-bound-recursive`, `generic-array-unsupported`,
+`explicit-type-arguments-required`, `generic-bound-type-variable`, `generic-bound-recursive`, `generic-array-unsupported`,
 `generic-bound-unsupported`, `generic-wrapper-unsupported`,
 `array-source-syntax-unavailable`, `bridge-superseded`), `parameterTypeShapes`/`returnTypeShape` (recursive
 `class`/`parameterized`/`type-variable`/`wildcard`/`generic-array`/`array`
@@ -171,7 +171,7 @@ form only when none applies, as in Java; ties are `SPR-JVM-AMBIGUOUS`. A
 type-variable element (`T...`) stays `generic-array-unsupported`.
 
 A parameter whose type is a public functional interface (one abstract method,
-`Object`'s methods excluded, no method type parameters, at most three
+`Object`'s methods excluded, no method type parameters, at most eight
 parameters) accepts a Sprig function value (`java-callable-adapter`). The
 expected `fn(...) -> R` is derived from the interface method with the ordinary
 mapping: parameters must match exactly, `void` accepts any result, an
@@ -186,6 +186,11 @@ because Java cannot see the clause. The generated code is a Java lambda with
 explicitly typed parameters that calls the Sprig `Fn` object; a `null` passed
 in from Java for a non-nullable parameter fails at the boundary like any other
 `Fn` argument.
+
+Use `Bytes.fromJava(array)` after a null check on a Java `byte[]` result.
+The conversion copies the array. `value.toJava()` gives you a fresh, non-null
+`byte[]` that you can pass to a Java method. Sprig uses `Bytes` for content
+equality and retains opaque JVM identity for the array itself.
 
 `byte[]` is the common binary boundary. `sprig.runtime.jvm.HostBytes` provides
 explicit helpers: `utf8(String) -> byte[]`, `utf8String(byte[]) -> String`
@@ -209,7 +214,11 @@ let first = values.get(0)          # String?
 type arguments for Java classes and methods, as in `Collections.emptyList[String]()`.
 When you write type arguments, only overloads with that many method type
 parameters can match. For example, write `Math.max(3, 5)` without brackets. Class type
-variables resolve through the receiver, including inherited interfaces and
+variables resolve through the receiver. For a Java method with `<V, T extends V>`,
+Sprig checks `T` against the actual `V` (`generic-bound-type-variable`).
+A class with `conform Work to Runnable` satisfies `T extends Runnable`.
+Boxed numeric types keep their identity here. For example, `Int32` does not
+extend `Int`. The receiver also supplies bindings for inherited interfaces and
 superclasses (`Source[String]` reached through `StringSource`). Java reference
 results stay conservatively nullable: `ArrayList[String].get` is `String?`, not
 `String`. A method's own type parameters are inferred from its arguments when
@@ -228,7 +237,7 @@ checked at each call against the written or inferred arguments
 `ArrayList[String]`); intersection bounds (`Collections.max`) and generic
 arrays `T[]` are rejected (`generic-bound-unsupported`,
 `generic-array-unsupported`), and imported class type-parameter bounds are
-validated at check time (simple class/interface bounds only). An `Fn0..Fn3`
+validated at check time (simple class/interface bounds only). An `Fn0..Fn8`
 parameter or result whose type arguments are the method's or class's type
 variables is usable once those are bound: `HostScope.spawn[T](work)` takes a
 `fn() -> T`, which is how `@std/concurrent.spr` hands Sprig function values to
@@ -351,7 +360,7 @@ text, such as `String.valueOf` or a Java collection's `toString()`, still sees
 ## Sprig-owned callable ABI
 
 A source `fn(A) -> R` can be passed to a Java formal `sprig.runtime.Fn1<A,R>`
-(and Fn0/Fn2/Fn3) only when its concrete boxed parameter/result types agree
+(and Fn0 and Fn2 through Fn8) only when its concrete boxed parameter/result types agree
 invariantly. `Long` maps to Int, Integer to Int32, Double to Float, Float to
 Float32, Boolean to Bool, String to String; other concrete Java references retain
 their Java type. `Void` is permitted only as a Unit result. Character/Short/Byte,

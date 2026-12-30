@@ -62,6 +62,13 @@ public class SprigMap<K, V> {
             return false;
         }
         if (entries.size() != that.entries.size()) return false;
+        if (this instanceof SprigMutableMap<?, ?> || that instanceof SprigMutableMap<?, ?>) {
+            return DataValues.equal(this, that, () -> equalContents(that));
+        }
+        return equalContents(that);
+    }
+
+    private boolean equalContents(SprigMap<?, ?> that) {
         for (var entry : entries.entrySet()) {
             if (!that.entries.containsKey(entry.getKey())) return false;
             if (!SprigRuntime.equalsValue(entry.getValue(), that.entries.get(entry.getKey()))) return false;
@@ -71,6 +78,10 @@ public class SprigMap<K, V> {
 
     @Override
     public int hashCode() {
+        return this instanceof SprigMutableMap<?, ?> ? DataValues.hash(this, this::hashContents) : hashContents();
+    }
+
+    private int hashContents() {
         int hash = 0;
         for (var entry : entries.entrySet()) {
             hash += SprigRuntime.hashValue(entry.getKey()) ^ SprigRuntime.hashValue(entry.getValue());

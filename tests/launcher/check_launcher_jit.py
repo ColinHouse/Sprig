@@ -11,6 +11,7 @@ JVM writes the warnings of its own logging and its own output there unless it
 is told otherwise, and one such line made `check --json` unreadable (#267). The
 second part starts real JVMs that are made to print both, and reads each stream.
 """
+from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
 import re
@@ -85,6 +86,77 @@ def check_real_jvms(work):
         assert len(printed.findall(envelope.get("programErrorOutput", "").replace("\r\n", "\n"))) == 1, shown(captured)
 
 
+def check_cds(work):
+    """Create at most one archive, even when the first checks race with the LSP."""
+    work = work.resolve()
+    (work / "case.spr").write_text("print(42)\n", encoding="utf-8")
+    env = {k: v for k, v in os.environ.items() if k not in (
+        "JDK_JAVA_OPTIONS", "JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "SPRIG_JAVAC_CACHE")}
+    base = work / "cache with spaces"
+    cache_var = "LOCALAPPDATA" if os.name == "nt" else "XDG_CACHE_HOME"
+    env[cache_var] = str(base)
+
+    def launch(args):
+        proc = subprocess.run([str(LAUNCHER), *args], cwd=work, env=env,
+                              input="", capture_output=True, text=True, timeout=90)
+        assert not proc.stderr, (args, proc.stdout, proc.stderr)
+        if args[0] == "lsp":
+            # EOF without shutdown is allowed to return a nonzero status.
+            assert not proc.stdout, proc.stdout
+        else:
+            assert proc.returncode == 0 and not json_output(proc)["diagnostics"], proc
+        return proc
+
+    def parallel():
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            list(pool.map(launch, [["check", "case.spr", "--json"]] * 3 + [["lsp", "--stdio"]]))
+
+    # Dynamic AppCDS needs a base archive. Some JDKs (including Temurin on
+    # Intel macOS) ship without one. Exercise the real launcher's fallback,
+    # then run all the archive checks on a private image of the same JDK.
+    probe = subprocess.run(["java", "-Xshare:on", "-version"], env=env, capture_output=True, timeout=60)
+    if probe.returncode != 0:
+        fallback = work / "without base"
+        env[cache_var] = str(fallback)
+        parallel()
+        assert not list(fallback.rglob("*.jsa")), probe.stderr
+        print("launcher CDS: check and LSP started without a base archive")
+        image = work / "runtime"
+        subprocess.run(["jlink", "--add-modules", "java.se,jdk.compiler,jdk.httpserver,jdk.zipfs,jdk.unsupported",
+                        "--generate-cds-archive", "--output", str(image)], env=env, check=True, timeout=300)
+        env["JAVA_HOME"] = str(image)
+        env["PATH"] = str(image / "bin") + os.pathsep + env["PATH"]
+        env[cache_var] = str(base)
+    parallel()
+    archives = list((base / "sprig/cli").rglob("*.jsa"))
+    assert len(archives) == 1 and archives[0].stat().st_size > 0, archives
+    parallel()
+    # JDK 21 publishes a read-only archive. Only change the temporary fixture.
+    archives[0].chmod(0o600)
+    archives[0].write_bytes(b"stale archive")
+    parallel()
+    # An existing file instead of a cache directory also works when running as root.
+    blocked = work / "no directory"
+    blocked.write_bytes(b"keep")
+    env[cache_var] = str(blocked)
+    parallel()
+    assert blocked.read_bytes() == b"keep"
+    if os.name != "nt" and os.getuid() != 0:
+        readonly = work / "readonly"
+        readonly.mkdir(mode=0o555)
+        try:
+            env[cache_var] = str(readonly)
+            parallel()
+            assert not list(readonly.iterdir())
+        finally:
+            readonly.chmod(0o700)
+    env[cache_var] = str(work / "disabled")
+    env["SPRIG_JAVAC_CACHE"] = "off"
+    launch(["run", "case.spr", "--json"])
+    assert not list((work / "disabled").rglob("*.jsa"))
+    print("launcher CDS: parallel cold, warm, corrupt, unwritable and disabled starts passed")
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix="sprig-fake-java-") as temp:
         fake = Path(temp)
@@ -105,6 +177,7 @@ def main():
     print("launcher JIT: short commands use C1 only; the language server keeps tiered compilation")
     with tempfile.TemporaryDirectory(prefix="sprig-jvm-messages-") as temp:
         check_real_jvms(Path(temp))
+        check_cds(Path(temp))
     print("JVM messages: a logged warning and the JVM's own output reach standard error from the compiler's JVM "
           "and from a program's; standard output stays the JSON document or the program's output")
 

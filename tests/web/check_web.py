@@ -26,7 +26,8 @@ def main():
         # A hand-built Request: query() looks up query_values and never decodes raw's query.
         assert evidence[15:19] == ["null", "sprig 你好", "true", "null"], evidence
         # A percent escape is two ASCII hex digits: "%" with two fullwidth digits is malformed.
-        assert evidence[19:] == ["A", "rejected"], evidence
+        assert evidence[19:22] == ["A", "rejected", "422"], evidence
+        assert len(evidence) == 23 and json.loads(evidence[22]) == {"error": 'bad "key"'}, evidence
         # Signatures say what can fail: Request.json and json_response throw Error,
         # and a handler may let such an Error escape to the server. Request.query
         # cannot fail: it reads query_values, which the server decodes once.
@@ -120,6 +121,13 @@ def main():
             assert request(base, "/seen?a=1&&b=2&")[2] == "2 none"
             assert request(base, "/seen?=x&a=1")[2] == "2 [x]"
             assert request(base, "/seen?=&a=1")[2] == "2 []"
+            headers = {"Content-Type": "Application/X-WWW-Form-Urlencoded; charset=UTF-8"}
+            posted = "text=a+b%2B%3Dc=%F0%9F%8C%BF&text=second&&empty="
+            assert request(base, "/form?text=other", "POST", posted, headers)[::2] == (200, "2 [a b+=c=🌿]")
+            assert request(base, "/form", "POST", "text=", headers)[::2] == (200, "1 []")
+            for bad in ("text=%ff", "text=ok&text=%", "%00%fe=value"):
+                assert request(base, "/form", "POST", bad, headers)[0] == 400
+            assert request(base, "/form", "POST", "text=hello", {"Content-Type": "text/plain"})[0] == 400
         # The request body limit. limits.spr answers the length of the body its handler
         # was given, and how often that handler ran.
         shutil.copy(ROOT / "tests/web/limits.spr", project / "src/limits.spr")

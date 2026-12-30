@@ -1,0 +1,40 @@
+import "@web/web.spr" as web
+import "@std/concurrent.spr" as concurrent
+
+let ack = concurrent.latch(1)
+func send(writer: web.EventWriter) -> Unit throws Error:
+    writer.send("a\r\n雪", "news", "7")
+    if not ack.await_within(10000):
+        throw Error("no reader")
+    writer.send("last")
+
+func respond(request: web.Request) -> web.Response:
+    return web.sse(send).with_header("X-Test", "events")
+
+func confirm(request: web.Request) -> web.Response:
+    ack.count_down()
+    return web.text("ok", 200)
+
+func safe(writer: web.EventWriter) -> Unit throws Error:
+    try:
+        writer.send("unsafe", "a\nb")
+        assert(false)
+    catch e: Error:
+        writer.send("safe")
+    try:
+        writer.send("unsafe", "ok", "id\rdata: forged")
+        assert(false)
+    catch e: Error:
+        writer.send("also safe")
+
+func echo(request: web.Request) -> web.Response:
+    return web.binary(request.body_bytes()).with_header("X-Body", "binary")
+
+let app = web.App(title="Events", max_body_bytes=8, max_streams=1)
+app.route(web.Route(method=web.Method.GET, path="/stream", handler=respond, response_content_type="text/event-stream"))
+app.get("/safe", fn(r: web.Request) => web.sse(safe))
+app.get("/ack", confirm)
+app.route(web.Route(method=web.Method.POST, path="/binary", handler=echo, binary_body=true, response_content_type="application/octet-stream"))
+app.post("/text", fn(r: web.Request) => web.text(r.body, 200))
+app.run(0)
+print("PORT=" + app.port())

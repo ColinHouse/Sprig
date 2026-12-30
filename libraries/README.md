@@ -12,14 +12,15 @@ library through application packages.
 | [`sprig-csv`](sprig-csv/README.md) | Text-only CSV tables with explicit delimiters and headers, UTF-8 files and contextual errors. |
 | [`sprig-cli`](sprig-cli/README.md) | Explicit command-line option parsing and usage text. |
 | [`sprig-json-codec`](sprig-json-codec/README.md) | Path-aware JSON decoding and encoding over `@std/json`. The implementation is the bundled `@std/json_codec.spr`; the package reexports it for existing dependents. |
-| [`sprig-http`](sprig-http/README.md) | Small synchronous JDK HTTP/HTTPS client. |
+| [`sprig-http`](sprig-http/README.md) | HTTP text, bytes, line streams and server-sent events. |
 
 ## Persistence and server integration
 
 | Package | Purpose |
 |---|---|
 | [`sprig-sqlite`](sprig-sqlite/README.md) | Typed SQLite access with explicit SQL and transactions. |
-| [`sprig-web`](sprig-web/README.md) | Synchronous localhost HTTP server and explicit OpenAPI metadata. |
+| [`sprig-ui`](sprig-ui/README.md) | Typed local browser tools with a Sprig model and event handlers. |
+| [`sprig-web`](sprig-web/README.md) | HTTP handlers, forms, event streams and explicit OpenAPI metadata. |
 
 ## Host build integration
 
@@ -32,7 +33,7 @@ Packages are source distributions reached by path or Git. The repository's
 `registry/` directory is the default package registry: `sprig search` lists
 released libraries and `sprig add NAME` adds one as a Git dependency at its
 released tag. Use Maven coordinates for third-party JVM dependencies.
-The v0.10.0-beta.1 SDK includes the released first-party packages and their documented
+The v0.11.0-beta.1 SDK includes the released first-party packages and their documented
 examples. They remain experimental Beta APIs; check each package guide and the
 installed SDK's capabilities before adopting them.
 

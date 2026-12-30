@@ -158,7 +158,7 @@ port must be a number: eighty
 <<< @/snippets/lambdas.spr
 
 - lambda 是一个表达式：`fn(x: Int) => x * 2`。
-- 参数 0 到 3 个，函数体只能是一个表达式。函数体里可以调用会抛出 `Error` 的函数，这时 lambda 的类型会带上这一点（见下面的「函数类型」）。
+- 参数 0 到 8 个，函数体只能是一个表达式。函数体里可以调用会抛出 `Error` 的函数，这时 lambda 的类型会带上这一点（见下面的「函数类型」）。
 - lambda 不能捕获 `var` 局部变量，否则报 `SPR-TYPE-CAPTURE`。先把值复制到一个 `let` 里再用。
 - 具名函数、模块函数和方法不加括号就是函数值：`items.map(shout)`、`lists.sum`、`counter.bump`。它的类型就是转发它的 lambda 的类型，会不会抛 `Error` 也一样。方法引用在创建时就把接收者算好，之后接收者变量再变也不影响。泛型函数要写出类型参数：`identity[Int]`。`print` 只在要 `fn(T) -> Unit` 的地方可以当值用，比如 `items.forEach(print)`。Java 方法和内置方法仍然要写 lambda。函数值不能用 `==` 比较。
 
@@ -169,7 +169,7 @@ port must be a number: eighty
 <<< @/snippets/function_types.spr
 
 - `fn(Int) -> Int` 是**类型**，`fn(x: Int) => x + 1` 是**值**。
-- 参数 0 到 3 个。参数和返回类型必须完全一致：没有函数子类型，也不会自动转换。
+- 参数 0 到 8 个。参数和返回类型必须完全一致：没有函数子类型，也不会自动转换。
 - 整个函数可空时要加括号：`(fn(Int) -> Int)?`。而 `fn(Int) -> Int?` 表示返回值可空。可空的函数值和其他可空值一样，调用前先判空。
 - 函数类型可以用在变量、字段、参数和返回值上，也可以作为显式的泛型参数。
 - 函数类型末尾可以写 `throws Error`，而且只能是 `Error`：`fn(String) -> Int throws Error`。调用了会抛 `Error` 的函数的 lambda 就是这个类型；调用这样的值和调用任何会抛错的函数一样，要么自己声明 `throws Error`，要么 `try`/`catch`。没有这个子句的值可以用在要求这个子句的地方，反过来不行（`SPR-TYPE-CALLABLE-THROWS`）。Java 的受检异常不能穿过函数值，要在具名函数里处理掉。
@@ -185,7 +185,7 @@ caught: not a number: x
 caught: not a number: three
 ```
 
-函数值可以传给 Java 期望函数式接口的参数（最多三个参数，比如 `Comparator`、`Consumer`、`Runnable`），也可以传给 Sprig 自带的 `sprig.runtime.Fn0` 到 `Fn3`，见 [JVM 互操作](/guide/jvm-interop)。不确定的时候，用 `sprig api <类名> --json` 查一下实际签名。
+函数值可以传给 Java 期望函数式接口的参数（最多八个参数，比如 `Comparator`、`Consumer`、`Runnable`），也可以传给 Sprig 自带的 `sprig.runtime.Fn0` 到 `Fn3`，见 [JVM 互操作](/guide/jvm-interop)。不确定的时候，用 `sprig api <类名> --json` 查一下实际签名。
 
 ## 在 JSON 里查找字段
 

@@ -7,6 +7,16 @@ def invoke(*args):
 def main():
     with tempfile.TemporaryDirectory(prefix='sprig-fmt-') as directory:
         path = pathlib.Path(directory) / 'main.spr'
+        literal = '"""\n      <main id="a">\n\n    # ()\n        </main>\n    """'
+        path.write_text("if true:\n  let s=" + literal + '+"!" # tail\n')
+        formatted = 'if true:\n    let s = ' + literal + ' + "!"  # tail\n'
+        result = invoke("fmt", path)
+        assert result.returncode == 0 and path.read_text() == formatted, (result, path.read_text())
+        assert invoke("fmt", "--check", path).returncode == 0
+        grouped = "enum Kind:\n    A\nmatch (Kind.A):\n    case Kind.A:\n        print(1)\n"
+        path.write_text(grouped)
+        result = invoke('fmt', path)
+        assert result.returncode == 0 and 'match (Kind.A):' in path.read_text(), (result, path.read_text())
         source = '# 模块 # ()\r\n\r\nfunc add(a:Int,b:Int)->Int: # signature\r\n  # body\r\n  return a+b # sum\r\n\r\nprint(add(1,2)) # EOF'
         expected = '# 模块 # ()\n\nfunc add(a: Int, b: Int) -> Int:  # signature\n    # body\n    return a + b  # sum\n\nprint(add(1, 2))  # EOF\n'
         path.write_bytes(source.encode())
@@ -40,6 +50,13 @@ def main():
         path.write_text(named)
         result=invoke('fmt',path)
         assert result.returncode==0 and path.read_text()==named_canonical, repr(path.read_text())+result.stdout+result.stderr
+        assert invoke('fmt','--check',path).returncode==0
+        # A parameter default still has spaces around '=', including when a
+        # nested constructor takes a named field or the type ends in ')'.
+        path.write_text('func show(p:P=P(x = -1),f:(fn(Int)->Int)?=null)->Unit:\n    print(p)\n')
+        defaults = 'func show(p: P = P(x=-1), f: (fn(Int) -> Int)? = null) -> Unit:\n    print(p)\n'
+        result=invoke('fmt',path)
+        assert result.returncode==0 and path.read_text()==defaults, repr(path.read_text())+result.stdout+result.stderr
         assert invoke('fmt','--check',path).returncode==0
         # A line continued inside delimiters that starts with + or - after an operand
         # keeps the binary operator's spaces; after a comma or an opening bracket the

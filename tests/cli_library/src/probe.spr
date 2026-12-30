@@ -13,6 +13,26 @@ if arguments.size() > 0 and arguments.get(0) == "bad-spec":
         print("unexpected-success")
     catch problem: Error:
         print("ERR:" + problem.toString())
+elif arguments.size() > 0 and arguments.get(0) == "completions":
+    let extra = cli.OptionSpec(name="note", kind=cli.OptionKind.FLAG, description="Bob's [note] $(false)")
+    let options: List[cli.OptionSpec] = [specs[0], specs[1], specs[2], extra]
+    for shell in ["bash", "zsh", "fish"]:
+        print(cli.completion(shell, "probe", options))
+    try:
+        cli.completion("bash", "bad;name", specs)
+        assert(false)
+    catch problem: Error:
+        assert(problem.message.contains("program"))
+    try:
+        cli.completion("unknown", "probe", specs)
+        assert(false)
+    catch problem: Error:
+        assert(problem.message.contains("shell"))
+elif arguments.size() > 0 and arguments.get(0) == "tie":
+    try:
+        cli.parse(["--cut"], [cli.OptionSpec(name="cat", kind=cli.OptionKind.FLAG), cli.OptionSpec(name="cot", kind=cli.OptionKind.FLAG)])
+    catch problem: Error:
+        print("ERR:" + problem.message)
 else:
     try:
         let parsed = cli.parse(arguments, specs)

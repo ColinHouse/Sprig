@@ -1,0 +1,10 @@
+func clamp(values: List[Int], high: Int) -> List[Int]:
+    func limit(n: Int) -> Int:
+        if n < 0:
+            return 0
+        if n > high:
+            return high
+        return n
+    return values.map(limit)
+
+print(clamp([-3, 2, 15], 10))

@@ -69,13 +69,12 @@ class Crawler:
     # Marks the name visited; false when it already was. Called from the
     # coordinating thread only, but kept under the lock for symmetry with record.
     func claim(name: String) -> Bool:
-        return concurrent.locked(guard, fn() => claim_locked(name))
-
-    func claim_locked(name: String) -> Bool:
-        if visited.containsKey(name):
-            return false
-        visited.set(name, true)
-        return true
+        func mark() -> Bool:
+            if visited.containsKey(name):
+                return false
+            visited.set(name, true)
+            return true
+        return concurrent.locked(guard, mark)
 
     func record(result: Fetched) -> List[String]:
         match result:

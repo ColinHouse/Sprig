@@ -1,0 +1,4 @@
+func greet(x: Int = 1) -> Int:
+    return x
+let f = greet
+print(f())

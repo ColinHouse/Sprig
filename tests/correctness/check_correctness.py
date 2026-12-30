@@ -11,6 +11,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT / "tests/support"))
+from check_batch import dispatch_many  # noqa: E402
 from build import ANTLR_NAME, read_runtime_stamp, runtime_digest  # noqa: E402
 SPRIG = ROOT / "bin" / ("sprig.cmd" if os.name == "nt" else "sprig")
 CASES = ROOT / "tests" / "review_cases"
@@ -125,6 +127,94 @@ def javac_cache_classpath_directory_probe():
         second = subprocess.run(command, capture_output=True, text=True, env=env)
         check("javac-cache-classpath-directory-recompiled-class", second.returncode == 0
               and second.stdout == "max 2\n", f"exit={second.returncode} stdout={second.stdout!r} stderr={second.stderr!r}")
+
+
+        compile_with(3, 1_700_000_100)
+        third = subprocess.run(command, capture_output=True, text=True, env=env)
+        check("javac-cache-classpath-preserved-size-and-time", third.returncode == 0
+              and third.stdout == "max 3\n", third.stdout + third.stderr)
+
+
+def warm_run_probe():
+    """Detect frontend work by class loading, never by a machine-dependent timing budget."""
+    with tempfile.TemporaryDirectory(prefix="sprig warm ") as temp:
+        work = Path(temp).resolve()
+        entry, imported, leaf = [work / file for file in ("entry.spr", "lib.spr", "leaf.spr")]
+        cache = work / "cache"
+        entry.write_text('import "./lib.spr" as lib\nprint(lib.answer())\n', encoding="utf-8")
+        imported.write_text('import "./leaf.spr" as leaf\nfunc answer() -> Int:\n    return leaf.number()\n',
+                            encoding="utf-8")
+        leaf.write_text('func number() -> Int:\n    return 101\n', encoding="utf-8")
+        compiler = ROOT / "build/sprig-compiler.jar"
+        trace = work / "classes.log"
+
+        def launch(*extra, jar=compiler, root=cache):
+            cp = os.pathsep.join(map(str, [jar, ROOT / "build/deps/*", ROOT / "build/deps/resolver/*"]))
+            result = subprocess.run(["java", "-Xlog:class+load=info:file=classes.log", "-XX:TieredStopAtLevel=1",
+                                     f"-Dsprig.home={ROOT}", "-cp", cp, "sprig.compiler.cli.Main",
+                                     "run", entry, "--json", *extra], cwd=work, capture_output=True,
+                                    text=True, timeout=90, env=dict(os.environ, SPRIG_JAVAC_CACHE=str(root)))
+            compiled = "sprig.compiler.sem.TypeChecker source:" in trace.read_text(encoding="utf-8", errors="replace")
+            return compiled, result.returncode, json.loads(result.stdout)
+
+        cold = launch()
+        hit = launch()
+        check("warm-run-skips-frontend", cold[:2] == (True, 0) and not hit[0] and cold[1:] == hit[1:], (cold, hit))
+        # Repacked compiler under the same version and runtime: a different compiler must check again.
+        import zipfile
+        changed = work / "repacked.jar"
+        shutil.copyfile(compiler, changed)
+        with zipfile.ZipFile(changed, "a") as z:
+            z.comment = b"another compiler build"
+        miss = launch(jar=changed)
+        check("warm-run-compiler-identity", miss[0] and miss[1:] == cold[1:], miss)
+        for args, dest in [(("--no-cache",), cache), ((), "off")]:
+            miss = launch(*args, root=dest)
+            check("warm-run-disabled-" + ("flag" if args else "env"), miss[0] and miss[1:] == cold[1:], miss)
+        # A broken index must be ignored. Limit metadata to one record per class tree.
+        indexes = list(cache.glob("*/sprig-run.bin"))
+        check("warm-run-bounded-index", len(indexes) == 1, indexes)
+        for index in indexes:
+            index.write_bytes(b"truncated")
+        restored = launch()
+        check("warm-run-broken-index", restored == cold and not launch()[0], restored)
+        stamp = leaf.stat().st_mtime_ns
+        leaf.write_text('func number() -> Int:\n    return 202\n', encoding="utf-8")
+        os.utime(leaf, ns=(stamp, stamp))
+        edited = launch()
+        check("warm-run-transitive-edit", edited[:2] == (True, 0) and "202" in str(edited[2]), edited)
+        leaf.write_text('func number() -> Int:\n    return unknown\n', encoding="utf-8")
+        bad = launch()
+        check("warm-run-import-error", bad[1] == 1 and
+              any(d["code"] == "SPR-NAME-UNRESOLVED" for d in bad[2]["diagnostics"]), bad)
+        leaf.write_text('func number() -> Int:\n    return 1.divTrunc(0)\n', encoding="utf-8")
+        fault = launch()
+        warm_fault = launch()
+        check("warm-run-frames", fault[:2] == (True, 1) and not warm_fault[0] and fault[1:] == warm_fault[1:]
+              and "leaf.spr" in str(fault[2]["diagnostics"]), (fault, warm_fault))
+        entry.write_text('func main() -> Unit:\n    print(1)\n', encoding="utf-8")
+        silent = launch()
+        warm_silent = launch()
+        check("warm-run-uncalled-main-note", silent[:2] == (True, 0) and not warm_silent[0]
+              and warm_silent[1:] == silent[1:] and "nothing was printed" in str(silent[2]), (silent, warm_silent))
+        entry.write_text('import java.util.Date as Date\nprint(Date().getYear())\n', encoding="utf-8")
+        warned, again = launch(), launch()
+        check("warm-run-does-not-hide-warnings", warned[:2] == (True, 0) and warned == again
+              and "SPR-JVM-DEPRECATED" in str(warned[2]["diagnostics"]), (warned, again))
+
+
+        (work / "src").mkdir()
+        entry = work / "src/main.spr"
+        entry.write_text('import "@std/lists.spr" as lists\nprint(lists.first([7]))\n', encoding="utf-8")
+        manifest = work / "sprig.toml"
+        manifest.write_text('[project]\nname = "small"\nversion = "0.1.0"\nlanguage = "0.8"\n', encoding="utf-8")
+        subprocess.run([str(SPRIG), "resolve", "--offline"], cwd=work, capture_output=True,
+                       env=dict(os.environ, SPRIG_JAVAC_CACHE=str(cache)), check=True)
+        project, warm = launch(), launch()
+        check("warm-run-project-hit", project[:2] == (True, 0) and not warm[0] and project[1:] == warm[1:], (project, warm))
+        manifest.write_text(manifest.read_text(encoding="utf-8").replace("0.1.0", "0.2.0"), encoding="utf-8")
+        changed = launch()
+        check("warm-run-rechecks-project", changed[1] != 0 and "LOCK" in str(changed[2]["diagnostics"]), changed)
 
 
 def class_files(directory):
@@ -295,6 +385,13 @@ def list_mutation_probe():
                 check("list-mutation-" + name, proc.returncode == 0 and not diagnostics
                       and (data.get("programOutput") or "").replace("\r\n", "\n") == expected,
                       proc.stdout + proc.stderr)
+
+
+def data_value_probe():
+    jar = ROOT / "build" / "sprig-compiler.jar"
+    probe = ROOT / "tests" / "correctness" / "DataValueProbe.java"
+    proc = subprocess.run(["java", "-cp", str(jar), str(probe)], capture_output=True, text=True, timeout=30)
+    check("cycle-equality-and-hash", proc.returncode == 0, proc.stderr[:1200])
 
 
 def javac_json_probe():
@@ -501,6 +598,38 @@ def byte_order_mark():
         check("byte-order-mark-only-at-start", "SPR-LEX-CHAR" in diagnostic_codes(rejected), rejected.stdout)
 
 
+def text_block_ranges():
+    with tempfile.TemporaryDirectory(prefix="sprig-block-") as work:
+        cases = [
+            ('let s = """\n 🍃 \\q\n """\n', "SPR-LEX-STRING", (1, 3, 1, 5)),
+            ('let s = """\n    \\u{D800}\n    """\n', "SPR-LEX-STRING", (1, 4, 1, 12)),
+            ('let s = """\n\tbad\n    """\n', "SPR-LEX-TAB", (1, 0, 1, 1)),
+            ('let s = """\n   text', "SPR-LEX-STRING", (0, 8, 0, 11)),
+            ('let s = """\n 🍃\n   """\nprint(unknown)\n', "SPR-NAME-UNRESOLVED", (3, 6, 3, 13)),
+            ('let s = """\n 🍃\n   """ + unknown\n', "SPR-NAME-UNRESOLVED", (2, 9, 2, 16)),
+            ('let s: Int = """\n 🍃\n   """\n', "SPR-TYPE-ASSIGN", (0, 13, 2, 6)),
+        ]
+        commands, expected = [], []
+        for group, newline in enumerate(("\n", "\r", "\r\n")):
+            for i, (body, code, (a, b, c, d)) in enumerate(cases):
+                source = Path(work) / f"bad{group}_{i}.spr"
+                source.write_bytes(body.replace("\n", newline).encode())
+                commands.append(["check", "--json", source])
+                expected.append((f"text-block-range-{group}-{i}", [
+                    (code, {"line": a, "character": b}, {"line": c, "character": d})]))
+            source = Path(work) / f"good{group}.spr"
+            source.write_bytes('print("""\n  A\n  B""" + "!")\n'.replace("\n", newline).encode())
+            commands.append(["run", source])
+            expected.append((f"text-block-lines-{group}", None))
+        for (name, wanted), result in zip(expected, dispatch_many(commands, timeout=60), strict=True):
+            if wanted is None:
+                check(name, result.returncode == 0 and result.stdout == "A\nB!\n", result)
+            else:
+                found = [(e["code"], e["range"]["start"], e["range"]["end"])
+                         for e in json.loads(result.stdout)["diagnostics"]]
+                check(name, result.returncode != 0 and found == wanted, found)
+
+
 def escape_reports_once():
     """An escape the language does not have is one diagnostic, at the escape (#249).
 
@@ -561,6 +690,7 @@ def local_var_narrowing_rejections():
 def main():
     byte_order_mark()
     local_var_narrowing_rejections()
+    text_block_ranges()
     escape_reports_once()
     sealed_variant_lowering()
     yield_values_never_start_with_a_parenthesis()
@@ -635,9 +765,11 @@ def main():
         if name == "json-run-success":
             check("json-run-carries-program-output", data.get("programOutput", "").strip() == "14")
 
+    data_value_probe()
     javac_json_probe()
     javac_cache_probe()
     javac_cache_classpath_directory_probe()
+    warm_run_probe()
     runtime_classes_probe()
     list_mutation_probe()
 

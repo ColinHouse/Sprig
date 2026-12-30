@@ -1,0 +1,5 @@
+func read(m: Map[Key, String]) -> Int:
+    return m.size()
+class Key:
+    let id: Float
+conform Key to Data

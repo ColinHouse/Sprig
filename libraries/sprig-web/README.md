@@ -51,21 +51,26 @@ app.run(8080)
 
 Functions use positional calls. Classes/variants use named constructors. Response
 helpers are module functions: `web.text(body, status)` and
-`web.json_response(value, status)`. Ordinary functions do not have default arguments.
+`web.json_response(value, status)`. To send a one-field error, return
+`web.json_error("missing title", 400)`. It writes `{"error":"missing title"}`
+with the same content type and escaping rules as `json_response`.
 
 | Area | API / contract |
 |---|---|
-| App | `App(title=..., version="1.0.0", cors_origin="", max_body_bytes=1048576)`; fields shown with defaults are optional constructor fields |
+| App | `App(title=..., version="1.0.0", cors_origin="", max_body_bytes=1048576, serve_docs=true)`; fields shown with defaults are optional constructor fields |
 | Routes | `get`, `post`, `put`, `patch`, `delete(path, handler)`, `route(Route(...))`; registration can throw `Error` |
 | Handler | `fn(Request) -> Response throws Error`; synchronous. One rule: an answer the client should see, a 404 or a 400 that names the bad field included, is a `Response` you return; an `Error` you do not handle escapes and the server answers it (see Errors). Do not catch an `Error` only to return a generic 400 or 500 |
 | Matching | Registration order wins, exact segments or one `{name}` per segment (a brace anywhere else in a segment, as in `{a}-{b}` or `pre-{id}`, is an `Error` at registration); decoded segment matching preserves encoded slashes inside a parameter; trailing slash is significant |
 | Request | Read-only `method`, decoded `path`, UTF-8 `body`, `query_values` (each query name's first decoded value); `path_param(name)`, `query(name)`, `header(name)` return `String?` |
+| Form | `request.form()` reads a UTF-8 `application/x-www-form-urlencoded` body into a `Map[String, String]` with the same decoding rules as a query. It never mixes in URL parameters. A different media type or invalid encoding raises `BadRequest` (HTTP 400). |
 | Query | UTF-8 form decoding (`+` is space); first occurrence wins; absent is null, present empty is `""`; an empty part (no query, `&&`, a trailing `&`) names nothing; embedded `=` preserved; an escape is `%` and two ASCII hex digits; decoded once, before routing, so `query(name)` cannot fail |
 | Header | Case-insensitive request lookup via JDK; response `Header(name=..., value=...)` list or `with_header(name,value)` |
 | JSON | `req.json() -> json.Value throws Error`; `web.json_response(value,status) -> Response throws Error` uses existing closed `@std/json` data and exact number lexemes; `@std/json_codec` reads fields with paths and kind checks, as in `codec.required_string(codec.root(req.json()), "name")` |
 | Errors | Malformed URI/UTF-8 becomes 400, and so does the `BadRequest` that `req.json()` throws for a malformed body when it escapes the handler; missing route 404; a request body longer than `max_body_bytes` 413, before routing; any other `Error` or unchecked exception that escapes a handler becomes a generic 500 without exception details |
 | CORS | Explicit `cors_origin` adds allow-origin, GET/POST/PUT/PATCH/DELETE/OPTIONS, Content-Type and Vary headers; OPTIONS 204; no credential mode |
 | Response | `Response(status=..., body=..., content_type="text/plain; charset=utf-8", headers=[])`; status 200..599; transport owns framing; 204/304 omit body |
+
+Set `serve_docs=false` if you don't need `/docs` and `/openapi.json`. Both paths remain reserved and return 404.
 
 A request body may be at most `max_body_bytes` bytes, 1 MiB unless the `App`
 says otherwise: `web.App(title="Uploads", max_body_bytes=8 * 1048576)`. A longer
@@ -131,6 +136,32 @@ assets and **requires network access** to render the interactive UI. API routes
 and OpenAPI tests run locally without fetching those assets. No annotation,
 reflection or automatic class serialization is involved.
 
+## Binary uploads and live events
+
+```sprig
+func echo(request: web.Request) -> web.Response:
+    return web.binary(request.body_bytes())
+
+func news(writer: web.EventWriter) -> Unit throws Error:
+    writer.send("Started", "progress", "1")
+    writer.send("Finished", "progress", "2")
+
+app.route(web.Route(method=web.Method.POST, path="/echo", handler=echo, binary_body=true, response_content_type="application/octet-stream"))
+app.get("/news", fn(r: web.Request) => web.sse(news))
+```
+
+A binary route skips UTF-8 decoding and leaves `request.body` empty. The
+byte limit still applies. For text routes, malformed UTF-8 gives a 400.
+Use `response_content_type` on a `Route` to describe the media type in
+OpenAPI, for example `"text/event-stream"`.
+
+Each `send(data, event, id)` flushes one event. You can omit the name and
+ID. Use the writer only inside the callback, on its thread. If the client
+disconnects, a write can raise `Error`. Once the headers have gone out, an
+uncaught error ends the stream. A separate virtual thread runs each writer,
+so protect any mutable state shared with handlers. `App.max_streams`
+defaults to 64. The next stream gets HTTP 503 while every slot is busy.
+
 ## Evidence and examples
 
 - `examples/mini_web/src/host_probe.spr`: raw typed Fn1/JDK host experiment.
@@ -138,11 +169,12 @@ reflection or automatic class serialization is involved.
 - `examples/ledger`: SQLite application with explicit SQL and schema metadata.
 - `python3 tests/web/check_web.py`: real HTTP on ephemeral ports, cleanup, lifecycle,
   negative registration checks and structural OpenAPI assertions.
+- `python3 tests/http/check_streams.py`: binary uploads, event boundaries, early stop, timeouts and simultaneous connections.
 - `policy.json`: behavior and routing policy index (not a signature list).
 - Resolved signatures are compiler-owned: `sprig api @web/app.spr --json`
   (and `sprig api . --json` inside a depending project) after `sprig resolve`.
 
-The first host processes requests serially. Authentication, sessions, middleware,
+Routing and handlers run serially. Only event writers run concurrently. Authentication, sessions, middleware,
 async, multipart, TLS and production limits are outside this small experiment.
 
 ## Stable facade

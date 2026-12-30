@@ -63,7 +63,7 @@ final class SymbolIndex {
 
         /** Locals and parameters are visible only inside one function, lambda or block. */
         boolean local() {
-            return kind == Kind.LOCAL || kind == Kind.PARAM;
+            return kind == Kind.LOCAL || kind == Kind.PARAM || node instanceof Decl.Func func && func.local;
         }
 
         /** Identifies the same declaration across separate compilations of the same text. */
@@ -281,6 +281,9 @@ final class SymbolIndex {
                     }
                 }
             }
+            for (Module.Export exported : module.exports) {
+                symbolReference(exported.nameSpan, exported.symbol);
+            }
             for (Decl decl : module.decls) {
                 if (decl instanceof Decl.Func func) {
                     walkFunction(func, func.name);
@@ -303,6 +306,14 @@ final class SymbolIndex {
                     }
                 } else if (decl instanceof Decl.Conform conform && conform.source != null) {
                     reference(conform.nameSpan, byNode.get(conform.source), null);
+                    if (conform.contractTarget != null)
+                        reference(conform.targetNameSpan, byNode.get(conform.contractTarget), null);
+                    for (int i = 0; i < conform.superArgumentSpans.size(); i++) {
+                        String name = conform.superArguments.get(i);
+                        for (Decl.Field field : conform.source.fields) {
+                            if (field.name.equals(name)) reference(conform.superArgumentSpans.get(i), byNode.get(field), null);
+                        }
+                    }
                 }
             }
             container = null;
@@ -318,6 +329,7 @@ final class SymbolIndex {
             container = name;
             for (Decl.Param param : func.params) {
                 typeRef(param.typeRef);
+                if (param.defaultExpr != null) expr(param.defaultExpr);
             }
             typeRef(func.returnTypeRef);
             for (TypeRef ref : func.throwsRefs) {
@@ -336,7 +348,12 @@ final class SymbolIndex {
         }
 
         private void statement(Stmt stmt) {
-            if (stmt instanceof Stmt.VarDecl varDecl) {
+            if (stmt instanceof Stmt.LocalFunction local) {
+                String outer = container;
+                declareFunction(module, local.function, Kind.FUNCTION, outer);
+                walkFunction(local.function, local.function.name);
+                container = outer;
+            } else if (stmt instanceof Stmt.VarDecl varDecl) {
                 typeRef(varDecl.typeRef);
                 // The resolver binds the name before its initializer, so do the same.
                 if (!byNode.containsKey(varDecl)) {
@@ -370,7 +387,7 @@ final class SymbolIndex {
             } else if (stmt instanceof Stmt.Try tryStmt) {
                 statements(tryStmt.body);
                 for (Stmt.Try.CatchClause clause : tryStmt.catches) {
-                    typeRef(clause.typeRef);
+                    clause.typeRefs.forEach(this::typeRef);
                     local(clause.name, clause.nameSpan, clause.nameSpan, clause, clause.symbol);
                     statements(clause.body);
                 }
@@ -562,6 +579,8 @@ final class SymbolIndex {
                 return null;
             }
             List<Decl.Field> fields = switch (call.kind) {
+                case BUILTIN_METHOD -> "Data.with".equals(call.builtinId) && call.receiverType instanceof ClassType owner
+                        ? owner.decl.fields : List.of();
                 case CLASS_CTOR -> call.classDecl == null ? List.of() : call.classDecl.fields;
                 case VARIANT_CTOR -> call.variantCase == null ? List.of() : call.variantCase.fields;
                 default -> List.of();
@@ -583,6 +602,7 @@ final class SymbolIndex {
                     typeRef(arg);
                 }
                 typeRef(ref.functionResult);
+                typeRef(ref.functionThrows);
                 return;
             }
             if (ref.nameSpan != null && ref.resolved != null && !ref.resolved.isError()) {
@@ -657,6 +677,7 @@ final class SymbolIndex {
             case "Float" -> "IEEE 754 binary64 floating point.";
             case "Float32" -> "IEEE 754 binary32 floating point.";
             case "Decimal" -> "Exact decimal number.";
+            case "Bytes" -> "Immutable bytes with content equality and unsigned reads.";
             case "BigInt" -> "Arbitrary-precision integer.";
             case "Bool" -> "true or false.";
             case "String" -> "Immutable text; lengths and positions count Unicode code points.";

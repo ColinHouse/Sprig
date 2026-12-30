@@ -111,7 +111,7 @@ def main():
         checked=json.loads(command(sqlite,'check','--offline','--json'))
         classpath=os.pathsep.join([str(ROOT/'build/sprig-compiler.jar'),*checked['environment']['classpath']])
         classes=work/'probe classes';classes.mkdir()
-        subprocess.run(['javac','--release','17','-cp',classpath,'-d',str(classes),str(ROOT/'runtime/src/main/java/sprig/runtime/SprigError.java'),*map(str,(ROOT/'runtime/src/main/java/sprig/runtime/sqlite').glob('*.java')),str(ROOT/'tests/sqlite/AdapterProbe.java'),str(ROOT/'tests/sqlite/TransactionProbe.java')],check=True)
+        subprocess.run(['javac','--release','17','-cp',classpath,'-d',str(classes),*(str(ROOT/f'runtime/src/main/java/sprig/runtime/{name}.java') for name in ['SprigError','SprigBytes','NonNull']),*map(str,(ROOT/'runtime/src/main/java/sprig/runtime/sqlite').glob('*.java')),str(ROOT/'tests/sqlite/AdapterProbe.java'),str(ROOT/'tests/sqlite/TransactionProbe.java')],check=True)
         subprocess.run(['java','-Dfile.encoding=UTF-8','-cp',os.pathsep.join([str(classes),classpath]),'AdapterProbe',str(work/f'adapter {NON_ASCII}.sqlite')],check=True)
         subprocess.run(['java','-Dfile.encoding=UTF-8','-cp',os.pathsep.join([str(classes),classpath]),'sprig.runtime.sqlite.TransactionProbe',str(work/'transactions.sqlite')],check=True)
         path=work/'demo notes.sqlite'
@@ -122,20 +122,31 @@ def main():
         # The Sprig API: every Rows accessor that can fail declares throws Error,
         # and an SQL text with a second statement is an Error instead of half a run.
         api=json.loads(command(sqlite,'api','@sqlite/sqlite.spr','--json'))
+        api_text=command(sqlite,'api','@sqlite/sqlite.spr')
+        assert api_text.count('parameters: List[Parameter] = default') == 4, api_text
+        for owner in ("Database", "Transaction"):
+            cls = next(d for d in api["declarations"] if d["name"] == owner)
+            for name in ("query", "execute"):
+                method = next(m for m in cls["methods"] if m["name"] == name)
+                sql, values = method["parameters"]
+                assert not sql.get("hasDefault", False) and values.get("hasDefault") is True, method
         rows=next(d for d in api['declarations'] if d['name']=='Rows')
-        assert {m['name']:m.get('throws') for m in rows['methods']}=={'size':None,'is_null':['Error'],'integer':['Error'],'text':['Error'],'boolean':['Error']},rows['methods']
+        assert {m['name']:m.get('throws') for m in rows['methods']}=={'size':None,'is_null':['Error'],'integer':['Error'],'text':['Error'],'blob':['Error'],'boolean':['Error']},rows['methods']
+        shutil.copy(ROOT/'tests/sqlite/blobs.spr',sqlite/'src/blobs.spr')
+        output=command(sqlite,'run','src/blobs.spr','--offline','--',work/'binary.sqlite')
+        assert output.splitlines() == ['text rejected','null rejected'], output
         shutil.copy(ROOT/'tests/sqlite/contract.spr',sqlite/'src/contract.spr')
         lines=command(sqlite,'run','src/contract.spr','--offline','--',work/'contract.sqlite').splitlines()
         multiple='Error: SQL holds 2 statements; use one statement per SQL text, or a migration for a script'
         none='Error: SQL holds no statement; use one statement per SQL text'
         assert lines==['null','not null','Error: Unknown query column: missing','Error: Query row index out of bounds',
                        multiple,multiple,multiple,'ran 1','ran 2',none,none,none,none,'ran 0',
-                       'Error: Unsupported SQLite result type REAL in column amount; select INTEGER or TEXT values, or CAST the value',
+                       'Error: Unsupported SQLite result type REAL in column amount; select INTEGER, TEXT or BLOB values, or CAST the value',
                        'ran 0','ran 150','Error: Cannot open SQLite database: the path is not valid',
                        '7 seven true','8 eight false'],lines
-        # int, text and bool are functions of the module, one for each case of Parameter that holds a value.
-        helpers={d['name']:d for d in api['declarations'] if d['name'] in ('int','text','bool')}
-        assert {name:(d['kind'],d['parameters'][0]['type'],d['result'],d.get('throws')) for name,d in helpers.items()}=={'int':('function','Int','Parameter',None),'text':('function','String','Parameter',None),'bool':('function','Bool','Parameter',None)},helpers
+        # int, text, blob and bool are functions of the module, one for each case of Parameter that holds a value.
+        helpers={d['name']:d for d in api['declarations'] if d['name'] in ('int','text','blob','bool')}
+        assert {name:(d['kind'],d['parameters'][0]['type'],d['result'],d.get('throws')) for name,d in helpers.items()}=={'int':('function','Int','Parameter',None),'text':('function','String','Parameter',None),'blob':('function','Bytes','Parameter',None),'bool':('function','Bool','Parameter',None)},helpers
         shutil.copy(ROOT/'tests/sqlite/transactions.spr',sqlite/'src/transactions.spr')
         output=command(sqlite,'run','src/transactions.spr','--offline','--',work/'sprig transactions.sqlite')
         assert output.endswith('3 passed, 0 failed\n'),output

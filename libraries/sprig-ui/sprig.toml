@@ -1,0 +1,11 @@
+[project]
+name = "sprig-ui"
+version = "0.1.0"
+language = "0.8"
+source = "src"
+entry = "src/ui.spr"
+exports = ["ui.spr"]
+
+[[dependency]]
+name = "web"
+path = "../sprig-web"

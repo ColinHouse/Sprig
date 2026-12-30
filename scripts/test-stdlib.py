@@ -9,6 +9,37 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 
+def check_automation(launcher):
+    """Only touch the sandbox, including when checking links out of the tree."""
+    import sys
+    with tempfile.TemporaryDirectory(prefix="sprig automation ") as temp:
+        base = Path(temp).resolve()
+        tree = base / "tree"
+        target = base / "outside"
+        target.mkdir()
+        tree.mkdir()
+        (tree / "nested").mkdir()
+        (target / "keep").write_text("keep", encoding="utf-8")
+        try:
+            (tree / "link").symlink_to(target, target_is_directory=True)
+        except (NotImplementedError, OSError):
+            if os.name != "nt":
+                raise
+        # Exercise the root guard through its *non-mutating* entry point.
+        classes = ROOT / "build/classes"
+        subprocess.run(["javac", "-cp", classes, "-d", base, ROOT / "tests/stdlib/RemovalGuard.java"], check=True)
+        subprocess.run(["java", "-cp", os.pathsep.join(map(str, (base, classes))),
+                        "sprig.runtime.host.RemovalGuard"], cwd=base, check=True)
+        result = subprocess.run(
+            [launcher, "run", str(ROOT / "tests/stdlib/automation.spr"), "--",
+             str(base), sys.executable], cwd=base,
+            env=dict(os.environ, SPRIG_PARENT_TEST="inherited", SPRIG_TEST_TMPDIR=str(base)),
+            text=True, encoding="utf-8", capture_output=True, timeout=40)
+        assert result.returncode == 0, (result.stdout, result.stderr)
+        assert not tree.exists() and (target / "keep").read_text(encoding="utf-8") == "keep"
+        assert not list(base.glob("sprig-process-*")), list(base.iterdir())
+
+
 def check_process_io(launcher):
     """Standard input, standard error and exit status of @std/process.spr, through real pipes."""
     import json
@@ -450,8 +481,32 @@ def main():
         'sum: expected 4, got 5',
         'flag: expected true, got false',
         r'body: expected "a\nb", got "a\r\nb\t\"q\"\\"',
+        '  at line 1, column 2',
+        'pair: expected [[1, 2], [3, 0]], got [[1, 2], [3, 4]]',
+        '  at [1][1]: expected 0, got 4',
+        'pair: expected [1, 2], got [1]',
+        '  at [1]: expected 2, got <missing> (sizes 2 and 1)',
+        'pair: expected {a: 2}, got {a: 1}',
+        '  at ["a"]: expected 2, got 1',
+        'pair: expected {a: 1}, got {b: 1}',
+        '  at ["a"]: expected 1, got <missing>',
+        'pair: expected {a: 2}, got {a: 2, b: 3}',
+        '  at ["b"]: expected <missing>, got 3 (sizes 1 and 2)',
+        'pair: expected Point(x=1), got Point(x=1)',
+        '  same display; class instances compare by identity',
+        'pair: expected Bytes(2), got Bytes(2)',
+        '  at [1]: expected 254, got 255',
+        'pair: expected Bytes(3), got Bytes(2)',
+        '  at [2]: expected 2, got <missing> (sizes 3 and 2)',
+        'pair: expected Received(blocks=[Block(payload=Bytes(2))]), got Received(blocks=[Block(payload=Bytes(2))])',
+        '  at blocks[0].payload[1]: expected 254, got 255',
+        'pair: expected Datum(x=NaN), got Datum(x=NaN)',
+        '  at x: NaN compares unequal to itself',
+        r'body: expected "title\n🌱ac", got "title\n🌱ab"',
+        '  at line 2, column 3',
     ], repr(helpers_result.stdout)
     check_process_io(launcher)
+    check_automation(launcher)
     with tempfile.TemporaryDirectory(prefix='sprig std batteries ') as scratch:
         batteries = subprocess.run([launcher, 'run', str(ROOT / 'tests/stdlib/batteries.spr'), '--', scratch],
                                    cwd=ROOT, text=True, encoding='utf-8', capture_output=True)

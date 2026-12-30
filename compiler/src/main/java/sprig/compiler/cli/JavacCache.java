@@ -1,6 +1,8 @@
 package sprig.compiler.cli;
 
 import java.io.IOException;
+import java.io.OutputStream;
+import java.security.DigestInputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -10,12 +12,14 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.stream.Stream;
 import sprig.compiler.gen.JavaGenerator;
 import sprig.compiler.jvm.JvmClasspath;
+import sprig.compiler.jvm.SourceMaps;
 import sprig.compiler.tooling.Catalog;
 
 /**
@@ -26,9 +30,9 @@ import sprig.compiler.tooling.Catalog;
  * are executed.
  *
  * <p>The key is a SHA-256 over everything javac sees: the compiler version,
- * every generated Java file by name and text, the digest of the runtime
+ * every generated Java file by name, text and debug line map, the digest of the runtime
  * sources (see {@link RuntimeClasses}), the classpath entries (path, size and
- * modification time; for a directory, those of every file in it) and the Java
+ * modification time and contents, including every file under a directory) and the Java
  * version. An entry is written next to the key under
  * {@code ~/.sprig/cache/javac} by moving a finished directory into place, so a
  * reader never sees half an entry; the newest {@value #KEEP} entries are kept.
@@ -60,6 +64,11 @@ public final class JavacCache {
 
     /** The key of this program's classes, or null when something javac depends on cannot be read. */
     public static String key(JavaGenerator.Output output, String runtimeDigest) {
+        return key(output, runtimeDigest, classpathKey());
+    }
+
+    static String key(JavaGenerator.Output output, String runtimeDigest, String classpathKey) {
+        if (classpathKey == null) return null;
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             feed(digest, "compiler " + Catalog.COMPILER_VERSION);
@@ -68,47 +77,59 @@ public final class JavacCache {
             for (Map.Entry<String, String> entry : new TreeMap<>(output.sources).entrySet()) {
                 feed(digest, "source " + entry.getKey());
                 feed(digest, entry.getValue());
+                feed(digest, SourceMaps.text(Path.of(entry.getKey()), output.uris.get(entry.getKey()),
+                        output.lineMaps.get(entry.getKey())));
             }
             feed(digest, "runtime " + runtimeDigest);
+            feed(digest, "classpath " + classpathKey);
+            return HexFormat.of().formatHex(digest.digest());
+        } catch (NoSuchAlgorithmException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** A build can replace a class without changing its size or timestamp. */
+    static String classpathKey() {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
             for (Path entry : JvmClasspath.entries()) {
-                if (Files.isDirectory(entry)) {
-                    feedDirectory(digest, entry);
-                } else if (Files.exists(entry)) {
-                    feed(digest, "classpath " + entry.toAbsolutePath() + " " + Files.size(entry) + " "
-                            + Files.getLastModifiedTime(entry).toMillis());
-                } else {
-                    feed(digest, "classpath " + entry.toAbsolutePath() + " missing");
-                }
+                feed(digest, "classpath " + entry.toAbsolutePath());
+                if (Files.isDirectory(entry)) feedDirectory(digest, entry);
+                else if (Files.isRegularFile(entry)) feedFile(digest, entry);
+                else return null;
             }
-            StringBuilder hex = new StringBuilder();
-            for (byte b : digest.digest()) {
-                hex.append(String.format("%02x", b));
-            }
-            return hex.toString();
+            return HexFormat.of().formatHex(digest.digest());
         } catch (IOException | NoSuchAlgorithmException | RuntimeException e) {
             return null;
         }
     }
 
-    /**
-     * A directory of classes: every file in it, by path, size and modification
-     * time. The directory's own size and time do not change when a class inside
-     * it is compiled again, and javac has copied that class's constants and
-     * signatures into the program's classes.
-     */
+    static void feedFile(MessageDigest digest, Path path) throws IOException {
+        feed(digest, path.toRealPath() + " " + Files.size(path) + " " + Files.getLastModifiedTime(path));
+        try (var stream = new DigestInputStream(Files.newInputStream(path), digest)) {
+            stream.transferTo(OutputStream.nullOutputStream());
+        }
+    }
+
     private static void feedDirectory(MessageDigest digest, Path directory) throws IOException {
         feed(digest, "classpath directory " + directory.toAbsolutePath());
         List<Path> files;
         try (Stream<Path> walk = Files.walk(directory)) {
-            files = walk.filter(Files::isRegularFile).sorted().toList();
+            files = walk.sorted().toList();
         }
         for (Path file : files) {
-            feed(digest, "file " + directory.relativize(file) + " " + Files.size(file) + " "
-                    + Files.getLastModifiedTime(file).toMillis());
+            // Files.walk does not traverse a symlinked directory. Do not
+            // pretend to have fingerprinted classes javac could find in it.
+            if (Files.isSymbolicLink(file) && Files.isDirectory(file))
+                throw new IOException("linked classpath directory");
+            if (Files.isRegularFile(file)) {
+                feed(digest, directory.relativize(file).toString());
+                feedFile(digest, file);
+            }
         }
     }
 
-    private static void feed(MessageDigest digest, String text) {
+    static void feed(MessageDigest digest, String text) {
         digest.update(text.getBytes(StandardCharsets.UTF_8));
         digest.update((byte) 0);
     }

@@ -23,8 +23,8 @@ import sprig.compiler.types.VariantType;
 
 /**
  * Infers the type arguments of one generic Sprig call from its argument
- * expressions, and from nothing else: not from the expected type, the
- * assignment target or the result.
+ * expressions. An immediate expected result can supply missing arguments
+ * but cannot change a binding or reconcile conflicting evidence.
  *
  * <p>Matching is structural over Sprig types: a type parameter, {@code T?},
  * {@code List}/{@code MutableList}, {@code Map}/{@code MutableMap}, function
@@ -306,7 +306,14 @@ final class TypeArgumentInference {
                 Silence.MISFIT);
     }
 
-    Solution solve() {
+    Solution solve(Type result, Type expected) {
+        // Use a separate set of bounds so conflicts, numeric literals and
+        // nullable arguments keep their original evidence and diagnostics.
+        TypeArgumentInference context = new TypeArgumentInference(owner, arguments);
+        if (expected != null && result != null && !containsError(expected) && !containsUnknown(expected)
+                && !containsError(result) && !containsUnknown(result)) {
+            context.bind(result, expected, "the expected result", true, false);
+        }
         List<Type> solved = new ArrayList<>();
         Map<String, String> failures = new LinkedHashMap<>();
         Map<String, Failure> silences = new LinkedHashMap<>();
@@ -322,6 +329,9 @@ final class TypeArgumentInference {
             // A numeric literal counts only when nothing else says what it is.
             if (pool.isEmpty()) {
                 pool.addAll(all);
+            }
+            if (pool.isEmpty() && !poisoned.contains(parameter)) {
+                pool.addAll(context.bounds.getOrDefault(parameter, List.of()));
             }
             if (pool.isEmpty()) {
                 solved.add(null);

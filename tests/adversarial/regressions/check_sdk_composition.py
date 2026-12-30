@@ -24,9 +24,13 @@ class Releases(BaseHTTPRequestHandler):
 
 def main():
     if os.name=='nt': print('SKIP managed SDK: documented Linux/macOS only');return
-    subprocess.run([sys.executable,str(ROOT/'scripts/package-alpha.py'),'--skip-build'],cwd=ROOT,check=True,stdout=subprocess.DEVNULL)
-    version=subprocess.check_output([str(ROOT/'bin/sprig'),'version'],text=True).split()[-1]
-    Releases.tag='v'+version;Releases.payload=(ROOT/f'dist/sprig-v{version}-jdk.zip').read_bytes()
+    version = subprocess.check_output([str(ROOT/'bin/sprig'), 'version'], text=True).split()[-1]
+    Releases.tag = 'v' + version
+    with tempfile.TemporaryDirectory(prefix='sprig composition sdk ') as dist:
+        subprocess.run([sys.executable, str(ROOT/'scripts/package-alpha.py'),
+                        '--skip-build', '--output-dir', dist],
+                       cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
+        Releases.payload = (Path(dist) / f'sprig-v{version}-jdk.zip').read_bytes()
     server=ThreadingHTTPServer(('127.0.0.1',0),Releases);thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
     try:
         with tempfile.TemporaryDirectory(prefix='sprig-new-user-') as temporary:

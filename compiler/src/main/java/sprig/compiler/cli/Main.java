@@ -117,6 +117,7 @@ public final class Main {
             case "capabilities" -> capabilities(args);
             case "api" -> api(args);
             case "wrap" -> wrap(args);
+            case "codec", "from-json" -> CodecCommand.run(args);
             case "doctor" -> doctor(args);
             case "upgrade" -> ManagedSdkUpgrade.run(args);
             case "lsp" -> sprig.compiler.lsp.LanguageServer.run(args);
@@ -144,6 +145,8 @@ public final class Main {
         out.println("  capabilities [--json]                      implemented feature inventory");
         out.println("  api <Java.Class> [--member NAME] [--classpath PATH] [--json] inspect JVM signatures");
         out.println("  api <module.spr|@pkg/module.spr|.> [--member NAME] [--json]   inspect checked Sprig API");
+        out.println("  codec <module.spr> --out FILE.spr [--force] [--json] write checked JSON readers and writers");
+        out.println("  from-json <sample.json|->... --name Type --out FILE.spr [--force] [--json] infer classes and their codecs");
         out.println("  wrap <Java.Class> --out FILE.spr [--member NAME] [--force] [--json] generate a Sprig wrapper");
         out.println("  doctor [--classpath PATH] [--json]          inspect compiler environment");
         out.println("  init [dir]                                  create sprig.toml and src/main.spr");
@@ -586,6 +589,7 @@ public final class Main {
         for (int i = 0; i < parameters.size(); i++) {
             if (i > 0) sb.append(", ");
             sb.append(parameters.get(i).get("name")).append(": ").append(parameters.get(i).get("type"));
+            if (Boolean.TRUE.equals(parameters.get(i).get("hasDefault"))) sb.append(" = default");
         }
         sb.append("): ").append(function.get("result"));
         List<String> throwsTypes = (List<String>) function.get("throws");
@@ -841,7 +845,7 @@ public final class Main {
                 if (sourcePrep.graph != null) {
                     compiler.setImportResolver(sourcePrep.graph);
                 }
-                compiler.compile(source);
+                sprig.compiler.sem.UnusedImports.report(compiler.compile(source), own);
             }
             for (Diagnostic diagnostic : own.all()) {
                 String key = diagnostic.code + "\u0000" + diagnostic.uri + "\u0000"
@@ -1018,98 +1022,109 @@ public final class Main {
         if (source == null) {
             return commandError("run", "Missing <file.spr> and no sprig.toml found", options.json);
         }
-        Compiler runCompiler = new Compiler(diagnostics);
-        if (sourcePrep.graph != null) {
-            runCompiler.setImportResolver(sourcePrep.graph);
+        RuntimeClasses runtime = RuntimeClasses.locate();
+        Path cacheRoot = options.noCache || runtime == null ? null : JavacCache.root();
+        String classpathKey = cacheRoot == null ? null : JavacCache.classpathKey();
+        RunCache index = options.keep || classpathKey == null || !diagnostics.all().isEmpty() ? null
+                : RunCache.open(cacheRoot, source, sourcePrep.graph, runtime.digest(), classpathKey);
+        RunCache.Hit hit = index == null ? null : index.lookup();
+        Compilation compilation = null;
+        JavaGenerator.Output output;
+        String mainNote;
+        if (hit != null) {
+            output = hit.output();
+            mainNote = hit.mainNote();
+        } else {
+            Compiler runCompiler = new Compiler(diagnostics).setImportResolver(sourcePrep.graph);
+            compilation = runCompiler.compile(source);
+            if (diagnostics.hasErrors()) {
+                report(diagnostics, options.json, "run", 1, null);
+                return 1;
+            }
+            output = new JavaGenerator(compilation, diagnostics, packages(sourcePrep.graph, false)).generate();
+            mainNote = uncalledMainNote(compilation.main);
         }
-        Compilation compilation = runCompiler.compile(source);
-        if (!diagnostics.hasErrors()) {
-            JavaGenerator.Output output = new JavaGenerator(compilation, diagnostics,
-                    packages(sourcePrep.graph, false)).generate();
-            Path work = Files.createTempDirectory("sprig-run-");
-            try {
-                Path javaDir = work.resolve("java");
-                Path classesDir = work.resolve("classes");
-                Map<Path, Map<Integer, Span>> lineMaps = new HashMap<>();
-                Map<Path, String> uris = new HashMap<>();
-                for (String file : output.sources.keySet()) {
-                    Path path = javaDir.resolve(file).toAbsolutePath();
-                    lineMaps.put(path, output.lineMaps.get(file));
-                    uris.put(path, output.uris.get(file));
+        Path work = Files.createTempDirectory("sprig-run-");
+        try {
+            Path javaDir = work.resolve("java");
+            Path classesDir = work.resolve("classes");
+            Map<Path, Map<Integer, Span>> lineMaps = new HashMap<>();
+            Map<Path, String> uris = new HashMap<>();
+            for (String file : output.lineMaps.keySet()) {
+                Path path = javaDir.resolve(file).toAbsolutePath();
+                lineMaps.put(path, output.lineMaps.get(file));
+                uris.put(path, output.uris.get(file));
+            }
+            if (runtime == null) RuntimeClasses.reportMissing(diagnostics);
+            String cacheKey = hit != null || classpathKey == null ? null
+                    : JavacCache.key(output, runtime.digest(), classpathKey);
+            Path cached = hit == null ? JavacCache.lookup(cacheRoot, cacheKey) : hit.classes();
+            if (cached != null && !options.keep) {
+                classesDir = cached;
+            } else {
+                writeSources(output, javaDir);
+                List<Path> sources = listJavaFiles(javaDir);
+                boolean compiled = runtime == null
+                        ? JavacRunner.compile(classesDir, sources, diagnostics, lineMaps, uris)
+                        : runtime.compileProgram(classesDir, sources, diagnostics, lineMaps, uris);
+                if (!compiled || diagnostics.hasErrors()) {
+                    report(diagnostics, options.json, "run", 1, null);
+                    return 1;
                 }
-                RuntimeClasses runtime = RuntimeClasses.locate();
-                if (runtime == null) RuntimeClasses.reportMissing(diagnostics);
-                // The same program compiled before runs from its cached classes;
-                // javac is the larger part of a run's start-up.
-                Path cacheRoot = options.noCache || runtime == null ? null : JavacCache.root();
-                String cacheKey = cacheRoot == null ? null : JavacCache.key(output, runtime.digest());
-                Path cached = JavacCache.lookup(cacheRoot, cacheKey);
-                if (cached != null && !options.keep) {
-                    classesDir = cached;
-                } else {
-                    writeSources(output, javaDir);
-                    List<Path> sources = listJavaFiles(javaDir);
-                    boolean compiled = runtime == null
-                            ? JavacRunner.compile(classesDir, sources, diagnostics, lineMaps, uris)
-                            : runtime.compileProgram(classesDir, sources, diagnostics, lineMaps, uris);
-                    if (!compiled || diagnostics.hasErrors()) {
-                        report(diagnostics, options.json, "run", 1, null);
-                        return 1;
-                    }
-                    JavacCache.store(cacheRoot, cacheKey, classesDir);
-                }
-                JavaRunner.Result result = JavaRunner.run(classesDir, output.mainClass,
-                        options.programArgs, work, !options.json, options.stacktrace);
-                if (!options.json) {
-                    System.out.print(result.stdout);
-                    System.out.flush();
-                }
-                if (!options.json && !result.stderr.isEmpty()) {
-                    result.stderr.lines()
-                            .filter(line -> !line.startsWith(SprigRuntime.FAILURE_PREFIX)
-                                    && !line.startsWith(SprigRuntime.FRAME_PREFIX))
-                            .forEach(System.err::println);
-                }
-                if (result.exitCode != 0) {
-                    Diagnostic runtimeFailure = runtimeDiagnostic(result.stderr, result.exitCode,
-                            source.toAbsolutePath().toUri().toString(), lineMaps, uris,
-                            options.stacktrace);
-                    if (options.json || !runtimeFailure.code.equals(Codes.PROGRAM_EXIT)) {
-                        diagnostics.add(runtimeFailure);
-                    }
-                }
-                String uncalledMain = result.exitCode == 0 && !result.outputWritten
-                        ? uncalledMainNote(compilation.main) : null;
-                if (uncalledMain != null && !options.json) {
-                    System.err.println(uncalledMain);
-                }
-                if (options.json) {
-                    // What the program wrote to standard error, as written, without the
-                    // runtime's own failure records (those become the diagnostic above).
-                    StringBuilder programErrors = new StringBuilder();
-                    for (String line : result.stderr.split("(?<=\n)")) {
-                        if (!line.startsWith(SprigRuntime.FAILURE_PREFIX)
-                                && !line.startsWith(SprigRuntime.FRAME_PREFIX)) programErrors.append(line);
-                    }
-                    Map<String, Object> details = new LinkedHashMap<>();
-                    if (programErrors.length() > 0) details.put("programErrorOutput", programErrors.toString());
-                    if (uncalledMain != null) details.put("note", uncalledMain);
-                    System.out.print(JsonWriter.result(diagnostics.all(), null, "run", result.exitCode,
-                            result.stdout, details));
-                } else {
-                    report(diagnostics, false, "run", result.exitCode, null);
-                }
-                return result.exitCode;
-            } finally {
-                if (!options.keep) {
-                    deleteRecursively(work);
-                } else {
-                    System.err.println("sprig: kept generated sources in " + work);
+                JavacCache.store(cacheRoot, cacheKey, classesDir);
+            }
+            if (index != null && hit == null && diagnostics.all().isEmpty()) {
+                index.store(cacheKey, compilation, output, mainNote);
+            }
+            JavaRunner.Result result = JavaRunner.run(classesDir, output.mainClass,
+                    options.programArgs, work, !options.json, options.stacktrace);
+            if (!options.json) {
+                System.out.print(result.stdout);
+                System.out.flush();
+            }
+            if (!options.json && !result.stderr.isEmpty()) {
+                result.stderr.lines()
+                        .filter(line -> !line.startsWith(SprigRuntime.FAILURE_PREFIX)
+                                && !line.startsWith(SprigRuntime.FRAME_PREFIX))
+                        .forEach(System.err::println);
+            }
+            if (result.exitCode != 0) {
+                Diagnostic runtimeFailure = runtimeDiagnostic(result.stderr, result.exitCode,
+                        source.toAbsolutePath().toUri().toString(), lineMaps, uris,
+                        options.stacktrace);
+                if (options.json || !runtimeFailure.code.equals(Codes.PROGRAM_EXIT)) {
+                    diagnostics.add(runtimeFailure);
                 }
             }
+            String uncalledMain = result.exitCode == 0 && !result.outputWritten
+                    ? mainNote : null;
+            if (uncalledMain != null && !options.json) {
+                System.err.println(uncalledMain);
+            }
+            if (options.json) {
+                // What the program wrote to standard error, as written, without the
+                // runtime's own failure records (those become the diagnostic above).
+                StringBuilder programErrors = new StringBuilder();
+                for (String line : result.stderr.split("(?<=\n)")) {
+                    if (!line.startsWith(SprigRuntime.FAILURE_PREFIX)
+                            && !line.startsWith(SprigRuntime.FRAME_PREFIX)) programErrors.append(line);
+                }
+                Map<String, Object> details = new LinkedHashMap<>();
+                if (programErrors.length() > 0) details.put("programErrorOutput", programErrors.toString());
+                if (uncalledMain != null) details.put("note", uncalledMain);
+                System.out.print(JsonWriter.result(diagnostics.all(), null, "run", result.exitCode,
+                        result.stdout, details));
+            } else {
+                report(diagnostics, false, "run", result.exitCode, null);
+            }
+            return result.exitCode;
+        } finally {
+            if (!options.keep) {
+                deleteRecursively(work);
+            } else {
+                System.err.println("sprig: kept generated sources in " + work);
+            }
         }
-        report(diagnostics, options.json, "run", 1, null);
-        return 1;
     }
 
     /**
@@ -1774,6 +1789,15 @@ public final class Main {
             String className = colon < 0 ? rest : rest.substring(0, colon).trim();
             if (className.isEmpty()) return null;
             String message = colon < 0 ? null : rest.substring(colon + 2).trim();
+            String continuation = SprigRuntime.FAILURE_PREFIX + " |";
+            if (message != null && stderr.contains(continuation)) {
+                StringBuilder joined = new StringBuilder(message);
+                for (String detail : lines) {
+                    if (detail.startsWith(continuation))
+                        joined.append('\n').append(detail.substring(continuation.length()).replace("\r", ""));
+                }
+                message = joined.toString();
+            }
             List<RuntimeFrame> frames = new ArrayList<>();
             for (String frameLineText : lines) {
                 if (!frameLineText.startsWith(SprigRuntime.FRAME_PREFIX)) continue;
@@ -1832,6 +1856,7 @@ public final class Main {
             return raw == null || raw.isBlank() ? "Top-level binding used before its initializer ran" : raw;
         }
         if (raw != null) {
+            if (bytesBounds(className, raw)) return raw;
             Matcher stringIndex = STRING_INDEX.matcher(raw);
             if (stringIndex.find()) {
                 return "String index " + stringIndex.group(1) + " is out of bounds; the string has "
@@ -1898,6 +1923,11 @@ public final class Main {
         return "Guard the checked arithmetic or use an explicit conversion; see `sprig help numerics`.";
     }
 
+    private static boolean bytesBounds(String className, String message) {
+        return className.equals("java.lang.IndexOutOfBoundsException")
+                && message != null && (message.startsWith("Bytes slice [") || message.startsWith("Bytes index "));
+    }
+
     private static RuntimeOrigin runtimeOrigin(String className, String message) {
         if (className.equals("sprig.runtime.SprigError")) {
             return new RuntimeOrigin("sprig-error",
@@ -1910,6 +1940,10 @@ public final class Main {
             return new RuntimeOrigin("init-order",
                     "Top-level statements run in source order; declare the binding above the first top-level "
                             + "statement that calls code using it.");
+        }
+        if (bytesBounds(className, message)) {
+            return new RuntimeOrigin("bytes-bounds",
+                    "Check value.length() in bytes. The end of a slice is exclusive. See `sprig help bytes`.");
         }
         if (className.equals("java.lang.StringIndexOutOfBoundsException")) {
             return new RuntimeOrigin("string-bounds",

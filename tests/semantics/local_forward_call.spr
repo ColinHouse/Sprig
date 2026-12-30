@@ -1,0 +1,4 @@
+func outer() -> Unit:
+    inner()
+    func inner() -> Unit:
+        pass

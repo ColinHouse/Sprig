@@ -81,7 +81,8 @@ public final class JavacRunner {
             options.addAll(OPTIONS);
             options.add("-classpath");
             options.add(classpath);
-            boolean ok = compiler.getTask(null, fileManager, collector, options, null,
+            var mapped = new SourceMaps(fileManager, lineMaps, uriByPath);
+            boolean ok = compiler.getTask(null, mapped, collector, options, null,
                     fileManager.getJavaFileObjectsFromPaths(sources)).call();
             for (javax.tools.Diagnostic<? extends JavaFileObject> javaDiagnostic : collector.getDiagnostics()) {
                 if (javaDiagnostic.getKind() != javax.tools.Diagnostic.Kind.ERROR) {

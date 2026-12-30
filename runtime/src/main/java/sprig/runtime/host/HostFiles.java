@@ -1,9 +1,15 @@
 package sprig.runtime.host;
 
 import java.io.IOException;
+import sprig.runtime.NonNull;
+import sprig.runtime.SprigBytes;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.FileVisitResult;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.Path;
 import java.nio.file.LinkOption;
 import java.nio.file.AccessDeniedException;
@@ -71,17 +77,48 @@ public final class HostFiles {
         }
     }
 
-    public static String readUtf8(String path) throws IOException {
+    private static Path readable(String path) throws IOException {
         Path file = path(path, null);
         if (Files.isDirectory(file)) throw new Failure("it is a directory");
         if (!Files.exists(file)) throw new Failure("no such file");
-        return Files.readString(file, StandardCharsets.UTF_8);
+        return file;
+    }
+
+    @NonNull
+    public static SprigBytes readBytes(String path) throws IOException {
+        return SprigBytes.fromJava(Files.readAllBytes(readable(path)));
+    }
+
+    public static void writeBytes(String path, SprigBytes data) throws IOException {
+        Path file = path(path, null);
+        requireWritable(file);
+        Files.write(file, data.toJava());
+    }
+
+    public static String readUtf8(String path) throws IOException {
+        return Files.readString(readable(path), StandardCharsets.UTF_8);
     }
 
     public static void writeUtf8(String path, String text) throws IOException {
         Path file = path(path, null);
         requireWritable(file);
         Files.writeString(file, text, StandardCharsets.UTF_8);
+    }
+
+    public static void appendUtf8(String path, String text) throws IOException {
+        Path file = path(path, null);
+        requireWritable(file);
+        Files.writeString(file, text, StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+    }
+
+    public static long size(String path) throws IOException {
+        Path file = path(path, null);
+        if (Files.isDirectory(file)) throw new Failure("it is a directory");
+        return Files.size(file);
+    }
+
+    public static long modifiedMillis(String path) throws IOException {
+        return Files.getLastModifiedTime(path(path, null)).toMillis();
     }
 
     public static boolean fileExists(String path) {
@@ -171,6 +208,21 @@ public final class HostFiles {
      * This method does not promise fsync/crash durability.
      */
     public static void atomicWriteUtf8(String path, String text) throws IOException {
+        replace(path, file -> Files.writeString(file, text, StandardCharsets.UTF_8,
+                StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE));
+    }
+
+    public static void atomicWriteBytes(String path, SprigBytes data) throws IOException {
+        replace(path, file -> Files.write(file, data.toJava(),
+                StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE));
+    }
+
+    @FunctionalInterface
+    private interface Writer {
+        void write(Path file) throws IOException;
+    }
+
+    private static void replace(String path, Writer writer) throws IOException {
         Path target = linkTarget(path(path, null).toAbsolutePath());
         requireWritable(target);
         // The rename needs only the directory's write permission, so it would replace a
@@ -193,8 +245,7 @@ public final class HostFiles {
                 ? Files.createTempFile(parent, "." + name + ".", ".tmp", NEW_FILE)
                 : Files.createTempFile(parent, "." + name + ".", ".tmp");
         try {
-            Files.writeString(temporary, text, StandardCharsets.UTF_8,
-                    StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
+            writer.write(temporary);
             if (kept != null) {
                 try {
                     Files.setPosixFilePermissions(temporary, kept);
@@ -215,6 +266,50 @@ public final class HostFiles {
     }
 
     /** Return a newly-created OS temporary file for ordinary application use. */
+    public static String tempDirectory() throws IOException {
+        return Files.createTempDirectory("sprig-").toRealPath().toString();
+    }
+
+    /** Validate the whole path before walking. Do not normalize away a link followed by "..". */
+    static Path removableDirectory(String text) throws IOException {
+        if (text.isBlank()) throw new Failure("empty path");
+        Path target = path(text, null).toAbsolutePath();
+        for (Path component : target) {
+            if (component.toString().equals("..")) throw new Failure("parent components are not allowed");
+        }
+        target = target.normalize();
+        for (Path part = target; part != null; part = part.getParent()) {
+            BasicFileAttributes attributes = Files.readAttributes(part, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            if (attributes.isSymbolicLink() || attributes.isOther()) throw new Failure("a path component is a link");
+            if (!attributes.isDirectory()) throw new Failure("it is not a directory");
+        }
+        Path actual = target.toRealPath();
+        if (actual.getParent() == null || Path.of("").toRealPath().startsWith(actual))
+            throw new Failure("refusing a root, the working directory or its ancestors");
+        return actual;
+    }
+
+    public static void removeTree(String path) throws IOException {
+        // No FOLLOW_LINKS. A symbolic link inside the tree is itself a leaf.
+        Files.walkFileTree(removableDirectory(path), new SimpleFileVisitor<>() {
+            @Override public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) throws IOException {
+                if (!attrs.isOther()) return FileVisitResult.CONTINUE;
+                // Some Windows junctions are also reported as directories.
+                Files.delete(dir);
+                return FileVisitResult.SKIP_SUBTREE;
+            }
+            @Override public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
+                Files.delete(file);
+                return FileVisitResult.CONTINUE;
+            }
+            @Override public FileVisitResult postVisitDirectory(Path dir, IOException problem) throws IOException {
+                if (problem != null) throw problem;
+                Files.delete(dir);
+                return FileVisitResult.CONTINUE;
+            }
+        });
+    }
+
     public static String tempFile() throws IOException {
         return Files.createTempFile("sprig-", ".tmp").toAbsolutePath().normalize().toString();
     }

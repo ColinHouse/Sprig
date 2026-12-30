@@ -97,7 +97,7 @@ Bad:
 | `SPR-TYPE-CALLABLE-THROWS` | 函数值的 `throws` 子句用在不接受它的位置：只有 `fn(...) -> R throws Error` 这一种，不能当不带 `throws` 的类型用。 |
 | `SPR-TYPE-CAPTURE` | lambda 捕获了 `var` 局部变量；先复制到 `let` 再捕获。 |
 | `SPR-TYPE-CONDITION` | 条件必须是 `Bool`；Sprig 没有“非零即真”。 |
-| `SPR-TYPE-FUNCTION-ARITY` | 函数类型和 lambda 只支持 0 到 3 个带类型的参数。 |
+| `SPR-TYPE-FUNCTION-ARITY` | 函数类型和 lambda 只支持 0 到 8 个带类型的参数。 |
 | `SPR-TYPE-GENERIC-ARGS-REQUIRED` | 泛型调用或构造需要写出 `[类型]`：实参说不清某个类型参数，或者两个实参说法矛盾。 |
 | `SPR-TYPE-GENERIC-ARITY` | 泛型声明的类型实参个数不对；按声明顺序全部给出。 |
 | `SPR-TYPE-GENERIC-NULLABLE` | Java 类和方法的类型实参必须非空。Sprig 声明里带 `?` 使用的类型参数也要求实参非空。 |

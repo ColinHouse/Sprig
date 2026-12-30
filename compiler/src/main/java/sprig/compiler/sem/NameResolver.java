@@ -34,7 +34,7 @@ import sprig.runtime.SprigError;
  */
 public final class NameResolver {
     private static final Set<String> RESERVED_TYPE_NAMES = Set.of(
-            "Int", "Int32", "Float", "Float32", "Decimal", "BigInt", "Bool", "String", "Unit", "Error",
+            "Int", "Int32", "Float", "Float32", "Decimal", "BigInt", "Bytes", "Bool", "String", "Unit", "Error", "Data",
             "List", "MutableList", "Map", "MutableMap");
 
     private final Diagnostics diagnostics;
@@ -57,7 +57,6 @@ public final class NameResolver {
         ModuleScope scope = new ModuleScope(module);
         module.scope = scope;
         registerBuiltins(scope);
-        declareImports(module);
         for (Decl decl : module.decls) {
             if (!(decl instanceof Decl.Func) && !(decl instanceof Decl.Conform)) {
                 declareType(module, decl);
@@ -74,7 +73,34 @@ public final class NameResolver {
             }
         }
         collectTopVars(module);
+        declareImports(module);
         declareExports(module);
+        for (Decl decl : module.decls) {
+            if (decl instanceof Decl.Conform edge && edge.dataTarget()) {
+                Symbol symbol = scope.types.get(edge.sourceName);
+                if (symbol != null && symbol.module == module && symbol.decl instanceof Decl.ClassDecl owner
+                        && owner.data == null) owner.data = edge;
+            }
+        }
+        // A map in an earlier signature may use a later structural type as its
+        // key. Give the structural equality check every payload type before
+        // validating signatures in source order, including mutually recursive ones.
+        TypeRefResolver preview = new TypeRefResolver(new Diagnostics());
+        for (Decl decl : module.decls) {
+            if (decl instanceof Decl.ClassDecl owner && owner.data != null) {
+                Map<String, Type> params = new HashMap<>();
+                for (String name : owner.typeParams) params.put(name, new TypeParameterType(owner, name));
+                for (Decl.Field field : owner.fields) field.type = preview.resolve(module, field.typeRef, params);
+            } else if (decl instanceof Decl.VariantDecl variant) {
+                Map<String, Type> params = new HashMap<>();
+                for (String name : variant.typeParams) params.put(name, new TypeParameterType(variant, name));
+                for (Decl.VariantCase branch : variant.cases) {
+                    for (Decl.Field field : branch.fields) {
+                        field.type = preview.resolve(module, field.typeRef, params);
+                    }
+                }
+            }
+        }
         for (Decl decl : module.decls) {
             resolveDeclTypes(module, decl);
         }
@@ -87,7 +113,7 @@ public final class NameResolver {
 
     private void declareExports(Module module) {
         for (Module.Export exported : module.exports) {
-            Symbol alias = module.scope.importAliases.get(exported.alias);
+            Symbol alias = module.scope.useImport(exported.alias);
             if (alias == null || alias.kind != Symbol.Kind.MODULE || alias.module == null) {
                 diagnostics.add(Diagnostic.error(Codes.MODULE_EXPORT, Phase.NAME,
                     "Export requires a Sprig module alias: '" + exported.alias + "'", module.uri, exported.span));
@@ -97,7 +123,7 @@ public final class NameResolver {
             Symbol symbol = target.types.get(exported.name);
             if (symbol == null) symbol = target.functions.get(exported.name);
             if (symbol == null) symbol = target.topVars.get(exported.name);
-            if (symbol == null || (symbol.decl == null && symbol.kind != Symbol.Kind.TOP_VAR)) {
+            if (symbol == null || symbol.modulePrivate() || (symbol.decl == null && symbol.kind != Symbol.Kind.TOP_VAR)) {
                 diagnostics.add(Diagnostic.error(Codes.MODULE_EXPORT, Phase.NAME,
                     "Module '" + exported.alias + "' has no exportable declaration '" + exported.name + "'",
                     module.uri, exported.span));
@@ -173,6 +199,7 @@ public final class NameResolver {
         addBuiltin(scope, "Float32", NativeType.FLOAT32);
         addBuiltin(scope, "Decimal", NativeType.DECIMAL);
         addBuiltin(scope, "BigInt", NativeType.BIGINT);
+        addBuiltin(scope, "Bytes", NativeType.BYTES);
         addBuiltin(scope, "Bool", NativeType.BOOL);
         addBuiltin(scope, "String", NativeType.STRING);
         addBuiltin(scope, "Unit", NativeType.UNIT);
@@ -216,9 +243,9 @@ public final class NameResolver {
         if (decl instanceof Decl.Conform) {
             return; // resolved and validated by the conformance checker
         }
-        if (RESERVED_TYPE_NAMES.contains(decl.name)) {
+        if (RESERVED_TYPE_NAMES.contains(decl.name) || module.scope.functions.containsKey(decl.name)) {
             diagnostics.add(Diagnostic.error(Codes.NAME_DUPLICATE, Phase.NAME,
-                    "'" + decl.name + "' is a built-in type name", module.uri, decl.span));
+                    "'" + decl.name + "' is a built-in name", module.uri, decl.span));
             return;
         }
         Symbol existing = module.scope.types.get(decl.name);
@@ -256,7 +283,13 @@ public final class NameResolver {
                         "Duplicate parameter '" + param.name + "'", module.uri, func.span));
             }
         }
-        if (owner == null) {
+        if (func.local) {
+            Symbol symbol = new Symbol(Symbol.Kind.FUNCTION, func.name, NativeType.ERROR);
+            symbol.decl = func;
+            symbol.module = module;
+            symbol.span = func.nameSpan;
+            func.symbol = symbol;
+        } else if (owner == null) {
             Symbol existing = module.scope.functions.get(func.name) != null
                     ? module.scope.functions.get(func.name) : module.scope.types.get(func.name);
             if (existing != null) {
@@ -305,6 +338,7 @@ public final class NameResolver {
             }
             Symbol symbol = new Symbol(Symbol.Kind.TOP_VAR, varDecl.name, null);
             symbol.mutable = varDecl.mutable;
+            symbol.privateBinding = varDecl.modulePrivate;
             symbol.module = module;
             symbol.span = varDecl.span;
             varDecl.symbol = symbol;
@@ -350,6 +384,7 @@ public final class NameResolver {
                 }
                 Symbol symbol = new Symbol(Symbol.Kind.FIELD, field.name, NativeType.ERROR);
                 symbol.mutable = field.mutable;
+                symbol.privateBinding = field.modulePrivate;
                 symbol.owner = classDecl;
                 symbol.module = module;
                 symbol.span = field.span;
@@ -517,7 +552,11 @@ public final class NameResolver {
     }
 
     private void resolveFunctionBody(Module module, Decl.Func func, Decl.ClassDecl owner) {
-        Scope scope = new Scope(null, module, func, owner);
+        resolveFunctionBody(module, func, owner, null);
+    }
+
+    private void resolveFunctionBody(Module module, Decl.Func func, Decl.ClassDecl owner, Scope parent) {
+        Scope scope = new Scope(parent, module, func, owner);
         for (Decl.Param param : func.params) {
             if (owner != null && hasField(owner, param.name)) {
                 diagnostics.add(Diagnostic.error(Codes.NAME_FIELD_SHADOW, Phase.NAME,
@@ -529,6 +568,11 @@ public final class NameResolver {
         }
         Map<String, Type> previous = bodyTypeParams;
         bodyTypeParams = func.typeParamTypes;
+        // A header has access to its module and its type parameters, never the
+        // receiver or another parameter, regardless of declaration order.
+        for (Decl.Param param : func.params) {
+            if (param.defaultExpr != null) resolveExpr(module, new Scope(null, module, null, null), param.defaultExpr);
+        }
         for (Stmt stmt : func.body) {
             resolveStmt(module, scope, stmt);
         }
@@ -554,7 +598,29 @@ public final class NameResolver {
     }
 
     private void resolveStmt(Module module, Scope scope, Stmt stmt) {
-        if (stmt instanceof Stmt.VarDecl varDecl) {
+        if (stmt instanceof Stmt.LocalFunction local) {
+            Decl.Func func = local.function;
+            if (scope.enclosingFunction() == null) {
+                diagnostics.add(Diagnostic.error(Codes.SYNTAX_ERROR, Phase.SYNTAX,
+                        "A local function needs an enclosing function or method", module.uri, func.nameSpan));
+            }
+            declareFunction(module, func, null);
+            func.typeParamTypes.putAll(bodyTypeParams);
+            resolveFunctionTypes(module, func);
+            Symbol existing = scope.findLocal(func.name);
+            if (existing != null) {
+                diagnostics.add(Diagnostic.error(Codes.NAME_DUPLICATE, Phase.NAME,
+                        "Duplicate local name '" + func.name + "'", module.uri, func.nameSpan)
+                        .withRelated("First declared here", existing.span));
+            } else if (scope.enclosingClass() != null && hasField(scope.enclosingClass(), func.name)) {
+                diagnostics.add(Diagnostic.error(Codes.NAME_FIELD_SHADOW, Phase.NAME,
+                        "Local function shadows field '" + func.name + "'", module.uri, func.nameSpan));
+            } else {
+                // Insert only when reached, before resolving the body for recursion.
+                scope.locals.put(func.name, func.symbol);
+            }
+            resolveFunctionBody(module, func, scope.enclosingClass(), scope);
+        } else if (stmt instanceof Stmt.VarDecl varDecl) {
             if (varDecl.symbol == null) {
                 if (varDecl.typeRef != null) {
                     typeResolver.resolve(module, varDecl.typeRef, bodyTypeParams);
@@ -613,10 +679,12 @@ public final class NameResolver {
         } else if (stmt instanceof Stmt.Try tryStmt) {
             resolveBlock(module, scope, tryStmt.body);
             for (Stmt.Try.CatchClause clause : tryStmt.catches) {
-                clause.caughtType = typeResolver.resolve(module, clause.typeRef, bodyTypeParams);
+                clause.alternatives = clause.typeRefs.stream()
+                        .map(ref -> typeResolver.resolve(module, ref, bodyTypeParams)).toList();
                 Scope catchScope = childScope(scope);
-                Symbol symbol = declareLocal(module, catchScope, clause.name, clause.typeRef.span, false,
-                        clause.caughtType);
+                Symbol symbol = declareLocal(module, catchScope, clause.name, clause.nameSpan, false,
+                        clause.alternatives.size() == 1 ? clause.alternatives.get(0) : NativeType.ERROR);
+                if (symbol != null) symbol.multiCatch = clause.alternatives.size() > 1;
                 clause.symbol = symbol;
                 resolveBlockIn(module, catchScope, clause.body);
             }
@@ -695,6 +763,7 @@ public final class NameResolver {
                     .withRelated("Field declared here", fieldSpan(owner, name)));
         }
         Symbol symbol = new Symbol(Symbol.Kind.LOCAL, name, type);
+        symbol.lexicalFunction = scope.enclosingFunction();
         symbol.mutable = mutable;
         symbol.module = module;
         symbol.span = span;
@@ -835,6 +904,12 @@ public final class NameResolver {
             return;
         }
         Symbol symbol = scope.resolve(name.name);
+        if (symbol != null && symbol.kind == Symbol.Kind.LOCAL && symbol.mutable
+                && symbol.lexicalFunction != scope.enclosingFunction()) {
+            diagnostics.add(Diagnostic.error(Codes.TYPE_CAPTURE, Phase.TYPE,
+                    "Local function captures mutable local '" + name.name + "'", module.uri, name.span)
+                    .withHint("Pass it as an argument or capture a let binding instead."));
+        }
         if (symbol == null) {
             symbol = module.scope.types.get(name.name);
         }
@@ -871,6 +946,7 @@ public final class NameResolver {
             return;
         }
         name.symbol = symbol;
+        if (symbol.kind == Symbol.Kind.MODULE || symbol.kind == Symbol.Kind.JAVA_TYPE) module.scope.useImport(name.name);
         if (topStatementIndex >= 0 && lambdaNesting == 0 && symbol.kind == Symbol.Kind.TOP_VAR
                 && symbol.module == module) {
             Integer declared = topVarIndex.get(symbol);

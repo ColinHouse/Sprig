@@ -1,0 +1,5 @@
+generic A, B:
+    variant Chain:
+        End(item: A)
+        More(tail: Chain[B, A])
+let cache: Map[Chain[String, Float], Int] = {}

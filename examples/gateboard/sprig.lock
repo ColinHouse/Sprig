@@ -1,0 +1,26 @@
+lock-version = 5
+language = "0.8"
+compiler = "0.11.0-beta.1"
+manifest-sha256 = "83952437df7914e8f290b5f962a16d38ea7647889f7c33b1c4e6785371aa19d8"
+
+[[sprig]]
+id = "root/@ui"
+owner = "root"
+name = "ui"
+kind = "local"
+path = "../../libraries/sprig-ui"
+portable = true
+project-name = "sprig-ui"
+source = "src"
+manifest-sha256 = "0e01553dabcf3258449e2737039acbe9f47f648805b21f3e95b3ab8dedbd44a9"
+
+[[sprig]]
+id = "root/@ui/@web"
+owner = "root/@ui"
+name = "web"
+kind = "local"
+path = "../sprig-web"
+portable = true
+project-name = "sprig-web"
+source = "src"
+manifest-sha256 = "a401ec5df54aa5ad4868e67e01220170f7b64835777b030a635cd16d9a19c171"

@@ -66,14 +66,14 @@ notes.txt
 
 Line by line:
 
-- `files.temp_file()` first gives us a temporary file; `files.parent(anchor)` takes the directory it sits in. `parent` has type `String?`, so `if parent == null: throw` narrows `parent` to `String` for what follows (chapter 13).
-- `files.join(parent, "sprig-book-" + files.file_name(anchor))` pastes directory and name together with path rules. The directory name carries the temporary file's name, so every run gets a fresh one. `files.remove_file(anchor)` deletes the little file we only used for its name.
-- `files.make_directory(dir)` creates the directory, and then we write `a.txt` and `notes.txt` into it.
+- `files.temp_directory()` creates an empty directory for this run. We write two files into it.
 - `files.list(dir)` returns a **sorted** snapshot whose entries are absolute paths. Printing absolute paths would expose directory names from your machine, so we print only the last segment with `file_name`: `a.txt` and `notes.txt`.
 - `files.walk(dir)` lists the absolute paths of every **file** below the directory, recursively. This directory has two files, so it is those two lines again; `walk` does not list the directory itself.
-- At the end we delete both files and count `list` again: `0`.
+- At the end we delete both files and count `list` again: `0`. The `finally` block removes the temporary directory even if a write fails. Use `remove_tree` only on a tree you own. It removes links inside the directory without following them.
 
-The directory itself remains — `@std/files` removes files, not directories, and this one lives in the operating system's temporary area, which the system cleans up.
+Use `files.append_utf8(path, line)` to add text to a log. Supply the newline yourself. `files.size(path)` counts bytes and `files.modified_millis(path)` gives the modification time in milliseconds since the Unix epoch. For `"logs.v2/run.txt"`, `stem` gives `"run"` and `extension` gives `"txt"`.
+
+To run a tool in that directory, pass `process.Options(directory=dir, input="go", environment={"MODE": "test"}, timeout_ms=60000)` as the second argument to `process.run_with`. Supply only the settings you need. `process.run` keeps its 30-second limit.
 
 ### Deliberate mistake: forgetting throws
 
@@ -150,6 +150,22 @@ The fix is the one from chapter 13: check for `null` first, or use `nulls.or_els
 - To build JSON, compose with `codec.text` / `int` / `number` / `bool` / `member` / `object` / `array` and call `json.stringify`; never concatenate strings.
 
 :::
+
+### Start with samples
+
+```sh
+sprig from-json first.json second.json --name Repo --out src/repo.spr
+```
+
+If you have two JSON objects, this command writes the classes and the functions
+`decode_repo` and `encode_repo`. Read the file and adjust it to your API.
+A field that's missing or null in one sample becomes nullable. For an empty
+array the command reports the path and leaves the item type as `json.Value`.
+You can keep a string of digits exact with `codec.as_number_text`.
+
+Already have the classes? Run `sprig codec src/models.spr --out src/models_json.spr`.
+The generated reader rejects unknown fields and keeps the path on errors.
+For a one-field response you can simply write `codec.single("error", codec.text(message))`.
 
 ## 20.3 Dates and time: @std/dates and @std/time
 

@@ -39,7 +39,9 @@ Most Sprig source needs no change. What this MINOR upgrade can ask for:
 
 ## Website, source and released SDK
 
-The site follows `main`. The current tutorial's features are published; later source changes may precede the next SDK. `sprig version` identifies the SDK/compiler release, and `sprig capabilities --json` reports its language version and features. `languageVersion: 0.8-dev` does not mean that the SDK is unpublished.
+The site follows `main`. To use `Data`, `.with(...)`, `priv`, local functions, parameter defaults, text blocks, `Bytes` or HTTP streams in the tutorial, build the v0.11.0-beta.1 source. Those features are absent from v0.10.0-beta.1. See the [upgrade notes](https://github.com/ColinHouse/Sprig/blob/main/docs/releases/v0.11.0-beta.1.md).
+
+`sprig version` identifies the SDK/compiler release, and `sprig capabilities --json` reports its language version and features. `languageVersion: 0.8-dev` does not mean that the SDK is unpublished.
 
 ## How it was verified
 

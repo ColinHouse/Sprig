@@ -45,7 +45,7 @@ let entries: List[Entry[String, Int]] = [] # 写在类型里的，总是要写
 
 编译器是这样算的：
 
-- 只看这次调用的实参。结果赋给什么类型、传给哪个参数，都不算数。
+- 先看这次调用传了什么。缺少的信息可以从这里的变量类型、返回类型或参数类型补齐，后面的语句不会影响这次推断。
 - 不带类型的数字只在别的实参都没说明类型时才算数。如果 `small` 是 `Int32`，`lists.sorted([small, 8])` 排的是 `Int32`，`8` 也跟着变成 `Int32`；单独写 `lists.sorted([1, 2])`，排的就是 `Int`。
 - `null`、`[]` 和 `{}` 什么也说明不了。有元素的列表或 map 字面量按元素算。如果直接传给普通的 `T`，字面量就作为一个整体来算，而且只在别的实参都没说明 `T` 时才算数：单独写 `identity([1])` 得到 `MutableList[Int]`，和 `let xs = [1]` 一样；旁边有一个 `List[Int]` 的值时，这个字面量也会变成 `List[Int]`。
 - lambda 的参数类型是写出来的，所以按写的算；它的函数体给出结果类型。
@@ -57,12 +57,12 @@ let entries: List[Entry[String, Int]] = [] # 写在类型里的，总是要写
 <<< @/snippets/guide/generics_missing_args.spr
 
 ```text
-SPR-TYPE-GENERIC-ARGS-REQUIRED [TYPE] main.spr:3:22: Cannot infer type argument T of 'lists.first': argument 1 is an empty list, which says nothing about T
-  hint: Write lists.first[Type](...) with T spelled out; type arguments are inferred only from a call's arguments, never from where its result goes.
+SPR-TYPE-GENERIC-ARGS-REQUIRED [TYPE] main.spr:3:13: Cannot infer type argument T of 'lists.first': argument 1 is an empty list, which says nothing about T
+  hint: Write lists.first[Type](...) with T spelled out, or give the result a type.
 1 error(s); run 'sprig explain <code>' for details on a diagnostic code.
 ```
 
-左边的 `String?` 帮不上忙，写成 `lists.first[String]([])` 就好。两个实参对不上的时候，这条错误会把两边都说出来，比如 `T is String from argument 1 but Bool from argument 2`。如果是实参的形状本身不对，比如该传函数的地方传了数字，报的就是普通的类型不匹配，因为这时写出类型参数也没用。
+写成 `let first: String? = lists.first([])` 或 `let first = lists.first[String]([])` 都可以。两个实参对不上的时候，这条错误会把两边都说出来，比如 `T is String from argument 1 but Bool from argument 2`。如果是实参的形状本身不对，比如该传函数的地方传了数字，报的就是普通的类型不匹配，因为这时写出类型参数也没用。
 
 类型参数的个数写错了，会报 `SPR-TYPE-GENERIC-ARITY`。在类型的位置只写 `Box`、不带参数，或者给不是泛型的类型加了参数，都属于这种情况。
 
@@ -127,11 +127,13 @@ SPR-NUM-CONVERSION [TYPE] main.spr:6:7: Float and Float32 cannot be Map keys: Na
   hint: Rejected inside 'seen_before' with T = Float, at main.spr:3:20. Use an explicit quantized Int key or Decimal key.
 ```
 
+键里藏着浮点数也一样。比如 `sets.of([[0.5]])` 会报错，因为每个列表里都有 `Float`。你可以换用整数毫秒数这样的键。包含 NaN 的列表和它自己比较仍然相等，和另一个内容相同的列表比较却可能不相等。
+
 hint 会说明这个类型最后落在泛型代码的哪个位置，哪怕那段代码在 `@std/sets.spr` 这样的库里。上面的可空规则也是这样：一个 `String?` 一路传到写了 `T?` 的声明，也在你调用的地方报错。
 
 ## 泛型 variant
 
-variant 也可以是泛型的。有载荷的情况和构造函数一样，从载荷算出类型参数；没有载荷的情况，比如 `Option[Int].None`，要写出来。`match` 的分支里则只写情况的名字：
+构造泛型 variant 时也能从结果补齐类型。你可以写 `let n: Option[Int] = Option.None` 或 `let n = Option[Int].None`。`match` 的分支里只写情况的名字。
 
 <<< @/snippets/guide/generics_option.spr
 
@@ -154,4 +156,4 @@ none
 
 ## 还没有的
 
-从期望的类型推断类型参数、协变和逆变，以及自定义的能力约束，目前都还没有实现。完整列表见[已知限制（英文）](/en/reference/language/known-limitations)。
+协变和逆变，以及自定义的能力约束，目前都还没有实现。完整列表见[已知限制（英文）](/en/reference/language/known-limitations)。

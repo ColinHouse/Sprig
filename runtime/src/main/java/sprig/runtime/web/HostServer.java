@@ -4,16 +4,19 @@ import com.sun.net.httpserver.HttpServer;
 import com.sun.net.httpserver.HttpExchange;
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import sprig.runtime.Fn1;
+import sprig.runtime.ModuleStart;
 import sprig.runtime.SprigError;
 
 /** JDK transport/lifetime boundary. No routing, JSON or OpenAPI policy. */
 public final class HostServer {
     private final HttpServer server;
     private final ExecutorService executor;
+    private final ExecutorService writers;
+    private final Semaphore streamSlots;
     private boolean stopped;
 
     /** The longest request body, in bytes, of a server that is given no limit of its own: 1 MiB. */
@@ -41,6 +44,13 @@ public final class HostServer {
      * ({@link HostRequest#bodyTooLarge()}): the body is never held in memory.
      */
     public HostServer(String host, long port, long maxBodyBytes, Fn1<HostRequest, HostResponse> handler) {
+        this(host, port, maxBodyBytes, 64, handler);
+    }
+
+    public HostServer(String host, long port, long maxBodyBytes, long maxStreams,
+                      Fn1<HostRequest, HostResponse> handler) {
+        if (maxStreams <= 0 || maxStreams > Integer.MAX_VALUE) throw new SprigError("invalid max_streams");
+        streamSlots = new Semaphore((int) maxStreams);
         if (port < 0 || port > 65535) throw new SprigError("port must be 0..65535");
         if (host == null || host.isBlank()) throw new SprigError("host must not be blank");
         if (maxBodyBytes < 0) throw new SprigError("max_body_bytes must not be negative");
@@ -48,11 +58,19 @@ public final class HostServer {
         catch (IOException | IllegalArgumentException error) { throw new SprigError("cannot bind HTTP server to " + host + ":" + port, error); }
         // One request at a time keeps the first synchronous library's mutable routes/database state explicit.
         executor = Executors.newSingleThreadExecutor();
+        writers = Executors.newVirtualThreadPerTaskExecutor();
         server.setExecutor(executor);
-        server.createContext("/", exchange -> handle(exchange, maxBodyBytes, handler));
+        ModuleStart.Context context = ModuleStart.current();
+        server.createContext("/", exchange -> {
+            try (var ignored = context.enter()) {
+                handle(exchange, maxBodyBytes, handler);
+            }
+        });
         server.start();
     }
-    private static void handle(HttpExchange exchange, long maxBodyBytes, Fn1<HostRequest, HostResponse> handler) throws IOException {
+    private void handle(HttpExchange exchange, long maxBodyBytes, Fn1<HostRequest, HostResponse> handler)
+            throws IOException {
+        boolean handedOff = false;
         try {
             HostResponse response;
             Body body = null;
@@ -63,9 +81,9 @@ public final class HostServer {
                 body = readBody(exchange, maxBodyBytes);
                 response = handler.apply(body.bytes() == null
                         ? HostRequest.withBodyTooLarge(method, path, query, exchange.getRequestHeaders())
-                        : new HostRequest(method, path, query, HostCodec.utf8(body.bytes()), exchange.getRequestHeaders()));
+                        : new HostRequest(method, path, query, body.bytes(), exchange.getRequestHeaders(), false));
                 if (response == null) throw new IllegalStateException("null HTTP response");
-            } catch (java.nio.charset.CharacterCodingException | BadRequest error) {
+            } catch (BadRequest error) {
                 response = new HostResponse(400, "Bad request", "text/plain; charset=utf-8");
             } catch (BodyTooLarge error) {
                 // A handler asked for a body that was not read, and let the refusal escape.
@@ -77,9 +95,21 @@ public final class HostServer {
             boolean refused = body != null && body.bytes() == null;
             // What is left of a refused body is still on its way, so this connection carries no further request.
             if (refused) exchange.getResponseHeaders().set("Connection", "close");
-            byte[] bytes = response.body.getBytes(StandardCharsets.UTF_8);
+            byte[] bytes = response.body;
             if (response.status == 204 || response.status == 304 || exchange.getRequestMethod().equals("HEAD")) {
                 exchange.sendResponseHeaders(response.status, -1);
+            } else if (response.stream != null && !refused) {
+                if (!streamSlots.tryAcquire()) {
+                    exchange.sendResponseHeaders(503, -1);
+                    return;
+                }
+                try {
+                    exchange.sendResponseHeaders(response.status, 0);
+                    startStream(exchange, response.stream);
+                    handedOff = true;
+                } finally {
+                    if (!handedOff) streamSlots.release();
+                }
             } else {
                 exchange.sendResponseHeaders(response.status, bytes.length);
                 exchange.getResponseBody().write(bytes);
@@ -91,7 +121,30 @@ public final class HostServer {
             // has not seen it yet. What it is still sending is read and thrown away, up
             // to the bound, so that it gets there; past the bound the connection is cut.
             if (refused) discard(exchange.getRequestBody(), body.toDiscard());
-        } finally { exchange.close(); }
+        } finally {
+            if (!handedOff) exchange.close();
+        }
+    }
+
+    // Keep the serialized router free for ordinary requests while a stream
+    // waits. No more than maxStreams exchanges may retain a writer.
+    private void startStream(HttpExchange exchange, Fn1<HostEventWriter, Boolean> write) {
+        ModuleStart.Context context = ModuleStart.current();
+        writers.execute(() -> {
+            try (exchange; var ignored = context.enter()) {
+                HostEventWriter writer = new HostEventWriter(exchange.getResponseBody());
+                try {
+                    write.apply(writer);
+                } catch (RuntimeException failed) {
+                    // The status and headers are already on the wire. Close
+                    // without writing the error or another HTTP response.
+                } finally {
+                    writer.finish();
+                }
+            } finally {
+                streamSlots.release();
+            }
+        });
     }
 
     /**
@@ -141,6 +194,6 @@ public final class HostServer {
     }
     public long port() { return server.getAddress().getPort(); }
     public synchronized void stop() {
-        if (!stopped) { stopped = true; server.stop(0); executor.shutdownNow(); }
+        if (!stopped) { stopped = true; server.stop(0); executor.shutdownNow(); writers.shutdownNow(); }
     }
 }

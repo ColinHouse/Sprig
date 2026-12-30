@@ -2,5 +2,5 @@ generic T:
     func identity(value: T) -> T:
         return value
 
-# null says nothing about T, and the annotation on the left is never used.
-let value: String? = identity(null)
+# Neither null nor an unannotated binding supplies T.
+let value = identity(null)

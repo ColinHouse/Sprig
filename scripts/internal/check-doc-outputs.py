@@ -27,7 +27,6 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
-SPRIG = ROOT / "bin" / ("sprig.cmd" if sys.platform == "win32" else "sprig")
 SNIPPETS = ROOT / "website" / "snippets"
 INCLUDE = re.compile(r"^<<<\s+@/snippets/(\S+?\.spr)(?:[{\[#].*)?\s*$")
 FENCE = re.compile(r"^(```|~~~)\s*(\S*)")
@@ -102,7 +101,14 @@ def main() -> int:
         ["git", "ls-files", "website/*.md", "website/**/*.md"], cwd=ROOT, text=True).splitlines()]
     failures = []
     checked = 0
-    checks_cache = {}
+    sys.path.insert(0, str(ROOT / "tests/support"))
+    from check_batch import dispatch_many
+    # Use the same human-readable diagnostic as the launcher. Keep only one
+    # compiler JVM for all negative examples in both editions of the book.
+    snippets = sorted(name for name in compile_fail if (SNIPPETS / name).is_file())
+    results = dispatch_many([["check", SNIPPETS / name] for name in snippets], timeout=60)
+    checks_cache = {name: normalized((result.stdout + result.stderr).splitlines(), Path(name).name)
+                    for name, result in zip(snippets, results, strict=True)}
     for page in pages:
         if not page.is_file():
             continue
@@ -115,12 +121,7 @@ def main() -> int:
                 if [l.rstrip() for l in shown] != [l.rstrip() for l in expected]:
                     failures.append(f"{where}:{line}: the output shown for {snippet} is not its .out oracle")
             elif snippet in compile_fail:
-                if snippet not in checks_cache:
-                    result = subprocess.run([str(SPRIG), "check", source.name], cwd=source.parent,
-                                            capture_output=True, text=True, encoding="utf-8")
-                    checks_cache[snippet] = normalized((result.stdout + result.stderr).splitlines(),
-                                                       source.name)
-                actual = checks_cache[snippet]
+                actual = checks_cache.get(snippet, [])
                 checked += 1
                 position = 0
                 for shown_line in normalized(shown, source.name):

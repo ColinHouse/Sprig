@@ -42,8 +42,11 @@ A failed `equal` throws an `Error` carrying both values. You can catch it like a
 
 ```text
 greeting: expected "Hi, Ada!", got "Hello, Ada!"
+  at line 1, column 2
 sum: expected 4, got 3
 ```
+
+The last line points to the first differing character. Lines and columns start at one. For a list or map, `equal` shows an index or key such as `[1][0]` or `["title"]`. When `assert(price + tax == total)` fails, you see both `price + tax` and `total` with their values. Each side runs once.
 
 The message format is `what: expected EXPECTED, got ACTUAL`. `equal_text` quotes both sides and escapes newlines and tabs, so invisible differences such as a trailing space or a Windows `\r\n` versus a Unix `\n` are immediately visible. `equal_int`, `equal_bool`, `equal_text` and `equal` (any value that supports `==`, lists and maps included) are one family with the same shape.
 
@@ -54,6 +57,7 @@ $ sprig test --filter failing
 FAIL failing.spr
 ok two plus two
 FAIL greeting: greeting: expected "Hi, Ada!", got "Hello, Ada!"
+  at line 1, column 2
 1 passed, 1 failed
   Program exited with status 1
 
@@ -242,6 +246,7 @@ Hint: the format is `what: expected EXPECTED, got ACTUAL`.
 
 ```text
 greeting: expected "Hi, Ada!", got "Hello, Ada!"
+  at line 1, column 2
 ```
 
 :::

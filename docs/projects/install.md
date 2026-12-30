@@ -144,9 +144,24 @@ inside an installed SDK does not change what `run`, `test` and `build` use.
 
 `run` and `test` also keep each program's compiled classes under
 `~/.sprig/cache/javac` (the newest 64), keyed by the generated Java, the
-compiler and Java versions, the runtime digest and the classpath (each entry's
-path, size and modification time; for a `--classpath` directory, those of every
-file in it, so a class compiled again there is noticed). `run
---no-cache` skips that cache for one run and `SPRIG_JAVAC_CACHE=off` turns it
-off. `sprig doctor --json` reports `runtimeClasses`: the shipped directory when
+compiler and Java versions, the runtime digest and the classpath. Sprig checks
+the path, size, modification time and content of every classpath file, including
+files inside a `--classpath` directory. Recompiling a class can change a constant
+without changing the size or timestamp.
+
+After a warning-free compile, `run` also saves a small index with the classes.
+It checks the compiler JAR, JDK, runtime, classpath, project and lock file,
+resolves the imports again and checks each source file by content. An unchanged
+program can skip the frontend too. It still runs in a new JVM, with your current
+arguments and the original source locations for errors. `--keep` requests fresh
+output. `run --no-cache` bypasses the program cache for one run.
+
+The launcher can also share compiler classes between JVMs. The first `check`,
+`build`, `run` or `test` can create an AppCDS archive for that installation
+and compiler under `$XDG_CACHE_HOME/sprig/cli` (default `~/.cache/sprig/cli`)
+or `%LOCALAPPDATA%\sprig\cli`. If the archive is missing or unusable, the
+JVM starts normally. `SPRIG_JAVAC_CACHE=off` disables both the program cache
+and the launcher's shared archive.
+
+`sprig doctor --json` reports `runtimeClasses`: the shipped directory when
 it serves the running JDK, otherwise `null`.

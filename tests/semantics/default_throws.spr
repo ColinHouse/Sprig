@@ -1,0 +1,4 @@
+func risky() -> Int throws Error:
+    throw Error("failure")
+func g(x: Int = risky()) -> Int throws Error:
+    throw Error("g")

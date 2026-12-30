@@ -2,13 +2,16 @@ package sprig.compiler.front;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import org.antlr.v4.runtime.CharStreams;
 import org.antlr.v4.runtime.Token;
 import org.antlr.v4.runtime.tree.ParseTree;
 import org.antlr.v4.runtime.tree.TerminalNode;
+import org.antlr.v4.runtime.tree.Trees;
 import sprig.compiler.diag.Diagnostics;
 import sprig.compiler.parser.SprigLexer;
+import sprig.compiler.parser.SprigParser;
 
 /** Canonical token formatter. Literal spelling and comment order are immutable. */
 public final class SourceFormatter {
@@ -17,6 +20,12 @@ public final class SourceFormatter {
     public static String format(Path path, String source, Diagnostics diagnostics) {
         var before = ParserFrontend.parse(path, path.toUri().toString(), source, diagnostics);
         if (diagnostics.hasErrors()) return null;
+        // In "x: Point = Point(y=1)" only the inner '=' belongs to a named argument.
+        var namedAssignments = new HashSet<Integer>();
+        for (ParseTree node : Trees.findAllRuleNodes(before, SprigParser.RULE_namedArgument)) {
+            var argument = (SprigParser.NamedArgumentContext) node;
+            namedAssignments.add(argument.ASSIGN().getSymbol().getStartIndex());
+        }
         var lexer = new SprigLexer(CharStreams.fromString(source));
         lexer.removeErrorListeners();
         List<List<Token>> lines = new ArrayList<>();
@@ -68,9 +77,8 @@ public final class SourceFormatter {
                 boolean unary = (token.getType() == SprigLexer.PLUS || token.getType() == SprigLexer.MINUS)
                         && (prior == null || opening(prior) || operator(prior) || prior.getType() == SprigLexer.COMMA
                             || prior.getType() == SprigLexer.COLON || keywordPrefix(prior));
-                // Inside delimiters '=' can only separate a named argument from its
-                // value; it is written without spaces, like a Python keyword argument.
-                boolean namedArgument = brackets > 0 && token.getType() == SprigLexer.ASSIGN;
+                boolean namedArgument = token.getType() == SprigLexer.ASSIGN
+                        && namedAssignments.contains(token.getStartIndex());
                 if (previous != null && !namedArgument && !previousNamedArgument
                         && space(previous, token, previousUnary)) out.append(' ');
                 out.append(token.getText());
@@ -108,7 +116,7 @@ public final class SourceFormatter {
     }
     private static boolean opening(Token t) { return List.of(SprigLexer.LPAREN,SprigLexer.LBRACK,SprigLexer.LBRACE).contains(t.getType()); }
     private static boolean closing(Token t) { return List.of(SprigLexer.RPAREN,SprigLexer.RBRACK,SprigLexer.RBRACE).contains(t.getType()); }
-    private static boolean keywordPrefix(Token t) { return List.of(SprigLexer.RETURN,SprigLexer.THROW,SprigLexer.NOT,SprigLexer.IN,SprigLexer.IF,SprigLexer.ELIF,SprigLexer.WHILE).contains(t.getType()); }
+    private static boolean keywordPrefix(Token t) { return List.of(SprigLexer.RETURN,SprigLexer.THROW,SprigLexer.NOT,SprigLexer.IN,SprigLexer.MATCH,SprigLexer.IF,SprigLexer.ELIF,SprigLexer.WHILE).contains(t.getType()); }
     private static boolean operator(Token t) {
         return List.of(SprigLexer.ASSIGN,SprigLexer.PLUS_ASSIGN,SprigLexer.MINUS_ASSIGN,SprigLexer.STAR_ASSIGN,SprigLexer.SLASH_ASSIGN,SprigLexer.PERCENT_ASSIGN,
             SprigLexer.PLUS,SprigLexer.MINUS,SprigLexer.STAR,SprigLexer.SLASH,SprigLexer.PERCENT,SprigLexer.EQEQ,SprigLexer.NEQ,

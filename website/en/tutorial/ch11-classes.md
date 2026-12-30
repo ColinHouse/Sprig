@@ -69,7 +69,7 @@ true
 
 One detail: **method arguments are positional**, like plain functions. Construction writes field names (`Expense(item=..., cents=...)`) — only object construction does that, and chapter 12's variant construction too. Calling a method writes `coffee.describe()` or `c.add(4)`, never `c.add(amount=4)`; the latter gives `SPR-CALL-POSITIONAL-REQUIRED`.
 
-There are no custom constructors, no static members and no visibility modifiers: everything in a class is public. The tool for hiding internals is the module (chapter 18).
+Fields and methods are public by default. Write `priv let token: String` or `priv func reset() -> Unit:` to keep one inside this file. With even one private field, callers in other files need a factory function to make an instance. Private fields stay out of the printed text. You cannot define custom constructors or static members.
 
 ## 11.3 Objects that change: methods that write fields
 
@@ -124,7 +124,7 @@ The fix is to rename. A method's parameter may not share a field's name, which i
 
 ## 11.5 When are two objects equal
 
-On class objects, `==` compares **identity**: whether they are the same object, not whether their fields match.
+By default `==` asks whether two names refer to the **same object**.
 
 <<< @/snippets/book/ch06_identity.spr
 
@@ -134,17 +134,26 @@ true
 true
 ```
 
-- `a` and `b` are built with the same fields, but they are two different objects, so `a == b` is `false`.
-- `a == a` is of course `true`.
-- To compare contents you write what you mean: `a.x == b.x and a.y == b.y` is `true`. With more fields you would write a method, such as `func same_as(other: Point) -> Bool`.
-- When a value really is a **value** and not an **object** (a coordinate, an amount, a shape), chapter 12's variants are a better fit: a variant's `==` compares contents, and the compiler provides it.
+You built two points with the same coordinates. `a == b` is false, but you can compare the coordinates directly. If the coordinates are all that matters, give the class value equality.
+
+<<< @/snippets/book/ch06_data.spr
+
+```text
+true
+3
+5
+```
+
+`conform Position to Data` makes `==` compare every field. `with` copies the point and changes just `x`. The original keeps its `x`, the copy keeps `y` and no default runs again.
+
+Use public `let` fields. You can nest data classes, variants with data payloads and read-only collections. The constructor takes a snapshot of a read-only list or map, even if you passed a mutable one. Leave out `Data` for a connection, a callback or a counter whose value changes.
 
 ## 11.6 When to use a class
 
 Classes suit things with identity that change: a counter, a list being edited, a connection. The test is simple:
 
 - Does the same content count as "the same thing"? If it changes and has its own identity — a class.
-- Is equal content fully interchangeable, with no separate changes — chapter 12's variants.
+- For one shape of immutable data, use `Data`. For several shapes, see variants in chapter 12.
 
 A one-line class is for bundling a few values that will not change afterwards; when you need `var` fields, defaults or methods, write the block form. A class works as a field type, lives in lists and is passed as an argument, just like the value types.
 
@@ -155,7 +164,7 @@ Sprig classes have no inheritance, so "a base class plus subclasses" is written 
 - A `class` holds fields and methods; fields have types, `let` fields cannot change, `var` fields can, and fields may have defaults.
 - Construction writes field names: `Point(x=3, y=4)`. Printing an object lists all its fields.
 - A method uses field names directly, with no `this`/`self`; method arguments are positional, and a parameter may not share a field's name.
-- `==` compares identity; comparing contents is something you write, or a reason to use a variant.
+- `==` compares identity by default. Use `conform C to Data` for field equality and `.with(...)` for copies.
 
 ## Exercises
 

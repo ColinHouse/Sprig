@@ -129,7 +129,7 @@ final class StringEscapes {
             return false;
         }
         for (int i = 0; i < digits.length(); i++) {
-            if (Character.digit(digits.charAt(i), 16) < 0) {
+            if (digits.charAt(i) > 127 || Character.digit(digits.charAt(i), 16) < 0) {
                 return false;
             }
         }

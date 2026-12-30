@@ -26,7 +26,8 @@ final class SignatureHelp {
     private record Token(String text, int start, int end) {
     }
 
-    private record Site(int start, int end, int argument, String named, String callee) {
+    private record Site(int start, int end, int argument, String named, String callee,
+                        boolean fieldSlot, List<String> given) {
     }
 
     private record Signature(String label, List<String> parameters, List<String> names, boolean varargs) {
@@ -49,18 +50,9 @@ final class SignatureHelp {
     static Map<String, Object> help(Path path, TextLines lines, int cursor, Function<String, Analysis> checker) {
         Site site = site(lines.text, cursor);
         if (site == null) return null;
-        // Drop this call's arguments; the callee and its receiver retain their real lexical scope.
-        // Closing surrounding open delimiters permits e.g. print(add(1, <cursor> with no right parens.
-        String prefix = lines.text.substring(0, site.start) + site.callee + "()." + PLACEHOLDER;
-        String suffix = lines.text.substring(site.end);
-        String probe = prefix + (site.end == lines.text.length() || suffix.startsWith("\n") || suffix.startsWith("\r")
-                ? closers(prefix, suffix) : "") + suffix;
-        Analysis analysis = checker.apply(probe);
-        var module = analysis.module(path);
-        if (module == null) return null;
-        ScopeFinder finder = new ScopeFinder(PLACEHOLDER).find(module);
-        if (!(finder.found instanceof Expr.FieldAccess field) || !(field.receiver instanceof Expr.Call call)) return null;
-        List<Signature> signatures = signatures(call.callee);
+        Expr.Call call = resolve(path, lines, site, checker);
+        if (call == null) return null;
+        List<Signature> signatures = signatures(call.callee, path);
         if (signatures.isEmpty()) return null;
         List<Map<String, Object>> items = signatures.stream().map(s -> s.json(site.argument, site.named)).toList();
         int active = 0;
@@ -76,8 +68,42 @@ final class SignatureHelp {
         return result;
     }
 
-    private static List<Signature> signatures(Expr callee) {
-        if (callee instanceof Expr.Subscript subscript) return signatures(subscript.base);
+    private static Expr.Call resolve(Path path, TextLines lines, Site site, Function<String, Analysis> checker) {
+        // Drop this call's arguments; the callee and its receiver retain their real lexical scope.
+        // Closing surrounding open delimiters permits e.g. print(add(1, <cursor> with no right parens.
+        String prefix = lines.text.substring(0, site.start) + site.callee + "()." + PLACEHOLDER;
+        String suffix = lines.text.substring(site.end);
+        String probe = prefix + (site.end == lines.text.length() || suffix.startsWith("\n") || suffix.startsWith("\r")
+                ? closers(prefix, suffix) : "") + suffix;
+        Analysis analysis = checker.apply(probe);
+        var module = analysis.module(path);
+        if (module == null) return null;
+        ScopeFinder finder = new ScopeFinder(PLACEHOLDER).find(module);
+        if (!(finder.found instanceof Expr.FieldAccess field) || !(field.receiver instanceof Expr.Call call)) return null;
+        return call;
+    }
+
+    /** Share signature help's delimiter handling, scope and temporary call. */
+    static List<Decl.Field> missingFields(Path path, TextLines lines, int start, Function<String, Analysis> checker) {
+        Site site = site(lines.text, start);
+        if (site == null || !site.fieldSlot) return List.of();
+        Expr.Call call = resolve(path, lines, site, checker);
+        if (call == null || call.resolved == null) return List.of();
+        List<Decl.Field> fields;
+        if (call.resolved.classDecl != null && !constructible(call.resolved.classDecl, path)) return List.of();
+        if (call.resolved.variantCase != null) fields = call.resolved.variantCase.fields;
+        else if (call.resolved.classDecl != null && !call.resolved.classDecl.contract) fields = call.resolved.classDecl.fields;
+        else return List.of();
+        return fields.stream().filter(f -> !site.given.contains(f.name))
+                .sorted(Comparator.comparing(f -> f.defaultExpr != null)).toList();
+    }
+
+    private static boolean constructible(Decl.ClassDecl owner, Path path) {
+        return !owner.privateConstructor() || owner.symbol != null && owner.symbol.module.path.equals(path);
+    }
+
+    private static List<Signature> signatures(Expr callee, Path path) {
+        if (callee instanceof Expr.Subscript subscript) return signatures(subscript.base, path);
         if (callee instanceof Expr.Name name && name.symbol != null) {
             Symbol symbol = name.symbol;
             if (symbol.decl instanceof Decl.Func function) return List.of(function(function));
@@ -90,6 +116,7 @@ final class SignatureHelp {
                 var resolved = access.resolved;
                 if (resolved.methodDecl != null) return List.of(function(resolved.methodDecl));
                 if (resolved.symbol != null && resolved.symbol.decl instanceof Decl.Func function) return List.of(function(function));
+                if (resolved.classDecl != null && !constructible(resolved.classDecl, path)) return List.of();
                 if (resolved.classDecl != null) return List.of(constructor(resolved.classDecl.name, resolved.classDecl.fields));
                 if (resolved.variantCase != null) return List.of(constructor(access.name, resolved.variantCase.fields));
                 if (resolved.symbol != null && resolved.symbol.kind == Symbol.Kind.JAVA_TYPE && resolved.symbol.javaClass != null) {
@@ -108,6 +135,7 @@ final class SignatureHelp {
             if (type != null && type.nonNull() instanceof JavaType javaType) return javaSignatures(javaType.clazz, access.name, statics);
             if (type != null && type.nonNull() instanceof ClassType classType) {
                 for (Decl.Func method : classType.decl.methods) {
+                    if (method.modulePrivate && !classType.decl.symbol.module.path.equals(path)) continue;
                     if (method.name.equals(access.name)) return List.of(function(method));
                 }
             }
@@ -117,7 +145,7 @@ final class SignatureHelp {
 
     private static Signature function(Decl.Func func) {
         return new Signature(Describe.functionLine(func), func.params.stream()
-                .map(p -> p.name + ": " + p.typeRef.display()).toList(), func.params.stream().map(p -> p.name).toList(), false);
+                .map(Describe::parameter).toList(), func.params.stream().map(p -> p.name).toList(), false);
     }
 
     private static Signature constructor(String name, List<Decl.Field> fields) {
@@ -181,8 +209,7 @@ final class SignatureHelp {
             }
         }
         if (atCursor == null) atCursor = List.copyOf(stack);
-        int lineStart = text.lastIndexOf('\n', Math.max(0, cursor - 1)) + 1;
-        if (Completion.insideCommentOrString(text.substring(lineStart, cursor), cursor - lineStart)) return null;
+        if (insideCommentOrString(text, cursor)) return null;
         for (int p = atCursor.size() - 1; p >= 0; p--) {
             int open = atCursor.get(p);
             if (!tokens.get(open).text.equals("(") || open == 0) continue;
@@ -204,8 +231,21 @@ final class SignatureHelp {
             Integer close = pairs.get(open);
             int end = close == null ? text.indexOf('\n', cursor) : tokens.get(close).end;
             if (end < 0) end = text.length();
+            boolean fieldSlot = argumentStart >= tokens.size() || tokens.get(argumentStart).start >= cursor;
+            List<String> given = new ArrayList<>();
+            if (fieldSlot) {
+                boolean first = true;
+                depth = 0;
+                for (int i = open + 1; i < tokens.size() && tokens.get(i).start < end; i++) {
+                    String token = tokens.get(i).text;
+                    if (first && i + 1 < tokens.size() && tokens.get(i + 1).text.equals("=")) given.add(token);
+                    if (token.equals("(") || token.equals("[") || token.equals("{")) depth++;
+                    else if (token.equals(")") || token.equals("]") || token.equals("}")) depth--;
+                    first = depth == 0 && token.equals(",");
+                }
+            }
             return new Site(tokens.get(start).start, end, argument, named,
-                    text.substring(tokens.get(start).start, tokens.get(open).start).strip());
+                    text.substring(tokens.get(start).start, tokens.get(open).start).strip(), fieldSlot, given);
         }
         return null;
     }
@@ -257,6 +297,36 @@ final class SignatureHelp {
         return open.equals("(") && close.equals(")") || open.equals("[") && close.equals("]") || open.equals("{") && close.equals("}");
     }
 
+    // The call scanner is tolerant of unfinished expressions. Share its quote rules
+    // with completion so a word on the second line of a text block stays literal.
+    static boolean insideCommentOrString(String text, int cursor) {
+        for (int i = 0; i < cursor;) {
+            char c = text.charAt(i++);
+            if (c == '"') {
+                i = stringEnd(text, i - 1, cursor);
+                if (i < 0) return true;
+            } else if (c == '#') {
+                while (i < cursor && text.charAt(i) != '\n' && text.charAt(i) != '\r') i++;
+                if (i == cursor) return true;
+            }
+        }
+        return false;
+    }
+
+    /** End of a quoted token, or -1 when the cursor is still in it. */
+    private static int stringEnd(String text, int start, int limit) {
+        boolean block = text.startsWith("\"\"\"", start) && start + 3 < text.length()
+                && (text.charAt(start + 3) == '\n' || text.charAt(start + 3) == '\r');
+        for (int i = start + (block ? 3 : 1); i < limit; i++) {
+            char next = text.charAt(i);
+            if (next == '\\') i++;
+            else if (block && i + 3 <= limit && text.startsWith("\"\"\"", i)) return i + 3;
+            else if (!block && next == '"') return i + 1;
+            else if (!block && (next == '\n' || next == '\r')) return i;
+        }
+        return -1;
+    }
+
     private static List<Token> tokens(String text) {
         List<Token> out = new ArrayList<>();
         for (int i = 0; i < text.length();) {
@@ -265,11 +335,8 @@ final class SignatureHelp {
             if (c == '#') { while (i < text.length() && text.charAt(i) != '\n') i++; continue; }
             int start = i++;
             if (c == '"') {
-                while (i < text.length() && text.charAt(i) != '\n') {
-                    char next = text.charAt(i++);
-                    if (next == '\\' && i < text.length()) i++;
-                    else if (next == '"') break;
-                }
+                int end = stringEnd(text, start, text.length());
+                i = end < 0 ? text.length() : end;
             } else if (Character.isLetterOrDigit(c) || c == '_') {
                 while (i < text.length() && (Character.isLetterOrDigit(text.charAt(i)) || text.charAt(i) == '_')) i++;
             }

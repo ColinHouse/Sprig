@@ -1,0 +1,24 @@
+import "@std/bytes.spr" as bytes
+import "@std/process.spr" as process
+import "@sqlite/sqlite.spr" as sqlite
+
+let payload = bytes.from_hex("00FF80")
+let db = sqlite.open(process.argument(0))
+db.execute("CREATE TABLE files(data BLOB)")
+let inserted = db.query("INSERT INTO files VALUES (?) RETURNING data", [sqlite.blob(payload)])
+assert(inserted.blob(0, "Data") == payload)
+db.execute("INSERT INTO files VALUES (?), (?)", [sqlite.blob(bytes.from_hex("")), sqlite.Parameter.Null])
+let rows = db.query("SELECT data FROM files ORDER BY rowid")
+assert(rows.blob(0, "data") == payload)
+assert(rows.blob(1, "data").length() == 0)
+assert(rows.is_null(2, "data"))
+try:
+    print(rows.text(0, "data"))
+    assert(false)
+catch problem: Error:
+    print("text rejected")
+try:
+    print(rows.blob(2, "data"))
+    assert(false)
+catch problem: Error:
+    print("null rejected")

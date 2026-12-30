@@ -3,6 +3,9 @@ package sprig.compiler.sem;
 import sprig.compiler.ast.Decl;
 import sprig.compiler.ast.Module;
 import sprig.compiler.diag.Span;
+import sprig.compiler.diag.Codes;
+import sprig.compiler.diag.Diagnostic;
+import sprig.compiler.diag.Phase;
 import sprig.compiler.types.Type;
 
 /** A resolved name. */
@@ -20,6 +23,24 @@ public final class Symbol {
     public Decl decl;
     public Decl.ClassDecl owner;
     public boolean mutable;
+    public Decl.Func lexicalFunction; // declaring body of a local binding
+    public boolean privateBinding;
+
+    public boolean modulePrivate() {
+        return privateBinding || decl != null && decl.modulePrivate;
+    }
+
+    public boolean hiddenFrom(Module caller) {
+        return modulePrivate() && caller != module;
+    }
+
+    public Diagnostic privateAccess(Module caller, Span use, String label) {
+        return Diagnostic.error(Codes.NAME_PRIVATE, Phase.NAME,
+                label + " is private to " + module.path.getFileName(), caller.uri, use)
+                .withHint("Use a public function from " + module.path.getFileName() + ". Inspect it with sprig api.");
+    }
+
+    public boolean multiCatch;
     public Module module;
     public Span span;
     public Class<?> javaClass;

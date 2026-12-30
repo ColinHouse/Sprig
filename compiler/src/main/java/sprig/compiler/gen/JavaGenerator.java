@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import sprig.compiler.jvm.JvmMetadata;
 import sprig.compiler.Compilation;
 import sprig.compiler.ast.Decl;
 import sprig.compiler.ast.Expr;
@@ -154,7 +155,8 @@ public final class JavaGenerator {
     private void assignTypeNames() {
         // All emitted classes share one Java package, including module holders
         // and the binary names of nested variant cases.
-        Set<String> usedNames = new java.util.HashSet<>(moduleClassNames.values());
+        Set<String> usedNames = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        usedNames.addAll(moduleClassNames.values());
         Map<String, List<Decl>> byName = new LinkedHashMap<>();
         for (Module module : compilation.modules) {
             for (Decl decl : module.decls) {
@@ -209,7 +211,7 @@ public final class JavaGenerator {
 
     private void assignModuleNames() {
         Map<String, Integer> counts = new LinkedHashMap<>();
-        Set<String> usedNames = new java.util.HashSet<>();
+        Set<String> usedNames = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         for (Module module : compilation.modules) {
             String base = "$M_" + sanitize(module.name);
             int count = counts.getOrDefault(base, 0) + 1;
@@ -248,7 +250,8 @@ public final class JavaGenerator {
      * is the Java interface method they implement.
      */
     private String methodName(Decl.Func func) {
-        if (!func.foreignBoundary && OBJECT_MEMBER_NAMES.contains(func.name)) {
+        if (func.foreignBoundary) return func.name;
+        if (OBJECT_MEMBER_NAMES.contains(func.name)) {
             return func.name + "$";
         }
         return mangle(func.name);
@@ -309,6 +312,7 @@ public final class JavaGenerator {
         if (type == NativeType.DECIMAL) {
             return runtime + ".SprigDecimal";
         }
+        if (type == NativeType.BYTES) return runtime + ".SprigBytes";
         if (type == NativeType.BIGINT) {
             return runtime + ".SprigBigInt";
         }
@@ -406,6 +410,7 @@ public final class JavaGenerator {
         if (type == NativeType.DECIMAL) {
             return runtime + ".SprigDecimal";
         }
+        if (type == NativeType.BYTES) return runtime + ".SprigBytes";
         if (type == NativeType.BIGINT) {
             return runtime + ".SprigBigInt";
         }
@@ -456,22 +461,22 @@ public final class JavaGenerator {
         String enumName = simpleName(typeNames.get(decl));
         boolean renamed = decl.cases.stream().anyMatch(name -> !mangle(name).equals(name));
         if (!renamed) {
-            w.line("public enum " + enumName + " { " + String.join(", ", decl.cases) + " }");
+            w.line(visibility(decl) + "enum " + enumName + " { " + String.join(", ", decl.cases) + " }");
         } else {
             // A case spelled like a Java keyword gets a legal constant name; the
             // constant still prints with its Sprig spelling.
-            w.open("public enum " + enumName);
+            w.open(visibility(decl) + "enum " + enumName);
             List<String> constants = new ArrayList<>();
             for (String name : decl.cases) {
                 constants.add(mangle(name) + "(\"" + name + "\")");
             }
             w.line(String.join(", ", constants) + ";");
             w.blank();
-            w.line("private final java.lang.String sprigName;");
+            w.line("private final java.lang.String $sprigName;");
             w.blank();
-            w.line(enumName + "(java.lang.String sprigName) { this.sprigName = sprigName; }");
+            w.line(enumName + "(java.lang.String $sprigName) { this.$sprigName = $sprigName; }");
             w.blank();
-            w.line("@Override public java.lang.String toString() { return sprigName; }");
+            w.line("@Override public java.lang.String toString() { return $sprigName; }");
             w.close();
         }
         emitFile(pkgDir + "/" + simpleName(typeNames.get(decl)) + ".java", w);
@@ -485,7 +490,8 @@ public final class JavaGenerator {
         w.map(decl.span);
         // Nested final case classes are the implicitly permitted subclasses, so
         // Java code cannot add cases that exhaustive Sprig matches never saw.
-        w.open("public sealed interface " + simpleName(typeNames.get(decl)));
+        w.open(visibility(decl) + "sealed interface " + simpleName(typeNames.get(decl))
+                + " extends " + runtime + ".DataValues.Structural");
         for (Decl.VariantCase variantCase : decl.cases) {
             generateVariantCase(w, decl, variantCase);
         }
@@ -514,7 +520,7 @@ public final class JavaGenerator {
         ctor.append(") {");
         w.line(ctor.toString());
         for (Decl.Field field : variantCase.fields) {
-            w.line("    this." + mangle(field.name) + " = " + mangle(field.name) + ";");
+            w.line("    this." + mangle(field.name) + " = " + snapshot(mangle(field.name), field.type) + ";");
         }
         w.line("}");
         emitVariantCaseObjectMethods(w, variant, variantCase);
@@ -546,41 +552,48 @@ public final class JavaGenerator {
             closeTextGuard(w);
         }
         w.close();
+        emitValueEquality(w, mangle(variantCase.name), variantCase.fields);
+    }
+
+    private void emitValueEquality(JavaWriter w, String className, List<Decl.Field> fields) {
         w.blank();
         w.open("@Override public boolean equals(java.lang.Object other)");
         w.line("if (this == other) return true;");
-        String className = mangle(variantCase.name);
         w.line("if (!(other instanceof " + className + ")) return false;");
         w.line(className + " that = (" + className + ") other;");
-        if (variantCase.fields.isEmpty()) {
-            w.line("return true;");
-        } else {
-            StringBuilder comparison = new StringBuilder("return ");
-            for (int i = 0; i < variantCase.fields.size(); i++) {
-                if (i > 0) {
-                    comparison.append(" && ");
-                }
-                Decl.Field field = variantCase.fields.get(i);
-                String name = mangle(field.name);
-                if (isPrimitive(field.type)) {
-                    comparison.append("this.").append(name).append(" == that.").append(name);
-                } else {
-                    comparison.append(runtime + ".SprigRuntime.equalsValue(this.").append(name)
-                            .append(", that.").append(name).append(')');
-                }
-            }
-            w.line(comparison.append(';').toString());
+        List<String> comparisons = new ArrayList<>();
+        for (Decl.Field field : fields) {
+            String name = mangle(field.name);
+            comparisons.add(isPrimitive(field.type)
+                    ? "this." + name + " == that." + name
+                    : runtime + ".SprigRuntime.equalsValue(this." + name + ", that." + name + ")");
         }
+        w.line("return " + (fields.isEmpty() ? "true" : String.join(" && ", comparisons)) + ";");
+        w.close();
+
+        // Reuse the exact same comparisons. Successful equality never allocates
+        // a difference, boxes a primitive field or asks for a field name.
+        w.blank();
+        String difference = runtime + ".DataValues.Difference";
+        w.open("@Override public " + difference + " $difference(java.lang.Object other)");
+        w.line("if (!(other instanceof " + className + " that)) return null;");
+        for (int i = 0; i < fields.size(); i++) {
+            Decl.Field field = fields.get(i);
+            String name = mangle(field.name);
+            w.line("if (!(" + comparisons.get(i) + ")) return new " + difference
+                    + "(\"" + field.name + "\", this." + name + ", that." + name + ");");
+        }
+        w.line("return null;");
         w.close();
         w.blank();
         w.open("@Override public int hashCode()");
         StringBuilder hash = new StringBuilder("return java.util.Objects.hash(");
-        for (int i = 0; i < variantCase.fields.size(); i++) {
+        for (int i = 0; i < fields.size(); i++) {
             if (i > 0) {
                 hash.append(", ");
             }
             hash.append(runtime + ".SprigRuntime.hashValue(this.")
-                    .append(mangle(variantCase.fields.get(i).name)).append(")");
+                    .append(mangle(fields.get(i).name)).append(")");
         }
         w.line(hash.append(");").toString());
         w.close();
@@ -590,6 +603,24 @@ public final class JavaGenerator {
         return type == NativeType.INT || type == NativeType.FLOAT || type == NativeType.BOOL;
     }
 
+    private void emitContractBridge(JavaWriter w, Decl.Func method, Decl.Func required) {
+        String escaped = methodName(required);
+        if (escaped.equals(method.name)) return;
+        List<String> params = new ArrayList<>();
+        List<String> args = new ArrayList<>();
+        for (int i = 0; i < method.params.size(); i++) {
+            params.add(javaType(method.params.get(i).type) + " $p" + i);
+            args.add("$p" + i);
+        }
+        boolean unit = method.returnType == NativeType.UNIT;
+        String result = unit ? "void" : javaType(method.returnType);
+        List<String> thrown = method.throwsTypes.stream().filter(Semantics::isJvmChecked).map(this::javaType).toList();
+        String effects = thrown.isEmpty() ? "" : " throws " + String.join(", ", thrown);
+        w.open("@Override public " + result + " " + escaped + "(" + String.join(", ", params) + ")" + effects);
+        w.line((unit ? "" : "return ") + "this." + method.name + "(" + String.join(", ", args) + ");");
+        w.close();
+    }
+
     /** A contract class is a Java interface: one abstract method per bodiless Sprig method. */
     private void generateContract(Decl decl, Decl.ClassDecl classDecl) {
         JavaWriter w = writer(classDecl.span);
@@ -597,7 +628,7 @@ public final class JavaGenerator {
         w.blank();
         w.line("// Sprig contract " + commentText(currentModule.name) + ":" + classDecl.span.display());
         w.map(classDecl.span);
-        w.open("public interface " + simpleName(typeNames.get(decl)));
+        w.open(visibility(decl) + "interface " + simpleName(typeNames.get(decl)));
         for (Decl.Func method : classDecl.methods) {
             resetLocals();
             currentClassDecl = classDecl;
@@ -615,8 +646,8 @@ public final class JavaGenerator {
             sig.append(')');
             List<String> throwsClauses = new ArrayList<>();
             for (Type thrown : method.throwsTypes) {
-                if (Semantics.isJvmChecked(thrown) && thrown instanceof JavaType javaType) {
-                    throwsClauses.add(sourceName(javaType.clazz));
+                if (Semantics.isJvmChecked(thrown)) {
+                    throwsClauses.add(javaType(thrown));
                 }
             }
             if (!throwsClauses.isEmpty()) {
@@ -626,6 +657,10 @@ public final class JavaGenerator {
         }
         w.close();
         emitFile(pkgDir + "/" + simpleName(typeNames.get(decl)) + ".java", w);
+    }
+
+    private static String visibility(Decl decl) {
+        return decl.modulePrivate ? "" : "public ";
     }
 
     private void generateClass(Decl decl, Decl.ClassDecl classDecl) {
@@ -638,13 +673,14 @@ public final class JavaGenerator {
         w.blank();
         w.line("// Sprig class " + commentText(currentModule.name) + ":" + classDecl.span.display());
         w.map(classDecl.span);
-        StringBuilder header = new StringBuilder("public final class ")
+        StringBuilder header = new StringBuilder(visibility(decl) + "final class ")
                 .append(simpleName(typeNames.get(decl)));
         if (classDecl.superclass != null) {
             header.append(" extends ").append(sourceName(classDecl.superclass));
         }
-        if (!classDecl.conformedInterfaces.isEmpty() || !classDecl.conformedContracts.isEmpty()) {
+        if (classDecl.data != null || !classDecl.conformedInterfaces.isEmpty() || !classDecl.conformedContracts.isEmpty()) {
             List<String> interfaces = new ArrayList<>();
+            if (classDecl.data != null) interfaces.add(runtime + ".DataValues.Structural");
             for (Decl.ClassDecl contract : classDecl.conformedContracts) {
                 interfaces.add(simpleName(typeNames.get(contract)));
             }
@@ -656,32 +692,44 @@ public final class JavaGenerator {
         w.open(header.toString());
         for (Decl.Field field : classDecl.fields) {
             w.map(field.span);
-            String prefix = "public " + (field.mutable ? "" : "final ");
+            String prefix = (field.modulePrivate ? "" : "public ") + (field.mutable ? "" : "final ");
             w.line(prefix + javaType(field.type) + " " + mangle(field.name) + ";");
         }
         emitConstructor(w, classDecl);
+        if (classDecl.data != null) {
+            emitValueEquality(w, simpleName(typeNames.get(classDecl)), classDecl.fields);
+        }
         for (Decl.Func method : classDecl.methods) {
             w.blank();
             emitFunction(w, method, classDecl);
+            if (method.foreignBoundary) {
+                // A Java override keeps its name. A Sprig contract can require
+                // a distinct, escaped spelling of the same method.
+                classDecl.conformedContracts.stream().flatMap(contract -> contract.methods.stream())
+                        .filter(required -> required.name.equals(method.name))
+                        .findFirst().ifPresent(required -> emitContractBridge(w, method, required));
+            }
         }
-        if (classDecl.superclass == null) {
+        if (classDecl.superclass == null && classDecl.methods.stream().noneMatch(method ->
+                method.foreignBoundary && method.name.equals("toString") && method.params.isEmpty())) {
             // A class that extends a Java class keeps the inherited toString
             // (or the Sprig override of it); a plain class prints its fields.
             w.blank();
             w.open("@Override public java.lang.String toString()");
-            boolean classGuard = classDecl.fields.stream().anyMatch(field -> mayLeadBack(field.type));
+            List<Decl.Field> visible = classDecl.fields.stream().filter(f -> !f.modulePrivate).toList();
+            boolean classGuard = visible.stream().anyMatch(field -> mayLeadBack(field.type));
             if (classGuard) {
                 openTextGuard(w, classDecl.name);
             }
             StringBuilder text = new StringBuilder("return \"").append(classDecl.name);
-            if (!classDecl.fields.isEmpty()) {
+            if (!visible.isEmpty()) {
                 text.append('(');
-                for (int i = 0; i < classDecl.fields.size(); i++) {
+                for (int i = 0; i < visible.size(); i++) {
                     if (i > 0) {
                         text.append(", ");
                     }
-                    text.append(classDecl.fields.get(i).name).append("=\" + " + runtime + ".SprigRuntime.str(")
-                        .append(mangle(classDecl.fields.get(i).name)).append(") + \"");
+                    text.append(visible.get(i).name).append("=\" + " + runtime + ".SprigRuntime.str(")
+                        .append(mangle(visible.get(i).name)).append(") + \"");
                 }
                 text.append(')');
             }
@@ -706,7 +754,8 @@ public final class JavaGenerator {
         Type base = type instanceof NullableType nullable ? nullable.inner : type;
         return !(base == NativeType.INT || base == NativeType.INT32 || base == NativeType.FLOAT
                 || base == NativeType.FLOAT32 || base == NativeType.BOOL || base == NativeType.STRING
-                || base == NativeType.DECIMAL || base == NativeType.BIGINT || base instanceof EnumType);
+                || base == NativeType.DECIMAL || base == NativeType.BIGINT || base == NativeType.BYTES
+                || base instanceof EnumType);
     }
 
     /**
@@ -726,7 +775,8 @@ public final class JavaGenerator {
     }
 
     private void emitConstructor(JavaWriter w, Decl.ClassDecl classDecl) {
-        StringBuilder ctor = new StringBuilder("public ").append(simpleName(typeNames.get(classDecl))).append('(');
+        StringBuilder ctor = new StringBuilder(classDecl.privateConstructor() ? "" : "public ")
+                .append(simpleName(typeNames.get(classDecl))).append('(');
         for (int i = 0; i < classDecl.fields.size(); i++) {
             if (i > 0) {
                 ctor.append(", ");
@@ -754,7 +804,9 @@ public final class JavaGenerator {
             w.line("    " + moduleClassName(currentModule) + ".$ensureInit();");
         }
         for (Decl.Field field : classDecl.fields) {
-            w.line("    this." + mangle(field.name) + " = " + mangle(field.name) + ";");
+            String value = mangle(field.name);
+            if (classDecl.data != null) value = snapshot(value, field.type);
+            w.line("    this." + mangle(field.name) + " = " + value + ";");
         }
         w.line("}");
     }
@@ -773,11 +825,8 @@ public final class JavaGenerator {
         w.line("private " + moduleClassNames.get(module) + "() {");
         w.line("}");
         if (initializes(module)) {
-            w.line("// The start of this module: 0 before $init() is first called, 1 while the top-level");
-            w.line("// statements run, and for good when one of them throws, 2 once they have finished.");
-            w.line("// The field is volatile and 2 is written after the last statement, so a thread that");
-            w.line("// reads 2 sees every top-level binding.");
-            w.line("private static volatile int $state;");
+            w.line("private static final " + runtime + ".ModuleStart $start = new "
+                    + runtime + ".ModuleStart(" + quote(module.name) + ");");
         } else {
             w.line("private static boolean $initialized;");
         }
@@ -786,9 +835,9 @@ public final class JavaGenerator {
             if (stmt instanceof Stmt.VarDecl varDecl) {
                 w.blank();
                 w.map(varDecl.span);
-                w.line("public static " + javaType(varDecl.symbol.type) + " " + mangle(varDecl.name) + ";");
+                w.line((varDecl.modulePrivate ? "static " : "public static ") + javaType(varDecl.symbol.type) + " " + mangle(varDecl.name) + ";");
                 if (guardedBindings.contains(varDecl.symbol)) {
-                    w.line("static boolean " + readyFlagName(varDecl.symbol) + ";");
+                    w.line("static volatile boolean " + readyFlagName(varDecl.symbol) + ";");
                 }
             }
         }
@@ -803,25 +852,7 @@ public final class JavaGenerator {
         w.map(module.topStatements.isEmpty() ? null : module.topStatements.get(0).span);
         w.open("public static void $init() throws java.lang.Exception");
         if (initializes(module)) {
-            // The first calls of two Java threads may come at the same time: the
-            // claim is made under a lock, so one of them runs the statements. A
-            // thread that finds the module claimed does not wait for them. It
-            // cannot be told from a task the statements start and wait for, which
-            // calls the module's functions while they run; nor from the thread
-            // that runs them, which calls those functions too.
-            w.open("synchronized (" + moduleClassNames.get(module) + ".class)");
-            w.line("if ($state != 0) {");
-            w.line("    return;");
-            w.line("}");
-            w.line("$state = 1;");
-            w.close();
-            // Last, and only when no statement threw: this write is what publishes
-            // the bindings to the threads that did not run the statements. The
-            // statements are in a method of their own because they may be unable
-            // to end normally (a throw, a loop without an exit), and javac rejects
-            // a statement that follows such code in the same method.
-            w.line("$run();");
-            w.line("$state = 2;");
+            w.line("$start.run(" + moduleClassNames.get(module) + "::$run);");
             w.close();
             w.blank();
             w.line("// What $init() runs: the statements of the imports, then this module's.");
@@ -863,7 +894,6 @@ public final class JavaGenerator {
         w.blank();
         w.open("public static void main(java.lang.String[] args)");
         w.open("try");
-        w.line(runtime + ".SprigRuntime.startProgram();");
         w.line(runtime + ".host.HostSystem.setArguments(args);");
         w.line("sprigMain();");
         w.line(runtime + ".SprigRuntime.endProgram();");
@@ -926,20 +956,15 @@ public final class JavaGenerator {
         w.line("// methods, begins here. Java code may call them without having run $init(): the");
         w.line("// top-level statements then run first, as they do when the module is imported.");
         w.open("static void $ensureInit()");
-        w.open("if (!$Started.BEFORE_FIRST_ENTRY && $state == 0)");
+        w.open("if (!$Started.BEFORE_FIRST_ENTRY && !$start.ready())");
         w.line("$initOnEntry();");
         w.close();
         w.close();
         w.blank();
-        w.line("// Whether the module had started, for every thread, when the first function or");
-        w.line("// constructor was entered. It had when the statements had finished: a thread that");
-        w.line("// reads this constant has seen what the thread that computed it had seen. It also");
-        w.line("// had when they were running in a program started through main, which has no");
-        w.line("// thread that the program did not start. The JIT then drops the check; otherwise");
-        w.line("// the check reads $state on each entry, and a thread that reads 2 sees the bindings.");
+        // Only fold the check once every thread would see the published values.
+        // Even a generated main can have independent callers while it runs.
         w.open("private static final class $Started");
-        w.line("static final boolean BEFORE_FIRST_ENTRY = $state == 2 || $state == 1 && "
-                + runtime + ".SprigRuntime.startedByMain();");
+        w.line("static final boolean BEFORE_FIRST_ENTRY = $start.ready();");
         w.close();
         w.blank();
         w.line("// What the statements throw reaches the caller: an unchecked failure as it is, a");
@@ -1035,24 +1060,63 @@ public final class JavaGenerator {
         return "this";
     }
 
-    private void emitFunction(JavaWriter w, Decl.Func func, Decl.ClassDecl owner) {
-        resetLocals();
-        markTextAccumulators(func.body, 0, new HashMap<>());
-        currentClassDecl = owner;
-        currentReturnType = func.returnType;
-        lambdaDepth = 0;
-        w.map(func.span);
-        w.line("// Sprig " + commentText(currentModule.path.getFileName()) + ":" + func.span.display()
-                + (owner == null ? " func " + func.name : " method " + owner.name + "." + func.name));
-        StringBuilder sig = new StringBuilder();
-        if (owner == null) {
-            sig.append("public static ");
-        } else {
-            sig.append("public ");
+    // Generic code is erased. Keep Java's ordinary entry points and pass only
+    // the read-only collection shape of each slot between generated methods.
+    // In wrap[T](x: T) -> Box[T], a runtime MutableList might be either
+    // T=List[Int] (take a snapshot) or T=MutableList[Int] (preserve aliasing).
+    private Decl shapeOwner;
+
+    private static Decl genericOwner(Decl.Func func) {
+        if (func.isGeneric()) return func;
+        return func.owner != null && func.owner.isGeneric() ? func.owner : null;
+    }
+
+    private static String parameters(String first, String rest) {
+        if (first.isEmpty()) return rest;
+        return rest.isEmpty() ? first : first + ", " + rest;
+    }
+
+    private String shapedCall(String name, Expr.Call call, String args) {
+        Decl owner = genericOwner(call.resolved.methodDecl);
+        if (owner == null) return name + "(" + args + ")";
+        List<String> shapes = new ArrayList<>();
+        for (String parameter : owner.typeParams) {
+            Type type = call.resolved.substitution.get(new TypeParameterType(owner, parameter));
+            shapes.add(shape(type));
         }
+        return name + "$data(" + parameters(String.join(", ", shapes), args) + ")";
+    }
+
+    private String shapes(boolean declaration, boolean erased) {
+        if (shapeOwner == null) return "";
+        List<String> shapes = new ArrayList<>();
+        for (int i = 0; i < shapeOwner.typeParams.size(); i++) {
+            shapes.add(erased ? "\".\"" : (declaration ? "java.lang.String " : "") + "$shape$" + i);
+        }
+        return String.join(", ", shapes);
+    }
+
+    private void openFunction(JavaWriter w, Decl.Func func, Decl.ClassDecl owner, int arity) {
+        if (shapeOwner != null) {
+            w.open(signature(func, owner, arity, false));
+            String name = owner == null ? fnName(func) : methodName(func);
+            List<String> args = new ArrayList<>();
+            for (int i = 0; i < arity; i++) args.add(localName(func.params.get(i).symbol));
+            w.line((func.returnType == NativeType.UNIT ? "" : "return ") + name + "$data("
+                    + parameters(shapes(false, true), String.join(", ", args)) + ");");
+            w.close();
+        }
+        w.open(signature(func, owner, arity, shapeOwner != null));
+    }
+
+    private String signature(Decl.Func func, Decl.ClassDecl owner, int arity, boolean shaped) {
+        StringBuilder sig = new StringBuilder();
+        if (!func.modulePrivate) sig.append("public ");
+        if (owner == null && !func.local) sig.append("static ");
         sig.append(func.returnType == NativeType.UNIT ? "void" : javaType(func.returnType));
-        sig.append(' ').append(owner == null ? fnName(func) : methodName(func)).append('(');
-        for (int i = 0; i < func.params.size(); i++) {
+        sig.append(' ').append(owner == null ? fnName(func) : methodName(func)).append(shaped ? "$data(" : "(");
+        if (shaped) sig.append(shapes(true, false)).append(arity > 0 ? ", " : "");
+        for (int i = 0; i < arity; i++) {
             if (i > 0) {
                 sig.append(", ");
             }
@@ -1062,17 +1126,46 @@ public final class JavaGenerator {
         sig.append(')');
         List<String> throwsClauses = new ArrayList<>();
         for (Type thrown : func.throwsTypes) {
-            if (Semantics.isJvmChecked(thrown) && thrown instanceof JavaType javaType) {
-                throwsClauses.add(sourceName(javaType.clazz));
+            if (Semantics.isJvmChecked(thrown)) {
+                throwsClauses.add(javaType(thrown));
             }
         }
         if (!throwsClauses.isEmpty()) {
             sig.append(" throws ").append(String.join(", ", throwsClauses));
         }
+        return sig.toString();
+    }
+
+    private void emitFunction(JavaWriter w, Decl.Func func, Decl.ClassDecl owner) {
+        resetLocals();
+        markTextAccumulators(func.body, 0, new HashMap<>());
+        currentClassDecl = owner;
+        currentReturnType = func.returnType;
+        shapeOwner = genericOwner(func);
+        lambdaDepth = 0;
+        w.map(func.span);
+        w.line("// Sprig " + commentText(currentModule.path.getFileName()) + ":" + func.span.display()
+                + (owner == null ? " func " + func.name : " method " + owner.name + "." + func.name));
+        for (int arity = func.requiredArity(); arity < func.params.size(); arity++) {
+            // Each overload evaluates just the next omitted expression, once and
+            // in declaration order. Java callers use exactly the same entry points.
+            Decl.Param next = func.params.get(arity);
+            w.map(next.defaultExpr.span);
+            openFunction(w, func, owner, arity);
+            if (owner == null && initializes(currentModule)) w.line("$ensureInit();");
+            List<String> args = new ArrayList<>();
+            for (int i = 0; i < arity; i++) args.add(localName(func.params.get(i).symbol));
+            args.add(convertedExpression(next.defaultExpr, next.type));
+            String call = (owner == null ? fnName(func) : methodName(func)) + (shapeOwner == null ? "(" : "$data(")
+                    + parameters(shapes(false, false), String.join(", ", args)) + ");";
+            w.line((func.returnType == NativeType.UNIT ? "" : "return ") + call);
+            w.close();
+        }
         if (func.foreignBoundary) {
             w.line("@Override"); // javac confirms the witness really overrides the Java method
         }
-        w.open(sig.toString());
+        w.map(func.span);
+        openFunction(w, func, owner, func.params.size());
         if (owner == null && initializes(currentModule)) {
             w.line("$ensureInit();");
         }
@@ -1092,6 +1185,7 @@ public final class JavaGenerator {
         for (Stmt stmt : func.body) {
             emitStmt(w, stmt);
         }
+        shapeOwner = null;
         w.close();
     }
 
@@ -1099,8 +1193,49 @@ public final class JavaGenerator {
     // Statements
     // ------------------------------------------------------------------
 
+    // Let javac capture final locals for us. Direct calls still have named,
+    // statically typed methods, including their checked throws and full arity.
+    private final Set<Decl.Func> activeLocalFunctions = new java.util.HashSet<>();
+
+    private String localClass(Decl.Func func) {
+        return "$local$" + localName(func.symbol);
+    }
+
+    private void emitLocalFunction(JavaWriter w, Decl.Func func) {
+        String type = localClass(func);
+        Type outerReturn = currentReturnType;
+        currentReturnType = func.returnType;
+        lambdaDepth++;
+        activeLocalFunctions.add(func);
+        markTextAccumulators(func.body, 0, new HashMap<>());
+        w.map(func.span);
+        w.open("final class " + type);
+        for (int arity = func.requiredArity(); arity < func.params.size(); arity++) {
+            Decl.Param next = func.params.get(arity);
+            w.map(next.defaultExpr.span);
+            w.open(signature(func, null, arity, false));
+            List<String> args = new ArrayList<>();
+            for (int i = 0; i < arity; i++) args.add(localName(func.params.get(i).symbol));
+            args.add(convertedExpression(next.defaultExpr, next.type));
+            w.line((func.returnType == NativeType.UNIT ? "" : "return ")
+                    + fnName(func) + "(" + String.join(", ", args) + ");");
+            w.close();
+        }
+        w.map(func.span);
+        w.open(signature(func, null, func.params.size(), false));
+        for (Stmt child : func.body) emitStmt(w, child);
+        w.close();
+        w.close();
+        w.line("final " + type + " " + localName(func.symbol) + " = new " + type + "();");
+        activeLocalFunctions.remove(func);
+        lambdaDepth--;
+        currentReturnType = outerReturn;
+    }
+
     private void emitStmt(JavaWriter w, Stmt stmt) {
-        if (stmt instanceof Stmt.VarDecl varDecl) {
+        if (stmt instanceof Stmt.LocalFunction local) {
+            emitLocalFunction(w, local.function);
+        } else if (stmt instanceof Stmt.VarDecl varDecl) {
             w.map(varDecl.span);
             if (textAccumulators.contains(varDecl.symbol)) {
                 w.line("final " + runtime + ".TextAccumulator " + localName(varDecl.symbol)
@@ -1199,7 +1334,8 @@ public final class JavaGenerator {
                 w.line("var " + temp + " = " + receiver + ";");
                 receiver = temp;
             }
-            String lhs = receiver + "." + mangle(access.name);
+            String lhs = receiver + "." + (field.kind == ResolvedField.Kind.JAVA_FIELD
+                    ? field.jvm.field.getName() : mangle(access.name));
             String oldValue = lhs;
             if (!assign.op.equals("=") && field.fieldDecl != null
                     && !field.substitution.isEmpty() && containsTypeParameter(field.fieldDecl.type)) {
@@ -1466,8 +1602,17 @@ public final class JavaGenerator {
         }
         w.close();
         for (Stmt.Try.CatchClause clause : tryStmt.catches) {
-            String type = javaType(clause.caughtType);
-            w.open("catch (" + type + " " + localName(clause.symbol) + ")");
+            String name = localName(clause.symbol);
+            if (clause.alternatives.size() == 1) {
+                w.open("catch (" + javaType(clause.caughtType) + " " + name + ")");
+            } else {
+                String alternatives = String.join(" | ", clause.alternatives.stream().map(this::javaType).toList());
+                String error = freshTemp("caught");
+                w.open("catch (" + alternatives + " " + error + ")");
+                // Java's multi-catch can infer an intersection with extra members.
+                // Bind the same static type the Sprig checker used for overloads.
+                w.line("final " + javaType(clause.caughtType) + " " + name + " = " + error + ";");
+            }
             for (Stmt child : clause.body) {
                 emitStmt(w, child);
             }
@@ -1849,9 +1994,11 @@ public final class JavaGenerator {
     }
 
     private String emitBinary(Expr.Binary binary) {
+        return emitBinary(binary, emitExpr(binary.left), emitExpr(binary.right), false);
+    }
+
+    private String emitBinary(Expr.Binary binary, String left, String right, boolean captured) {
         String op = binary.op;
-        String left = emitExpr(binary.left);
-        String right = emitExpr(binary.right);
         if (op.equals("and")) {
             return "(" + left + " && " + right + ")";
         }
@@ -1862,7 +2009,7 @@ public final class JavaGenerator {
             Type rightType = binary.right.type == null ? null : binary.right.type.nonNull();
             Type expected = rightType instanceof MapType map ? map.key
                     : rightType instanceof ListType list ? list.element : NativeType.STRING;
-            left = convertedExpression(binary.left, expected);
+            left = convert(left, binary.left.type, expected);
             // Runtime helpers keep Sprig's left-to-right operand evaluation;
             // `right.contains(left)` would evaluate the container first.
             if (rightType instanceof MapType) {
@@ -1880,12 +2027,12 @@ public final class JavaGenerator {
             }
             if (binary.comparisonType != null) {
                 String call = runtime + ".SprigRuntime.equalsValue("
-                        + convertedExpression(binary.left, binary.comparisonType) + ", "
-                        + convertedExpression(binary.right, binary.comparisonType) + ")";
+                        + convert(left, binary.left.type, binary.comparisonType) + ", "
+                        + convert(right, binary.right.type, binary.comparisonType) + ")";
                 return wrapNegate(negate, call);
             }
             Type base = binary.left.type == null ? null : binary.left.type.nonNull();
-            Symbol accumulator = comparedWithEmptyText(binary);
+            Symbol accumulator = captured ? null : comparedWithEmptyText(binary);
             if (accumulator != null) {
                 return wrapNegate(negate, localName(accumulator) + ".isEmpty()");
             }
@@ -2100,7 +2247,7 @@ public final class JavaGenerator {
                         ? positionalArgs(call)
                         : positionalArgsFor(call, func.params);
                 return finishGenericCall(resolved,
-                        receiver + "." + methodName(func) + "(" + args + ")");
+                        receiver + "." + shapedCall(methodName(func), call, args));
             }
             case CLASS_CTOR:
                 return "new " + typeNames.get(resolved.classDecl) + "(" + ctorArgs(resolved, call) + ")";
@@ -2115,7 +2262,7 @@ public final class JavaGenerator {
                     if (value == null) {
                         sb.append(field.name).append("$missing");
                     } else {
-                        sb.append(genericArgument(value, field.type, resolved.substitution));
+                        sb.append(constructorArgument(value, field, resolved, true));
                     }
                 }
                 return sb.append(')').toString();
@@ -2164,7 +2311,10 @@ public final class JavaGenerator {
     }
 
     private String fnCall(Module module, String name, Expr.Call call) {
-        return moduleClassName(module) + "." + name + "(" + positionalArgs(call) + ")";
+        Decl.Func func = call.resolved.methodDecl;
+        String receiver = !func.local ? moduleClassName(module)
+                : activeLocalFunctions.contains(func) ? localClass(func) + ".this" : localName(func.symbol);
+        return receiver + "." + shapedCall(name, call, positionalArgs(call));
     }
 
     // ------------------------------------------------------------------
@@ -2198,8 +2348,10 @@ public final class JavaGenerator {
      * Nullable adapters preserve null and evaluate their argument exactly once.
      */
     private String convertedExpression(Expr value, Type target) {
-        String code = emitExpr(value);
-        Type source = value.type;
+        return convert(emitExpr(value), value.type, target);
+    }
+
+    private String convert(String code, Type source, Type target) {
         if (source == null || target == null) return code;
         if (source.nonNull() == NativeType.INT32 && target.nonNull() == NativeType.INT) {
             return source.isNullable()
@@ -2331,6 +2483,30 @@ public final class JavaGenerator {
         return sb.toString();
     }
 
+    private String shape(Type type) {
+        Type base = type == null ? null : type.nonNull();
+        if (base instanceof TypeParameterType p && shapeOwner != null && p.owner == shapeOwner) {
+            return "$shape$" + shapeOwner.typeParams.indexOf(p.name);
+        }
+        if (base instanceof ListType list && !list.mutable) return "\"L\" + " + shape(list.element);
+        if (base instanceof MapType map && !map.mutable) return "\"M\" + " + shape(map.key) + " + " + shape(map.value);
+        return "\".\"";
+    }
+
+    private String snapshot(String value, Type type) {
+        String shape = shape(type);
+        if (shape.equals("\".\"")) return value;
+        return runtime + ".DataValues.<" + javaType(type) + ">snapshot(" + value + ", " + shape + ")";
+    }
+
+    private String constructorArgument(Expr value, Decl.Field field, ResolvedCall call, boolean structural) {
+        String code = genericArgument(value, field.type, call.substitution);
+        // The erased constructor knows the declared shape only. Freeze
+        // collections substituted for a type parameter at the typed call.
+        if (!structural || !containsTypeParameter(field.type)) return code;
+        return snapshot(code, Substitution.apply(field.type, call.substitution));
+    }
+
     private String ctorArgs(ResolvedCall resolved, Expr.Call call) {
         StringBuilder sb = new StringBuilder();
         boolean first = true;
@@ -2341,12 +2517,12 @@ public final class JavaGenerator {
             first = false;
             Expr value = findNamedArg(call, field.name);
             if (value != null) {
-                sb.append(genericArgument(value, field.type, resolved.substitution));
+                sb.append(constructorArgument(value, field, resolved, resolved.classDecl.data != null));
             } else if (field.defaultExpr != null) {
                 // Defaults are evaluated at the construction site, which may run
                 // before a top-level binding the default reads.
                 fieldDefaultDepth++;
-                sb.append(genericArgument(field.defaultExpr, field.type, resolved.substitution));
+                sb.append(constructorArgument(field.defaultExpr, field, resolved, resolved.classDecl.data != null));
                 fieldDefaultDepth--;
             } else {
                 sb.append(field.name).append("$missing");
@@ -2380,23 +2556,88 @@ public final class JavaGenerator {
                 }
                 yield sb.append(')').toString();
             }
-            case "assert" -> {
-                StringBuilder sb = new StringBuilder(runtime + ".SprigRuntime.assertTrue(");
-                for (int i = 0; i < call.args.size(); i++) {
-                    if (i > 0) {
-                        sb.append(", ");
-                    }
-                    sb.append(emitExpr(call.args.get(i).value));
-                }
-                yield sb.append(')').toString();
-            }
+            case "assert" -> emitAssertion(call);
             default -> "null";
         };
+    }
+
+    /** A switch expression gives the two operands locals, even inside an
+     * expression lambda. The comparison finishes before the optional message
+     * runs. Only a failed assertion allocates a record or renders a value. */
+    private String emitAssertion(Expr.Call call) {
+        Expr condition = call.args.get(0).value;
+        String check = runtime + ".SprigRuntime";
+        String failure = "new " + check + ".AssertionFailure(" + assertionText(condition);
+        String result;
+        if (condition instanceof Expr.Binary b && Set.of("==", "!=", "<", "<=", ">", ">=", "in").contains(b.op)) {
+            StringBuilder block = new StringBuilder("switch (0) { default -> { ");
+            String left = captureOperand(block, b.left);
+            String right = captureOperand(block, b.right);
+            String comparison = emitBinary(b, left, right, true);
+            result = block + "yield " + comparison + " ? null : " + failure
+                    + operandDetails(b.left, left) + operandDetails(b.right, right) + "); } }";
+        } else {
+            result = "(" + emitExpr(condition) + ") ? null : " + failure + ", null, null, null, null)";
+        }
+        String message = call.args.size() == 2 ? emitExpr(call.args.get(1).value) : "null";
+        return check + ".checkAssertion(" + result + ", " + message + ")";
+    }
+
+    private String captureOperand(StringBuilder block, Expr expr) {
+        if (expr instanceof Expr.NullLit) return "null";
+        String name = freshTemp("operand");
+        block.append("var ").append(name).append(" = ").append(emitExpr(expr)).append("; ");
+        return name;
+    }
+
+    private String operandDetails(Expr expr, String name) {
+        if (expr instanceof Expr.NullLit || expr instanceof Expr.IntLit || expr instanceof Expr.FloatLit
+                || expr instanceof Expr.StringLit || expr instanceof Expr.BoolLit
+                || expr instanceof Expr.Unary unary && (unary.operand instanceof Expr.IntLit
+                        || unary.operand instanceof Expr.FloatLit)) return ", null, null";
+        return ", " + assertionText(expr) + ", " + name;
+    }
+
+    private String assertionText(Expr expr) {
+        Span span = expr.span;
+        String text = currentModule.source;
+        if (text == null || span == null || span.startOffset < 0) return "null";
+        int start = text.offsetByCodePoints(0, span.startOffset);
+        int length = span.endOffset - span.startOffset;
+        // Bound a single generated string constant even for generated input.
+        int end = text.offsetByCodePoints(start, Math.min(length, 4096));
+        return quote(text.substring(start, end) + (length > 4096 ? "..." : ""));
+    }
+
+    private String emitCopy(Expr.Call call, Expr.FieldAccess access, ClassType owner) {
+        // Evaluate once, in written order. The constructor receives every
+        // field, including omitted ones, so default expressions never rerun.
+        String original = freshTemp("original");
+        String type = javaType(owner);
+        StringBuilder code = new StringBuilder("(switch (0) { default -> { ")
+                .append(type).append(" ").append(original).append(" = ").append(emitExpr(access.receiver)).append("; ");
+        Map<TypeParameterType, Type> substitution = Substitution.forClass(owner);
+        Map<String, String> fields = new HashMap<>();
+        for (Expr.Arg arg : call.args) {
+            Decl.Field field = owner.decl.fields.stream().filter(f -> f.name.equals(arg.name)).findFirst().orElseThrow();
+            String name = freshTemp("replacement");
+            fields.put(field.name, name);
+            String value = genericArgument(arg.value, field.type, substitution);
+            if (containsTypeParameter(field.type)) value = snapshot(value, Substitution.apply(field.type, substitution));
+            code.append(javaType(field.type)).append(" ").append(name).append(" = ").append(value).append("; ");
+        }
+        code.append("yield new ").append(type).append("(");
+        List<String> args = new ArrayList<>();
+        for (Decl.Field field : owner.decl.fields) {
+            args.add(fields.getOrDefault(field.name, original + "." + mangle(field.name)));
+        }
+        return code.append(String.join(", ", args)).append("); } })").toString();
     }
 
     private String emitBuiltinMethod(Expr.Call call, ResolvedCall resolved) {
         String id = resolved.builtinId;
         Expr.FieldAccess access = (Expr.FieldAccess) call.callee;
+        if (id.equals("Data.with")) return emitCopy(call, access, (ClassType) resolved.receiverType);
         if ((id.equals("String.length") || id.equals("String.isEmpty"))
                 && access.receiver instanceof Expr.Name name && textAccumulators.contains(name.symbol)) {
             // The accumulator answers these from its builder. A loop that asks "is
@@ -2494,6 +2735,12 @@ public final class JavaGenerator {
             case "BigInt.toDecimal" -> recv + ".toDecimal()";
             case "BigInt.toJava" -> recv + ".toJava()";
             case "Bool.toString" -> "java.lang.Boolean.toString(" + recv + ")";
+            case "Bytes.fromJava" -> runtime + ".SprigBytes.fromJava(" + a0 + ")";
+            case "Bytes.toJava" -> recv + ".toJava()";
+            case "Bytes.length" -> recv + ".length()";
+            case "Bytes.byte_at" -> recv + ".byteAt(" + a0 + ")";
+            case "Bytes.slice" -> recv + ".slice(" + a0 + ", " + a1 + ")";
+            case "Bytes.toString" -> recv + ".toString()";
             case "String.length" -> runtime + ".StringOps.length(" + recv + ")";
             case "String.isEmpty" -> recv + ".isEmpty()";
             case "String.charAt" -> runtime + ".StringOps.elementAt(" + recv
@@ -2628,7 +2875,7 @@ public final class JavaGenerator {
             return raw;
         }
         Type mapped = sprig.compiler.sem.JavaTypes.mapFormal(
-                member.executable.getGenericParameterTypes()[index], raw, member.bindings);
+                JvmMetadata.genericParameterTypes(member.executable)[index], raw, member.bindings);
         Class<?> preferred = sprig.compiler.sem.JavaTypes.preferredRaw(mapped);
         return preferred != null ? preferred : raw;
     }
@@ -2670,7 +2917,7 @@ public final class JavaGenerator {
         Class<?>[] params = member.executable.getParameterTypes();
         Class<?> functional = index < params.length
                 ? sprig.compiler.sem.JavaTypes.boundFormalClass(
-                        member.executable.getGenericParameterTypes()[index], params[index], member.bindings)
+                        JvmMetadata.genericParameterTypes(member.executable)[index], params[index], member.bindings)
                 : null;
         if (functional != null && arg.type != null && arg.type.nonNull() instanceof FunctionType
                 && sprig.compiler.sem.JavaTypes.functionalMethod(functional) != null) {
@@ -2688,12 +2935,12 @@ public final class JavaGenerator {
      */
     private String javaCallableAdapter(Expr arg, sprig.compiler.sem.JvmMember member, int index) {
         Class<?> raw = member.executable.getParameterTypes()[index];
-        java.lang.reflect.Type generic = member.executable.getGenericParameterTypes()[index];
+        java.lang.reflect.Type generic = JvmMetadata.genericParameterTypes(member.executable)[index];
         // A formal erased to Object but bound through the receiver is its bound
         // interface here, as scoreBoundFormal already judged it.
         generic = sprig.compiler.sem.JavaTypes.boundFormalType(generic, member.bindings);
         raw = sprig.compiler.sem.JavaTypes.boundFormalClass(
-                member.executable.getGenericParameterTypes()[index],
+                JvmMetadata.genericParameterTypes(member.executable)[index],
                 member.executable.getParameterTypes()[index], member.bindings);
         java.lang.reflect.Method sam = sprig.compiler.sem.JavaTypes.functionalMethod(raw);
         Map<java.lang.reflect.TypeVariable<?>, Type> local =
@@ -2724,9 +2971,11 @@ public final class JavaGenerator {
             invoke = runtime + ".NumericOps.toInt32Exact(" + invoke + ")";
         }
         String body = sam.getReturnType() == void.class ? "{ " + invoke + "; }" : "{ return " + invoke + "; }";
-        return runtime + ".SprigRuntime.<" + boxedJavaType(arg.type.nonNull()) + ", "
-                + javaSourceType(generic, member.bindings) + ">bind(" + emitExpr(arg) + ", " + callback + " -> "
-                + params + " -> " + body + ")";
+        String context = freshTemp("context");
+        return runtime + ".ModuleStart.<" + boxedJavaType(arg.type.nonNull()) + ", "
+                + javaSourceType(generic, member.bindings) + ">adapt(" + emitExpr(arg) + ", (" + callback + ", "
+                + context + ") -> " + params + " -> { try (var " + freshTemp("scope") + " = "
+                + context + ".enter()) " + body + " })";
     }
 
     /** Java source spelling of a reflected type with the given variable bindings. */

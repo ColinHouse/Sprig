@@ -98,14 +98,7 @@ public final class LayoutTokenSource implements TokenSource {
 
     /** An escape is reported where it stands in the literal, not at the literal's quote. */
     private void escapeError(Token string, StringEscapes.Problem problem) {
-        String text = string.getText();
-        // Token positions count code points; the problem counts chars of the text.
-        int start = text.codePointCount(0, problem.start());
-        int end = text.codePointCount(0, problem.end());
-        int line = Math.max(0, string.getLine() - 1);
-        int column = Math.max(0, string.getCharPositionInLine());
-        Span span = new Span(line, column + start, line, column + end,
-                string.getStartIndex() + start, string.getStartIndex() + end);
+        Span span = AstBuilder.inside(string, problem.start(), problem.end());
         diagnostics.add(Diagnostic.error(Codes.LEX_STRING, Phase.LEX, problem.message(), uri, span)
                 .withHint(problem.hint()).withRelatedHelp("language"));
     }
@@ -132,7 +125,24 @@ public final class LayoutTokenSource implements TokenSource {
                         token, "Sprig code blocks use spaces only; replace the tab with spaces.");
                 continue;
             }
-            if (type == SprigLexer.STRING || type == SprigLexer.BAD_STRING) {
+            if (type == SprigLexer.UNCLOSED_TEXT_BLOCK || type == SprigLexer.BAD_BLOCK_START) {
+                String message = type == SprigLexer.UNCLOSED_TEXT_BLOCK
+                        ? "Unterminated text block" : "The opening quotes of a text block must be followed by a newline";
+                diagnostics.add(Diagnostic.error(Codes.LEX_STRING, Phase.LEX, message, uri,
+                        AstBuilder.inside(token, 0, 3)).withRelatedHelp("language"));
+                unterminatedString = true;
+                // An unterminated block consumed the rest of the input, including
+                // any real closing brackets. Avoid reporting those as missing.
+                if (type == SprigLexer.UNCLOSED_TEXT_BLOCK) bracketOpeners.clear();
+                continue;
+            }
+            if (type == SprigLexer.TEXT_BLOCK) {
+                int tab = token.getText().indexOf('\t');
+                if (tab >= 0) diagnostics.add(Diagnostic.error(Codes.LEX_TAB, Phase.LEX,
+                        "Use spaces for indentation and \\t for a tab in a text block", uri,
+                        AstBuilder.inside(token, tab, tab + 1)).withRelatedHelp("language"));
+            }
+            if (type == SprigLexer.STRING || type == SprigLexer.BAD_STRING || type == SprigLexer.TEXT_BLOCK) {
                 StringEscapes.Problem problem = StringEscapes.firstProblem(token.getText());
                 if (problem != null) {
                     escapeError(token, problem);

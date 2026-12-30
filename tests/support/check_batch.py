@@ -1,4 +1,6 @@
 """Run a corpus of independent CLI calls in one test-only JVM."""
+import base64
+from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
 import subprocess
@@ -14,9 +16,18 @@ def check_many(paths, *, timeout, syntax_only=False):
 
 def command_many(commands, *, timeout):
     """Run ordered --json commands. Program execution still uses a fresh child JVM."""
+    return dispatch_many([[*args, "--json"] for args in commands], timeout=timeout)
+
+
+def dispatch_many(commands, *, timeout, jobs=1):
+    """Batch independent CLI commands, retaining status, both streams and input order."""
+    if not commands:
+        return []
+    if jobs < 1:
+        raise ValueError("jobs must be positive")
     lines = []
     for command in commands:
-        args = [*map(str, command), "--json"]
+        args = list(map(str, command))
         if any(any(c in arg for c in "\r\n\0") for arg in args):
             raise ValueError("batch arguments cannot contain line breaks or NUL")
         lines.append("\0".join(args) + "\n")
@@ -30,14 +41,27 @@ def command_many(commands, *, timeout):
                 "-Xlog:disable", "-Xlog:all=warning:stderr", "-XX:+DisplayVMOutputToStderr",
                 f"-Dsprig.home={ROOT}", "-cp", classes + os.pathsep + classpath,
                 "sprig.compiler.cli.CheckBatch", str(timeout)]
-        # Also bound the whole process in case it stalls outside a check.
-        result = subprocess.run(args, input="".join(lines),
-                                capture_output=True, text=True, encoding="utf-8",
-                                timeout=max(120, timeout * 2, len(commands) * 2))
-        if result.returncode or result.stderr:
-            raise AssertionError(f"CLI batch exited {result.returncode}: {result.stderr}")
-        fields = result.stdout.split("\0")
-        if len(fields) != 2 * len(commands) + 1 or fields[-1]:
-            raise AssertionError(f"expected {len(commands)} command results, got {len(fields) // 2}")
-        return [subprocess.CompletedProcess([*command, "--json"], int(status), output, "")
-                for command, output, status in zip(commands, fields[:-1:2], fields[1::2], strict=True)]
+        jobs = min(jobs, len(commands))
+
+        def worker(index):
+            chunk = lines[index::jobs]
+            result = subprocess.run(args, input="".join(chunk), capture_output=True, text=True,
+                                    encoding="utf-8", timeout=max(120, timeout * 2, len(chunk) * 2))
+            if result.returncode or result.stderr:
+                raise AssertionError(f"CLI batch exited {result.returncode}: {result.stderr}")
+            records = result.stdout.splitlines()
+            if len(records) != len(chunk):
+                raise AssertionError(f"expected {len(chunk)} command results, got {len(records)}")
+            return records
+
+        with ThreadPoolExecutor(max_workers=jobs) as pool:
+            chunks = list(pool.map(worker, range(jobs)))
+
+    def decode(stream):
+        return base64.b64decode(stream, validate=True).decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
+
+    output = []
+    for i, command in enumerate(commands):
+        status, stdout, stderr = chunks[i % jobs][i // jobs].split("\t")
+        output.append(subprocess.CompletedProcess(command, int(status), decode(stdout), decode(stderr)))
+    return output

@@ -50,10 +50,25 @@ def main():
     with tempfile.TemporaryDirectory(prefix="sprig-doc-roles-") as temp:
         base = Path(temp)
 
+        sys.path.insert(0, str(ROOT / "tests/support"))
+        from check_batch import dispatch_many
+        raw = base / "raw.spr"
+        raw.write_text('print("snow \\u{96ea}\\u{0}tail")\n', encoding="utf-8")
+        bad = base / "bad.spr"
+        bad.write_text('print(missing)\n', encoding="utf-8")
+        commands = [["run", raw], ["check", bad], ["check", bad, "--json"], ["run", raw]]
+        direct = [subprocess.run([SPRIG, *args], cwd=ROOT, capture_output=True,
+                                 text=True, encoding="utf-8", timeout=60) for args in commands]
+        for jobs in (1, 2):
+            batch = dispatch_many(commands, timeout=60, jobs=jobs)
+            compare = lambda p: (p.returncode, p.stdout, p.stderr)
+            check(f"batch-keeps-status-and-both-streams-{jobs}",
+                  list(map(compare, direct)) == list(map(compare, batch)), batch)
+
         good = base / "good"
         inventory(good)
         code, output = run(good)
-        check("explicit-roles-pass", code == 0 and "2 passed, 0 failed" in output, output)
+        check("explicit-roles-pass", code == 0 and "2 passed, 0 failed" in output and "pass build " in output, output)
 
         parallel = base / "parallel"
         inventory(parallel, executable=("b.spr", "a.spr"), files={

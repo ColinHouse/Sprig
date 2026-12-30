@@ -1,0 +1,26 @@
+import fixture.CallableFixture as Fixture
+
+func sum4(a: Int, b: Int, c: Int, d: Int) -> Int:
+    return a + b + c + d
+
+func sum8(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int) -> Int throws Error:
+    if h < 0:
+        throw Error("negative")
+    return a + b + c + d + e + f + g + h
+
+func invoke(work: fn(Int, Int, Int, Int, Int, Int, Int, Int) -> Int throws Error) -> Int rethrows:
+    return work(1, 2, 3, 4, 5, 6, 7, 8)
+
+let four: fn(Int, Int, Int, Int) -> Int = sum4
+let five = fn(a: Int, b: Int, c: Int, d: Int, e: Int) => a + b + c + d + e
+let six = fn(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int) => a + b + c + d + e + f
+let seven = fn(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int) => a + b + c + d + e + f + g
+let eight = fn(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int) => a + b + c + d + e + f + g + h
+print(four(1, 2, 3, 4))
+print(five(1, 2, 3, 4, 5))
+print(six(1, 2, 3, 4, 5, 6))
+print(seven(1, 2, 3, 4, 5, 6, 7))
+print(invoke(eight))
+print(invoke(sum8))
+print(Fixture.eight(eight))
+print(Fixture.quad(four))

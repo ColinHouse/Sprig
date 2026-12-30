@@ -120,7 +120,7 @@ declarations:
 ```json
 {
   "schemaVersion": 1,
-  "toolVersion": "sprig-compiler 0.10.0-beta.1",
+  "toolVersion": "sprig-compiler 0.11.0-beta.1",
   "command": "check",
   "exitCode": 1,
   "environment": {"classpath": []},
@@ -150,12 +150,12 @@ The other everyday command is `sprig capabilities`, which states once and for al
 
 ```text
 $ sprig capabilities
-Sprig compiler 0.10.0-beta.1 / language 0.8-dev
+Sprig compiler 0.11.0-beta.1 / language 0.8-dev
 JDK minimum: 21
 Commands: help, version, check, build, run, test, codes, explain, capabilities, api, wrap, doctor, init, resolve, add, remove, search, publish, project, deps, upgrade, fmt, lsp
 Types: Int, Int32, BigInt, Float, Float32, Decimal, Bool, String, Unit
-Implemented: typed functions, one-line class declarations, contract classes (methods without bodies) with conform, function references (named, module and method functions, and print, as values), source function types fn(A) -> R, function types that throw Error, rethrows functions, classes, enums, variants, match statements, match expressions, if expressions, explicit declaration reexports, nullable types, typed catch, local modules, lambdas up to three parameters, generic blocks with one or more type parameters, explicit Type[Arg] generic uses, type arguments inferred from call arguments, Equatable capability, Comparable capability, Sprig function values passed as Java functional interfaces with up to three parameters, Java varargs calls, declared foreign JVM conformance (conform Class to ImportedInterface), Java class conformance with a parent view, error classes (conform C to Error(message))
-Unsupported: inference from the expected type, variance, inheritance, Java functional interfaces with more than three parameters, Java type-variable varargs (T...), varargs declarations in Sprig, annotations, decorators, macros, reflection-based schemas, block lambdas, tuples, destructuring, string interpolation, Char type, async/await, wildcard match, pipeline, operator overloading, arrays
+Implemented: typed functions, one-line class declarations, contract classes (methods without bodies) with conform, function references (named, module and method functions, and print, as values), source function types fn(A) -> R, function types that throw Error, rethrows functions, classes, enums, variants, match statements, match expressions, if expressions, explicit declaration reexports, nullable types, typed catch, local modules, lambdas up to eight parameters, generic blocks with one or more type parameters, explicit Type[Arg] generic uses, type arguments inferred from call arguments and the immediate expected result, Equatable capability, Comparable capability, Sprig function values passed as Java functional interfaces with up to eight parameters, Java varargs calls, declared foreign JVM conformance (conform Class to ImportedInterface), Java class conformance with a parent view, error classes (conform C to Error(message))
+Unsupported: variance, inheritance, Java functional interfaces with more than eight parameters, Java type-variable varargs (T...), varargs declarations in Sprig, annotations, decorators, macros, reflection-based schemas, block lambdas, tuples, destructuring, string interpolation, Char type, async/await, wildcard match, pipeline, operator overloading, arrays
 Use 'sprig help <topic>' for syntax and rules.
 ```
 
@@ -177,7 +177,7 @@ Two more commands inspect the environment:
 ```text
 $ sprig doctor
 schemaVersion: 1
-compilerVersion: 0.10.0-beta.1
+compilerVersion: 0.11.0-beta.1
 languageVersion: 0.8-dev
 jdkMinimum: 21
 javaVersion: 26.0.1
@@ -238,8 +238,8 @@ Rules:
   - diagnostics, hover, go to definition, references, document symbols, completion, formatting, rename and quick fixes come from the same parser, resolver and checker as sprig check
   - a file inside a sprig.toml project uses that project's locked dependencies and classpath, and nothing is resolved or downloaded
   - unsaved buffers of open files are read instead of the files on disk
-  - when the current text does not parse or resolve, requests return nothing rather than a guess, and the outline keeps the last version that parsed
-  - rename covers local variables and parameters only and is checked by compiling the renamed text
+  - on syntax errors hover, definition and references can use unchanged lines of the last checked version, and the outline keeps the last version that parsed
+  - rename checks local names and declarations within one project by reanalyzing the edits together
   - a quick fix is a code action that applies one of the suggestedEdits of a diagnostic under the cursor, computed from the current text, never from diagnostics the client sends
   - references search the open files and the files of the same project that mention the name
   - positions use UTF-16 code units, as LSP requires

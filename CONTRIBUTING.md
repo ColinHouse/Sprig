@@ -92,7 +92,14 @@ a failure.
 
 Release validation additionally packages the SDK, verifies checksums/legal
 notices, extracts and exercises each showcase from the archive, and runs the
-Linux/macOS × JDK21/26 hosted matrix; the Windows preview job runs the same gates separately and is not a required check. Maintainers record those
+Linux/macOS × JDK21/26 hosted matrix. The required checks retain the
+`macos-latest` names. Pull requests and main pushes use Intel macOS runners
+to avoid the Arm queue. Tags and manual CI runs use Apple Silicon. The two
+VS Code versions share one build per OS and run in separate extension hosts.
+
+The optional Windows preview runs on `v*` tags. To check a Windows change
+before release, select **Actions → Windows experimental → Run workflow**
+and choose your branch. Maintainers record release
 results in the milestone validation record. A local contributor gate does
 not establish release or platform validation.
 

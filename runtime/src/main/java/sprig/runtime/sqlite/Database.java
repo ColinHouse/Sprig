@@ -112,6 +112,28 @@ public final class Database {
         if (count > 1)
             throw new SqliteError("SQL holds " + count + " statements; use one statement per SQL text, or a migration for a script");
     }
+    /** Compile against the current schema. Never call execute, even for a write with RETURNING. */
+    public long check(String sql) {
+        checkSql(sql);
+        checkOneStatement(sql);
+        // Some pragmas run during sqlite3_prepare. EXPLAIN and EXPLAIN QUERY PLAN
+        // go through the same parse actions, including with comments between tokens.
+        String rest = sql;
+        for (String prefix : List.of("EXPLAIN", "QUERY", "PLAN", "PRAGMA")) {
+            int start = statementStart(rest);
+            if (start < 0) throw new SqliteError("Unterminated SQL comment");
+            if (rest.regionMatches(true, start, prefix, 0, prefix.length())) {
+                if (prefix.equals("PRAGMA")) throw new SqliteError("Cannot check PRAGMA without running it");
+                rest = rest.substring(start + prefix.length());
+            }
+        }
+        try (Connection connection = connect(); PreparedStatement statement = connection.prepareStatement(sql)) {
+            return statement.getParameterMetaData().getParameterCount();
+        } catch (SQLException failure) {
+            throw new SqliteError("SQLite check failed: " + failure.getMessage(), failure);
+        }
+    }
+
     public long execute(String sql, Parameters parameters) {
         checkSql(sql);
         checkOneStatement(sql);

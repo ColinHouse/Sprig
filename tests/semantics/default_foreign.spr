@@ -1,0 +1,5 @@
+import java.util.function.IntConsumer as IntConsumer
+class Sink:
+    func accept(value: Int32 = 0) -> Unit:
+        print(value)
+conform Sink to IntConsumer

@@ -1,0 +1,20 @@
+class Missing:
+    let message: String
+conform Missing to Error(message)
+
+class Expired:
+    let message: String
+conform Expired to Error(message)
+
+func open_ticket(code: String) -> String throws Missing, Expired:
+    if code == "":
+        throw Missing(message="enter a code")
+    if code == "old":
+        throw Expired(message="request a new code")
+    return code
+
+for code in ["", "old", "A8"]:
+    try:
+        print(open_ticket(code))
+    catch problem: Missing, Expired:
+        print(problem.message)

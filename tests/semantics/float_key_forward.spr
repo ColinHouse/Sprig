@@ -1,0 +1,4 @@
+func count(index: Map[Reading, Int]) -> Int:
+    return index.size()
+variant Reading:
+    Value(amount: Float)

@@ -1,0 +1,4 @@
+try:
+    pass
+catch x: Error, Int:
+    pass

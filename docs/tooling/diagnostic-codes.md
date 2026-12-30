@@ -10,6 +10,7 @@ new behavior gets a new code. See also `sprig explain <code>`.
 | SPR-API-TARGET | The requested Sprig module or project API target cannot be resolved. |
 | SPR-API-MEMBER | The requested `--member` does not exist on the inspected Sprig declaration. |
 | SPR-CALL-ARITY | Wrong number of arguments. |
+| SPR-CALL-DEFAULT | Only trailing parameters of a named function or method can have defaults. |
 | SPR-CALL-DUPLICATE-FIELD | The same named field was provided twice. |
 | SPR-CALL-MISSING-FIELD | A required field was not provided. |
 | SPR-CALL-NAMED-REQUIRED | Sprig class and variant constructors require named arguments. |
@@ -29,7 +30,8 @@ new behavior gets a new code. See also `sprig explain <code>`.
 | SPR-CONFORM-MEMBER | A class method does not exactly match the Java method it witnesses or overrides, or a required abstract method is missing. |
 | SPR-CONFORM-OVERLOAD | The Java interface requires overloaded abstract methods, which Sprig classes cannot represent. |
 | SPR-CONFORM-PARENT | The parent view of a class that extends a Java class only calls inherited methods; it is not a value, has no fields and cannot reach abstract methods. |
-| SPR-CONFORM-SOURCE | The conform source must be a non-generic Sprig class with method bodies, declared in this module; there is no retroactive conformance and a contract never conforms. |
+| SPR-CONFORM-DATA | A Data class needs public let fields of data types. A copy or a structural key needs data type arguments too. |
+| SPR-CONFORM-SOURCE | Declare conformance in the module of a concrete Sprig class. A generic class can conform only to Data. |
 | SPR-CONFORM-TARGET | The conform target must be an imported public, non-generic, non-sealed Java interface, or with parentheses a public, non-final, non-generic Java class (or the built-in `Error`, which makes an error class) whose constructor the named fields select. |
 | SPR-JVM-AMBIGUOUS | The Java overload is ambiguous for these argument types. |
 | SPR-JVM-CLASS | The imported Java class could not be loaded, or it lives in the unnamed package. |
@@ -41,7 +43,7 @@ new behavior gets a new code. See also `sprig explain <code>`.
 | SPR-LEX-CHAR | The input contains a character outside the Sprig lexer. |
 | SPR-LEX-INDENT-FIRST | The first code line of a file must start at column 1. |
 | SPR-LEX-INDENT-INCONSISTENT | A dedent must return to a previous indentation level. |
-| SPR-LEX-STRING | A string literal is unterminated or contains an invalid escape. |
+| SPR-LEX-STRING | A string literal or text block has an invalid delimiter or escape. |
 | SPR-LEX-TAB | Tabs are forbidden; Sprig indentation uses spaces only. |
 | SPR-LEX-UNCLOSED | A '(' '[' or '{' was opened and never closed. |
 | SPR-LEX-UNMATCHED | A closing delimiter has no matching opener. |
@@ -61,6 +63,8 @@ new behavior gets a new code. See also `sprig explain <code>`.
 | SPR-NAME-FIELD-SHADOW | A parameter/local cannot shadow a current-class field. |
 | SPR-NAME-IMPORT | An imported file or class cannot be resolved. |
 | SPR-NAME-IMPORT-CYCLE | Sprig modules form an import cycle. |
+| SPR-NAME-PRIVATE | The name belongs to another module. Use its public function or factory to access it. |
+| SPR-NAME-UNUSED-IMPORT | Warning from `sprig check` and `sprig lsp` for an unused alias in the checked file. The edit removes the import. A module with top-level work, including in its imports, is kept. |
 | SPR-NAME-LET-ASSIGN | let bindings and let fields cannot be reassigned. |
 | SPR-NAME-FORWARD-REFERENCE | Top-level code uses a top-level binding before its declaration runs, or a local is read in its own initializer. |
 | SPR-NAME-NOT-A-VALUE | A type or module name was used as a value. |
@@ -78,7 +82,7 @@ new behavior gets a new code. See also `sprig explain <code>`.
 | SPR-PROGRAM-EXIT | The Sprig program exited with a non-zero process status. |
 | SPR-SYNTAX-ERROR | The token sequence does not match the Sprig grammar. |
 | SPR-TYPE-ASSIGN | Assignment value does not match the target type. |
-| SPR-TYPE-FUNCTION-ARITY | Function types and lambdas support zero to three explicitly typed parameters. |
+| SPR-TYPE-FUNCTION-ARITY | Function types and lambdas support zero to eight explicitly typed parameters. |
 | SPR-TYPE-CALLABLE-THROWS | A function value's throws clause does not fit where it is used; only fn(...) -> R throws Error exists, and it is not accepted where a function type without throws is expected. |
 | SPR-TYPE-CAPTURE | A lambda captures a var local; copy it into a let binding first. |
 | SPR-TYPE-CONDITION | Conditions must be Bool; Sprig has no truthiness. |

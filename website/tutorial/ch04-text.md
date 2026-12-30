@@ -72,7 +72,17 @@ SPR-LEX-STRING [LEX] main.spr:1:10: Unknown escape '\'' in a string literal
   hint: A single quote needs no backslash in a string: write it alone. A string has the escapes \" \\ \n \r \t and \u{...} (a code point in hexadecimal).
 ```
 
-字符串也**不能跨行**：必须在同一行里用双引号关上。想要多行文字，就用 `\n` 拼起来。
+### 多行文本（`main` 版）
+
+<<< @/snippets/book/ch04_text_block.spr
+
+```text
+<article class="note">
+  Welcome
+</article>
+```
+
+输入 `"""` 后马上换行。编译器会去掉共同的缩进，所以 `Welcome` 前还剩两个空格。里面的双引号可以直接写。想保留最后一个换行，就把结尾的 `"""` 移到下一行。Tab 写成 `\t`。用已发布的 SDK 时，仍然用 `\n` 拼出多行文字。
 
 ## 4.3 拼接和它的陷阱
 
@@ -246,7 +256,7 @@ sprig api @std/text.spr
 
 - 字符串是双引号包起来的 Unicode 文字；`+` 遇到字符串就拼接，其他值自动变文字。
 - 拼接从左往右算：`1 + 2 + " then " + 1 + 2` 是 `3 then 12`；没有字符串插值。
-- 转义有 `\n`、`\t`、`\"`、`\\`，还有按码点写字符的 `\u{...}`；不能写跨行字符串。
+- 转义有 `\n`、`\t`、`\"`、`\\`，还有按码点写字符的 `\u{...}`。`main` 版可以用 `"""` 写多行文本。
 - 常用方法：`length`、`isEmpty`、`charAt`、`codeAt`、`substring`（结尾不含）、`indexOf`、`lastIndexOf`、`contains`、`startsWith`、`endsWith`、`toUpperCase`、`toLowerCase`、`trim`、`split`、`replace`、`repeat`、`toString`。
 - 静态写法 `String.join(list, sep)`、`String.fromCode(code)`。
 - 长度和下标按 Unicode 码点数；“字符”是长度为 1 的 `String`，没有 `Char` 类型。

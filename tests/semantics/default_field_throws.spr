@@ -1,0 +1,6 @@
+func risky() -> Int throws Error:
+    throw Error("failure")
+class Payload:
+    let x: Int = risky()
+func g(arg: Payload = Payload()) -> Int:
+    return arg.x

@@ -1,0 +1,3 @@
+func greet(name: String = "Ada", count: Int = 1) -> Unit:
+    print(name)
+greet()

@@ -20,6 +20,7 @@ public final class Module {
     public static final class Export extends Node {
         public final String alias, name;
         public sprig.compiler.sem.Symbol symbol;
+        public sprig.compiler.diag.Span nameSpan;
         public Export(String alias, String name) { this.alias=alias; this.name=name; }
     }
     public final List<Export> exports = new ArrayList<>();

@@ -9,6 +9,8 @@ import sprig.compiler.types.Type;
 public abstract class Decl extends Node {
     public final String name;
     public Symbol symbol;
+    /** Visible only to the declaring Sprig module. */
+    public boolean modulePrivate;
     /** The declared name's identifier token; editor tooling navigates to it. */
     public Span nameSpan;
     /**
@@ -33,6 +35,8 @@ public abstract class Decl extends Node {
         public Type type;
         public Span nameSpan;
 
+        public Expr defaultExpr;
+
         public Param(String name, TypeRef typeRef) {
             this.name = name;
             this.typeRef = typeRef;
@@ -41,6 +45,17 @@ public abstract class Decl extends Node {
 
     public static final class Func extends Decl {
         public final List<Param> params;
+
+        public int requiredArity() {
+            int count = params.size();
+            while (count > 0 && params.get(count - 1).defaultExpr != null) count--;
+            return count;
+        }
+
+        public boolean acceptsArity(int count) {
+            return count >= requiredArity() && count <= params.size();
+        }
+
         public final TypeRef returnTypeRef;
         public final List<TypeRef> throwsRefs;
         public final List<Stmt> body;
@@ -52,6 +67,7 @@ public abstract class Decl extends Node {
          * of its own.
          */
         public boolean rethrows;
+        public boolean local; // named function declared in a block
         public ClassDecl owner; // non-null for methods
         /** Declared without a body: a requirement of a contract class. */
         public boolean abstractMethod;
@@ -116,6 +132,11 @@ public abstract class Decl extends Node {
          * conform to it with {@code conform C to Contract}.
          */
         public boolean contract;
+        public boolean privateConstructor() {
+            return fields.stream().anyMatch(field -> field.modulePrivate);
+        }
+        /** An explicit, local conform declaration enables structural equality. */
+        public Conform data;
         /** Verified Sprig contracts this class conforms to; emitted in its interface list. */
         public final java.util.Set<ClassDecl> conformedContracts = new java.util.LinkedHashSet<>();
         /** Verified foreign JVM interfaces emitted in this class's interface list. */
@@ -171,10 +192,15 @@ public abstract class Decl extends Node {
         public Span parentAliasSpan;
         /** Module alias before the target name ({@code conform C to shapes.Drawable}), or null. */
         public String targetModuleAlias;
+        public Span targetNameSpan;
         public ClassDecl source;
         public Class<?> target;
         /** A Sprig contract class as the target; then {@link #target} is null. */
         public ClassDecl contractTarget;
+
+        public boolean dataTarget() {
+            return targetModuleAlias == null && targetAlias.equals("Data");
+        }
 
         public Conform(String sourceName, String targetAlias, List<String> superArguments, String parentAlias) {
             super(sourceName + " to " + targetAlias);

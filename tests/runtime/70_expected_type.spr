@@ -1,0 +1,64 @@
+import "@std/lists.spr" as lists
+
+generic T, E:
+    variant Result:
+        Ok:
+            value: T
+        Err:
+            error: E
+
+generic T:
+    variant Option:
+        Some:
+            value: T
+        None:
+
+generic T:
+    class Container:
+        let values: List[T]
+
+generic T:
+    func identity(value: T) -> T:
+        return value
+
+func parse(valid: Bool) -> Result[Int, String]:
+    if valid:
+        return Result.Ok(value=42)
+    return Result.Err(error="bad")
+
+func empty() -> Option[String]:
+    return Option.None
+
+class Holder:
+    let field: Option[String] = Option.None
+
+func accept(value: Option[String]) -> Bool:
+    return value == Option[String].None
+
+let n: Int? = lists.first([])
+let maybe: Int? = identity(null)
+let items: Container[String] = Container(values=[])
+let table: Map[String, Int] = identity({})
+var v: Option[String] = Option.Some(value="set")
+v = Option.None
+let branch: Option[String] = if true:
+    Option.None
+else:
+    Option.Some(value="no")
+let chosen: Option[String] = match parse(true):
+    case Result.Ok:
+        Option.None
+    case Result.Err as problem:
+        Option.Some(value=problem.error)
+
+print(n == null)
+print(maybe == null)
+print(items.values.size())
+print(table.size())
+print(accept(Option.None))
+print(accept(Holder().field))
+print(accept(v))
+print(accept(empty()))
+print(accept(branch))
+print(accept(chosen))
+print(parse(false) == Result[Int, String].Err(error="bad"))

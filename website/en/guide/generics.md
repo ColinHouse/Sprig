@@ -45,7 +45,7 @@ let entries: List[Entry[String, Int]] = [] # in a type, you always write them
 
 Here's how the compiler works them out:
 
-- Only the call's arguments count. The type you assign the result to, or the parameter you pass it to, never does.
+- A call uses its arguments first. A binding, return or parameter type can supply missing type arguments. Later statements cannot change them.
 - A plain number counts only when nothing else says what the type is. If `small` is an `Int32`, `lists.sorted([small, 8])` sorts `Int32` values, and the `8` becomes an `Int32` too. `lists.sorted([1, 2])` on its own sorts `Int` values.
 - `null`, `[]` and `{}` say nothing. A list or map literal with elements counts by its elements. Passed for a plain `T`, a literal counts as a whole, and only when nothing else says what `T` is: on its own, `identity([1])` gives a `MutableList[Int]`, as `let xs = [1]` does, but next to a `List[Int]` value the literal becomes a `List[Int]` too.
 - A lambda's parameter types are written, so they count as written; its body gives the result type.
@@ -57,12 +57,12 @@ After that, every argument is checked against the types the compiler found, exac
 <<< @/snippets/guide/generics_missing_args.spr
 
 ```text
-SPR-TYPE-GENERIC-ARGS-REQUIRED [TYPE] main.spr:3:22: Cannot infer type argument T of 'lists.first': argument 1 is an empty list, which says nothing about T
-  hint: Write lists.first[Type](...) with T spelled out; type arguments are inferred only from a call's arguments, never from where its result goes.
+SPR-TYPE-GENERIC-ARGS-REQUIRED [TYPE] main.spr:3:13: Cannot infer type argument T of 'lists.first': argument 1 is an empty list, which says nothing about T
+  hint: Write lists.first[Type](...) with T spelled out, or give the result a type.
 1 error(s); run 'sprig explain <code>' for details on a diagnostic code.
 ```
 
-The `String?` on the left doesn't help, so write `lists.first[String]([])`. When two arguments disagree, the same error names both, for example `T is String from argument 1 but Bool from argument 2`. If an argument simply has the wrong shape for its parameter, such as a number where a function goes, you get the usual type mismatch instead, because writing the type arguments wouldn't help.
+Write `let first: String? = lists.first([])` or `let first = lists.first[String]([])`. When two arguments disagree, the same error names both, for example `T is String from argument 1 but Bool from argument 2`. If an argument simply has the wrong shape for its parameter, such as a number where a function goes, you get the usual type mismatch instead, because writing the type arguments wouldn't help.
 
 The wrong number of type arguments is rejected with `SPR-TYPE-GENERIC-ARITY`. That includes a bare `Box` in a type position and type arguments on a type that isn't generic.
 
@@ -127,11 +127,13 @@ SPR-NUM-CONVERSION [TYPE] main.spr:6:7: Float and Float32 cannot be Map keys: Na
   hint: Rejected inside 'seen_before' with T = Float, at main.spr:3:20. Use an explicit quantized Int key or Decimal key.
 ```
 
+This also applies inside a key. For example, `sets.of([[0.5]])` fails because each list contains a `Float`. Use a stable key such as a count in milliseconds. If a list contains NaN it still compares equal to itself, but a second list with the same elements can compare unequal.
+
 The hint says where inside the generic code the type ends up, even when that's in a library such as `@std/sets.spr`. The nullable rule above works the same way: a `String?` that reaches a declaration writing `T?` is rejected at your call.
 
 ## Generic variants
 
-Variants can be generic too. A case with a payload works out its type arguments from the payload, like a constructor; a case without one, such as `Option[Int].None`, needs them written. In a `match` branch you write only the case name:
+A variant case can use the expected result, too. Write `let n: Option[Int] = Option.None` or `let n = Option[Int].None`. A `match` branch uses just the case name.
 
 <<< @/snippets/guide/generics_option.spr
 
@@ -154,4 +156,4 @@ Imported Java classes can take concrete type arguments too, such as `ArrayList[S
 
 ## Not implemented yet
 
-Inferring type arguments from the expected type, variance and user-defined capabilities don't exist yet. The full list is in [known limitations](/en/reference/language/known-limitations).
+Variance and user-defined capabilities don't exist yet. The full list is in [known limitations](/en/reference/language/known-limitations).

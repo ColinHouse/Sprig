@@ -8,6 +8,8 @@ class Task:
     let title: String
     let done: Bool
 
+conform Task to Data
+
 func data_path() -> String:
     let configured = process.environment("SPRIG_TASKS_FILE")
     if configured != null:
@@ -71,7 +73,7 @@ try:
         var found = false
         for task in tasks:
             if task.id == raw_id:
-                updated.append(Task(id=task.id, title=task.title, done=true))
+                updated.append(task.with(done=true))
                 found = true
             else:
                 updated.append(task)

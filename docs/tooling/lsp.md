@@ -76,7 +76,7 @@ server.
 | Document symbols | Classes with fields and methods, enums and variants with their cases, functions and top-level variables. |
 | Completion | After `.`: members of the value's type, a module's declarations, enum and variant cases, built-in methods and public Java members. Elsewhere: names in scope, module declarations, imports, built-ins and keywords. In a type position, it offers types and the module names that qualify them. |
 | Formatting | The output of `sprig fmt`, as one edit. A file that does not parse is left unchanged. A CRLF document (common on Windows) keeps CRLF line endings, and needs no edit when only its line endings differ from `sprig fmt`. |
-| Rename | Local variables and parameters only. See below. |
+| Rename | Local names and declarations within one project. See below. |
 | Code actions | Quick fixes: the `suggestedEdits` of the diagnostics under the cursor or selection. See below. |
 
 ## Projects and unsaved files
@@ -97,7 +97,10 @@ The compiler stops before name resolution when a file does not parse, and
 before type checking when names do not resolve. The server follows the same
 rule and does not guess:
 
-- With a syntax error, hover, definition, references and rename return nothing.
+- With a syntax error, hover, definition and references can use the last
+  checked version when the line you point at and the declaration line still
+  match. The server skips changed reference lines. Rename and quick fixes
+  always need a fresh analysis.
   The outline keeps the last version of the file that parsed. An `if`
   expression whose `else` is still missing is the exception: it is reported,
   and the file keeps every feature while the `else` is being written.
@@ -147,13 +150,28 @@ local variable still receive their correct categories. The legend includes
 `readonly` modifiers. Built-in types and members and Java types and members
 are included. Range and delta requests are not implemented.
 
+## Constructor fields
+
+Type `Point(` and request completion. Fields you have supplied are omitted.
+Required fields come first, followed by fields with defaults. Clients that
+support snippets can insert every remaining required field and tab through
+its values.
+
 ## Rename
 
 Rename works on local variables (`let`, `var`, `for`, `catch` and `match`
 bindings) and on function, method and lambda parameters. Ordinary functions
 take positional arguments, so a parameter's name never appears outside its
-function. Names that other files can use, such as functions, types, fields
-and top-level variables, are not renamed.
+function.
+
+In a `sprig.toml` project you can also rename functions, types, variants,
+enum cases, fields, methods and top-level bindings. The server scans the
+same project's files, including unopened ones, and edits constructor labels
+and qualified uses with their declaration. It refuses a partial scan (including
+one that hits the 200-file limit), a target in another package, a module
+alias or a method that implements a Java interface. External Java callers
+and projects that consume your package are outside the search. Check those
+callers before changing a public API.
 
 Before answering, the server checks the renamed text. The rename is refused if
 any use would refer to a different declaration, if another name would start
@@ -163,7 +181,12 @@ invalid identifiers are refused too.
 ## Quick fixes
 
 Some diagnostics carry `suggestedEdits`: the mechanical rewrite their hint
-describes (see [diagnostic codes](diagnostic-codes.md)). Today that is a missing
+describes (see [diagnostic codes](diagnostic-codes.md)). For example, a
+statement `match` can insert all missing cases. Each body fails with an
+assertion until you fill it in. An unused import can be removed in one
+edit. `sprig check` and the server warn only for an otherwise clean entry
+module and skip imports with top-level statements in their import graph.
+Other quick fixes cover a missing
 `@std` import, an undeclared `throws`, positional constructor arguments,
 `else if`, and the removed conversions `Int.toFloat()` and `Float.toInt()`
 (rewritten to `toFloatExact()` and `toIntExact()`).

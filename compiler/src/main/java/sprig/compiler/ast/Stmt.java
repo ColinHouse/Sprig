@@ -9,8 +9,19 @@ import sprig.compiler.types.Type;
 /** Statements. */
 public abstract class Stmt extends Node {
 
+    public static final class LocalFunction extends Stmt {
+        public final Decl.Func function;
+
+        public LocalFunction(Decl.Func function) {
+            this.function = function;
+            function.local = true;
+            span = function.span;
+        }
+    }
+
     /** {@code let x = e} / {@code var x: T = e}. */
     public static final class VarDecl extends Stmt {
+        public boolean modulePrivate;
         public final boolean mutable;
         public final String name;
         public final TypeRef typeRef; // may be null (inferred)
@@ -152,15 +163,17 @@ public abstract class Stmt extends Node {
 
         public static final class CatchClause {
             public final String name;
-            public final TypeRef typeRef;
+            public final List<TypeRef> typeRefs;
+            public List<Type> alternatives = List.of();
             public final List<Stmt> body;
             public Symbol symbol;
+            /** The type available inside the body, not necessarily a type we catch. */
             public Type caughtType;
             public Span nameSpan;
 
-            public CatchClause(String name, TypeRef typeRef, List<Stmt> body) {
+            public CatchClause(String name, List<TypeRef> typeRefs, List<Stmt> body) {
                 this.name = name;
-                this.typeRef = typeRef;
+                this.typeRefs = List.copyOf(typeRefs);
                 this.body = List.copyOf(body);
             }
         }

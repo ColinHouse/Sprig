@@ -32,6 +32,8 @@ public final class Codes {
     public static final String NAME_FORWARD_REFERENCE = "SPR-NAME-FORWARD-REFERENCE";
     public static final String NAME_NOT_A_VALUE = "SPR-NAME-NOT-A-VALUE";
     public static final String NAME_IMPORT = "SPR-NAME-IMPORT";
+    public static final String NAME_PRIVATE = "SPR-NAME-PRIVATE";
+    public static final String NAME_UNUSED_IMPORT = "SPR-NAME-UNUSED-IMPORT";
     public static final String NAME_IMPORT_CYCLE = "SPR-NAME-IMPORT-CYCLE";
 
     // TYPE
@@ -79,6 +81,7 @@ public final class Codes {
     // CALL
     public static final String CALL_NAMED_REQUIRED = "SPR-CALL-NAMED-REQUIRED";
     public static final String CALL_POSITIONAL_REQUIRED = "SPR-CALL-POSITIONAL-REQUIRED";
+    public static final String CALL_DEFAULT = "SPR-CALL-DEFAULT";
     public static final String CALL_ARITY = "SPR-CALL-ARITY";
     public static final String CALL_UNKNOWN_FIELD = "SPR-CALL-UNKNOWN-FIELD";
     public static final String CALL_MISSING_FIELD = "SPR-CALL-MISSING-FIELD";
@@ -111,6 +114,7 @@ public final class Codes {
     public static final String CLASS_ABSTRACT = "SPR-CLASS-ABSTRACT";
 
     // CONFORM (foreign JVM nominal contract)
+    public static final String CONFORM_DATA = "SPR-CONFORM-DATA";
     public static final String CONFORM_SOURCE = "SPR-CONFORM-SOURCE";
     public static final String CONFORM_TARGET = "SPR-CONFORM-TARGET";
     public static final String CONFORM_MEMBER = "SPR-CONFORM-MEMBER";

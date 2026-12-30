@@ -8,6 +8,7 @@ public enum NativeType implements Type {
     FLOAT32("Float32"),
     DECIMAL("Decimal"),
     BIGINT("BigInt"),
+    BYTES("Bytes"),
     BOOL("Bool"),
     STRING("String"),
     UNIT("Unit"),

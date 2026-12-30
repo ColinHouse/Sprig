@@ -9,10 +9,10 @@ import java.util.regex.Matcher as Matcher
 import java.util.regex.Pattern as Pattern
 import java.util.regex.PatternSyntaxException as PatternSyntaxException
 
-# Internal: the java.util.regex.Pattern behind the functions below, with a bad
+# the java.util.regex.Pattern behind the functions below, with a bad
 # pattern turned into an Error; callers use matches, find, find_all,
 # find_groups, find_all_groups, replace_all and split.
-func compiled(pattern: String) -> Pattern throws Error:
+priv func compiled(pattern: String) -> Pattern throws Error:
     try:
         let value = Pattern.compile(pattern)
         if value != null:
@@ -24,9 +24,9 @@ func compiled(pattern: String) -> Pattern throws Error:
         throw Error("invalid pattern: " + pattern)
     throw Error("host returned no pattern")
 
-# Internal: groups 1..n of the matcher's current match, null for a group that
+# groups 1..n of the matcher's current match, null for a group that
 # took no part; callers use find_groups and find_all_groups.
-func groups_of(matcher: Matcher) -> List[String?]:
+priv func groups_of(matcher: Matcher) -> List[String?]:
     let groups: MutableList[String?] = []
     var index = 1
     while index <= matcher.groupCount():
@@ -79,9 +79,9 @@ func find_all_groups(pattern: String, text: String) -> List[List[String?]] throw
             found.append(groups_of(matcher))
     return found.toList()
 
-# Internal: the Error for a replacement Java refused, with Java's reason;
+# the Error for a replacement Java refused, with Java's reason;
 # callers use replace_all.
-func invalid_replacement(replacement: String, reason: String?) -> Error:
+priv func invalid_replacement(replacement: String, reason: String?) -> Error:
     if reason != null:
         return Error("invalid replacement: " + reason)
     return Error("invalid replacement: " + replacement)

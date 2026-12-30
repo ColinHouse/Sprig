@@ -27,9 +27,19 @@ def verify(name, ok, detail=""):
 
 
 CASES = {
+    "assert-compare": (
+        'let it = 1\nlet want = 4\nassert(it + 2 == want)\n',
+        "SPR-RUNTIME-ERROR", "Uncaught Error: assertion failed: it + 2 == want\n  it + 2 = 3\n  want = 4",
+        "sprig-error", 3),
     "overflow": (
         "let big: Int = 9223372036854775807\nprint(big + 1)\n",
         "SPR-RUNTIME-EXCEPTION", "Numeric error: Int addition overflow", "checked-arithmetic", 2),
+    "bytes-index": (
+        'import "@std/bytes.spr"\nprint(bytes.from_utf8("ab").byte_at(4294967296))\n',
+        "SPR-RUNTIME-EXCEPTION", "Bytes index 4294967296 is out of bounds for length 2", "bytes-bounds", 2),
+    "bytes-slice": (
+        'import "@std/bytes.spr"\nprint(bytes.from_utf8("ab").slice(-1, 1))\n',
+        "SPR-RUNTIME-EXCEPTION", "Bytes slice [-1, 1) is out of bounds for length 2", "bytes-bounds", 2),
     "string-index": (
         'print("abc"[10])\n',
         "SPR-RUNTIME-EXCEPTION", "String index 10 is out of bounds; the string has 3 code points",

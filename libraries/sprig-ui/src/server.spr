@@ -1,0 +1,148 @@
+import "./components.spr" as ui
+import "./render.spr" as render
+import "./assets.spr" as assets
+import "@web/web.spr" as web
+import "@std/concurrent.spr" as concurrent
+import "@std/random.spr" as random
+
+priv generic Model, Message:
+    class Page:
+        let state: Model
+        let html: String
+        let actions: List[fn(ui.Fields) -> Message]
+        let revision: String
+
+priv generic Model, Message:
+    class Session:
+        let id: String
+        var page: Page[Model, Message]
+
+priv func cookie(request: web.Request, key: String) -> String:
+    let header = request.header("Cookie")
+    if header != null:
+        for part in header.split(";"):
+            let pair = part.trim().split("=")
+            if pair.size() == 2 and pair[0] == key:
+                return pair[1]
+    return ""
+
+priv func refused() -> web.Response:
+    return web.text("Only this local page can submit an action.", 403)
+
+priv func origin_ok(request: web.Request, port: Int) -> Bool:
+    let host = "127.0.0.1:" + port
+    let origin = request.header("Origin")
+    return request.header("Host") == host and (origin == null or origin == "http://" + host)
+
+priv func stylesheet(css: String) -> web.Response:
+    return web.Response(status=200, content_type="text/css; charset=utf-8", body=assets.styles + "\n" + css)
+
+priv func script() -> web.Response:
+    return web.Response(status=200, content_type="text/javascript; charset=utf-8", body=assets.client)
+
+# A loopback application. Each browser starts with its own model. The latest
+# page owns its event handlers. Duplicate submissions cannot run one twice.
+generic Model, Message:
+    class App:
+        let title: String
+        let initial: fn() -> Model
+        let update: fn(Model, Message) -> Model
+        let view: fn(Model, ui.View[Message]) -> ui.Node
+        let css: String = ""
+        let max_body_bytes: Int = 1048576
+        priv let clients: MutableList[Session[Model, Message]] = []
+        priv let guard: concurrent.Lock = concurrent.lock()
+        priv var listener: web.App? = null
+
+        # Bind callback indexes to one immutable rendering.
+        priv func page(state: Model, revision: String) -> Page[Model, Message]:
+            let events = ui.View[Message]()
+            let tree = view(state, events)
+            return Page(state=state, html=render.document(title, tree, revision), actions=events.actions.toList(), revision=revision)
+
+        # Find a session without treating a client value as a new id.
+        priv func session(id: String) -> Session[Model, Message]?:
+            for item in clients:
+                if item.id == id:
+                    return item
+            return null
+
+        # Keep at most eight browser sessions in memory.
+        priv func show(key: String, id: String, fresh: String, revision: String) -> web.Response:
+            let known = session(id)
+            let active = if known != null:
+                known
+            else:
+                Session(id=fresh, page=page(initial(), revision))
+            if known == null:
+                if clients.size() >= 8:
+                    clients.removeAt(0)
+                clients.append(active)
+            let html = web.Response(status=200, content_type="text/html; charset=utf-8", body=active.page.html)
+            let response = html.with_header("Cache-Control", "no-store").with_header("Referrer-Policy", "same-origin").with_header("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+            if known != null:
+                return response
+            return response.with_header("Set-Cookie", key + "=" + fresh + "; HttpOnly; SameSite=Strict; Path=/")
+
+        # Validate the page before invoking any application callback.
+        priv func dispatch(id: String, revision: String, action: Int, fields: ui.Fields, next: String) -> web.Response:
+            let client = session(id)
+            if client == null:
+                return refused()
+            let old = client.page
+            if revision != old.revision:
+                return web.text("This page has changed. Reload it before submitting again.", 409)
+            if action < 0 or action >= old.actions.size():
+                return web.text("Unknown action", 400)
+            let decode = old.actions[action]
+            let model = update(old.state, decode(fields))
+            client.page = page(model, next)
+            return web.text("", 303).with_header("Location", "/").with_header("Cache-Control", "no-store")
+
+        # Only loopback requests for this instance enter the view.
+        priv func receive(app: web.App, request: web.Request) -> web.Response throws Error:
+            let port = app.port()
+            if not origin_ok(request, port):
+                return refused()
+            let key = "sprig_ui_" + port
+            let id = cookie(request, key)
+            let next = random.uuid()
+            if request.method == "GET":
+                let fresh = random.uuid()
+                return concurrent.locked(guard, fn() => show(key, id, fresh, next))
+            let revision = request.path_param("revision")
+            let action = request.path_param("action")
+            if revision == null or action == null:
+                return refused()
+            let index = action.toIntOrNull()
+            if index == null:
+                return web.text("Unknown action", 400)
+            let fields = ui.Fields(values=request.form())
+            return concurrent.locked(guard, fn() => dispatch(id, revision, index, fields, next))
+
+        # Listen on 127.0.0.1. Port zero asks the OS for an unused port.
+        # Returns the bound port. Call stop() when you finish.
+        func start(port: Int = 0) -> Int throws Error:
+            if listener != null:
+                throw Error("UI is already running")
+            let app = web.App(title=title, serve_docs=false, max_body_bytes=max_body_bytes)
+            app.get("/", fn(req: web.Request) => receive(app, req))
+            app.post("/event/{revision}/{action}", fn(req: web.Request) => receive(app, req))
+            app.get("/ui.css", fn(req: web.Request) => stylesheet(css))
+            app.get("/ui.js", fn(req: web.Request) => script())
+            app.run(port)
+            listener = app
+            return app.port()
+
+        # Stop accepting requests and discard the browser sessions.
+        func stop() -> Unit:
+            let current = listener
+            if current != null:
+                current.stop()
+                listener = null
+                clients.clear()
+
+# Build a local application. Each browser gets a fresh initial model.
+generic Model, Message:
+    func app(title: String, initial: fn() -> Model, update: fn(Model, Message) -> Model, view: fn(Model, ui.View[Message]) -> ui.Node, css: String = "", max_body_bytes: Int = 1048576) -> App[Model, Message]:
+        return App[Model, Message](title=title, initial=initial, update=update, view=view, css=css, max_body_bytes=max_body_bytes)

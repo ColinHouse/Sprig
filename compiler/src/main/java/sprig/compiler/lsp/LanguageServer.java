@@ -36,6 +36,7 @@ import sprig.compiler.lsp.SymbolIndex.Target;
 import sprig.compiler.project.Project;
 import sprig.compiler.sem.ImportNames;
 import sprig.compiler.tooling.Catalog;
+import sprig.compiler.tooling.JsonReader;
 import sprig.compiler.tooling.ToolJson;
 
 /**
@@ -63,6 +64,7 @@ public final class LanguageServer {
         int version;
         TextLines lines;
         Analysis analysis;
+        Analysis lastChecked;
         long analyzedGeneration = -1;
         /** The last version of this document that parsed, for the outline and completion fallback. */
         Module outline;
@@ -94,6 +96,7 @@ public final class LanguageServer {
     private boolean initialized;
     private boolean shutdown;
     private boolean prepareRename;
+    private boolean snippetSupport;
     /** Whether the client takes CodeAction literals; a quick fix is an edit, which a bare Command cannot carry. */
     private boolean codeActionLiterals;
     private Integer exitCode;
@@ -183,8 +186,8 @@ public final class LanguageServer {
     private void dispatch(String body) {
         Map<String, Object> message;
         try {
-            message = Json.object(Json.parse(body));
-        } catch (Json.ParseException e) {
+            message = Json.object(JsonReader.parse(body));
+        } catch (JsonReader.ParseException e) {
             sendError(null, -32700, "Parse error: " + e.getMessage());
             return;
         }
@@ -325,6 +328,7 @@ public final class LanguageServer {
     private Map<String, Object> initialize(Map<String, Object> params) {
         initialized = true;
         Map<String, Object> textDocument = Json.object(Json.object(params, "capabilities"), "textDocument");
+        snippetSupport = Json.bool(Json.object(Json.object(textDocument, "completion"), "completionItem"), "snippetSupport");
         prepareRename = Json.bool(Json.object(textDocument, "rename"), "prepareSupport");
         codeActionLiterals = Json.object(Json.object(textDocument, "codeAction"), "codeActionLiteralSupport") != null;
         Map<String, Object> sync = new LinkedHashMap<>();
@@ -458,6 +462,7 @@ public final class LanguageServer {
         if (module != null && parsed(analysis, document)) {
             document.outline = module;
             document.outlineLines = document.lines;
+            if (analysis.checked()) document.lastChecked = analysis;
         }
         pending.remove(document.path);
         publish(document, analysis);
@@ -622,12 +627,34 @@ public final class LanguageServer {
         return Map.of("data", document == null ? List.of() : SemanticTokens.full(analysis(document), document.path));
     }
 
+    /** A stale index may answer navigation only, never edits. Keep the
+     * exact line number and text of both the use and its declaration. */
+    private Analysis navigation(Document document, Map<String, Object> params) {
+        Analysis live = analysis(document);
+        Analysis last = document.lastChecked;
+        if (last == null || live == last || parsed(live, document)) return live;
+        int line = Json.integer(Json.object(params, "position"), "line", 0);
+        if (!unchanged(last, live, document.path, line)) return live;
+        Occurrence site = occurrenceAt(document, last, params);
+        if (site == null) return live;
+        if (site.target != null && site.target.nameSpan != null
+                && !unchanged(last, live, site.target.path, site.target.nameSpan.startLine)) return live;
+        return last;
+    }
+
+    private static boolean unchanged(Analysis snapshot, Analysis current, Path path, int line) {
+        TextLines old = snapshot.text(path);
+        TextLines live = current.text(path);
+        return line >= 0 && line < old.lineCount() && line < live.lineCount()
+                && old.line(line).equals(live.line(line));
+    }
+
     private Map<String, Object> hover(Map<String, Object> params) {
         Document document = document(params);
         if (document == null) {
             return null;
         }
-        Analysis analysis = analysis(document);
+        Analysis analysis = navigation(document, params);
         Occurrence occurrence = occurrenceAt(document, analysis, params);
         if (occurrence == null) {
             return null;
@@ -643,7 +670,7 @@ public final class LanguageServer {
         if (document == null) {
             return null;
         }
-        Analysis analysis = analysis(document);
+        Analysis analysis = navigation(document, params);
         Occurrence occurrence = occurrenceAt(document, analysis, params);
         if (occurrence == null || occurrence.target == null) {
             return null;
@@ -660,7 +687,7 @@ public final class LanguageServer {
         if (document == null) {
             return null;
         }
-        Analysis analysis = analysis(document);
+        Analysis analysis = navigation(document, params);
         Occurrence occurrence = occurrenceAt(document, analysis, params);
         if (occurrence == null || occurrence.target == null) {
             return List.of();
@@ -670,11 +697,12 @@ public final class LanguageServer {
         List<Analysis> analyses = new ArrayList<>();
         analyses.add(analysis);
         if (!target.local()) {
-            analyses.addAll(otherAnalyses(document, target.name));
+            analyses.addAll(otherAnalyses(document, target.name, false));
         }
         Map<String, Map<String, Object>> locations = new LinkedHashMap<>();
         for (Analysis other : analyses) {
             for (Occurrence found : other.index().occurrencesOf(target.key())) {
+                if (analysis != document.analysis && !unchanged(other, document.analysis, found.path, found.span.startLine)) continue;
                 if (found.declaration && !includeDeclaration) {
                     continue;
                 }
@@ -689,22 +717,23 @@ public final class LanguageServer {
      * Other places that can refer to a non-local declaration: open documents,
      * and the files of the same project that mention the name.
      */
-    private List<Analysis> otherAnalyses(Document document, String name) {
+    private List<Analysis> otherAnalyses(Document document, String name, boolean rename) {
         List<Analysis> out = new ArrayList<>();
         Set<Path> seen = new HashSet<>();
         seen.add(document.path);
-        for (Document other : new ArrayList<>(documents.values())) {
-            if (seen.add(other.path)) {
-                out.add(analysis(other));
-            }
-        }
         Path manifest = Project.findManifest(document.path.getParent());
+        Pattern word = Pattern.compile("\\b" + Pattern.quote(name) + "\\b");
+        for (Document other : new ArrayList<>(documents.values())) {
+            if (!seen.add(other.path)) continue;
+            if (rename && (!manifest.equals(Project.findManifest(other.path.getParent()))
+                    || !word.matcher(other.lines.text).find())) continue;
+            out.add(analysis(other));
+        }
         if (manifest == null) {
             return out;
         }
-        Pattern word = Pattern.compile("\\b" + Pattern.quote(name) + "\\b");
         Map<Path, String> overlays = overlays();
-        for (Path file : projectSources(manifest.getParent())) {
+        for (Path file : projectSources(manifest.getParent(), rename)) {
             if (!seen.add(file) || !manifest.equals(Project.findManifest(file.getParent()))) {
                 continue;
             }
@@ -713,9 +742,12 @@ public final class LanguageServer {
                     continue;
                 }
             } catch (IOException | RuntimeException e) {
+                if (rename) throw new RequestFailure(REQUEST_FAILED, "Cannot read " + file + " to verify this rename.");
                 continue;
             }
             if (out.size() >= MAX_REFERENCE_FILES) {
+                if (rename) throw new RequestFailure(REQUEST_FAILED,
+                        "Rename would be incomplete at the " + MAX_REFERENCE_FILES + "-file analysis limit.");
                 notify("window/showMessage", Map.of("type", 2, "message",
                         "Sprig: Find References is incomplete; the search reached its "
                                 + MAX_REFERENCE_FILES + "-file analysis limit. Some matching files were not checked."));
@@ -726,7 +758,7 @@ public final class LanguageServer {
         return out;
     }
 
-    private static List<Path> projectSources(Path root) {
+    private static List<Path> projectSources(Path root, boolean rename) {
         List<Path> out = new ArrayList<>();
         try {
             Files.walkFileTree(root, new SimpleFileVisitor<>() {
@@ -748,11 +780,13 @@ public final class LanguageServer {
                 }
 
                 @Override
-                public FileVisitResult visitFileFailed(Path file, IOException e) {
+                public FileVisitResult visitFileFailed(Path file, IOException e) throws IOException {
+                    if (rename) throw e;
                     return FileVisitResult.CONTINUE;
                 }
             });
         } catch (IOException e) {
+            if (rename) throw new RequestFailure(REQUEST_FAILED, "Cannot read the whole project to verify this rename.");
             return out;
         }
         out.sort(Comparator.naturalOrder());
@@ -777,7 +811,7 @@ public final class LanguageServer {
         int line = Json.integer(position, "line", 0);
         int character = Json.integer(position, "character", 0);
         List<Map<String, Object>> items = Completion.complete(document.path, document.lines, line, character,
-                document.outline, text -> analyzer.analyze(document.path, overlaysWith(document.path, text)));
+                document.outline, snippetSupport, text -> analyzer.analyze(document.path, overlaysWith(document.path, text)));
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("isIncomplete", false);
         result.put("items", items);
@@ -933,25 +967,11 @@ public final class LanguageServer {
             return null;
         }
         Target target = occurrence.target;
-        List<Occurrence> sites = new ArrayList<>(before.index().occurrencesOf(target.key()));
-        sites.removeIf(site -> !site.path.equals(document.path));
-        sites.sort(Comparator.<Occurrence>comparingInt(site -> site.span.startLine)
-                .thenComparingInt(site -> site.span.startColumn));
-        Map<String, Object> changes = new LinkedHashMap<>();
-        if (newName.equals(target.name)) {
-            return Map.of("changes", changes);
-        }
-        verifyRename(document, before, target, sites, newName);
-        TextLines lines = before.text(document.path);
-        List<Map<String, Object>> edits = new ArrayList<>();
-        for (Occurrence site : sites) {
-            Map<String, Object> edit = new LinkedHashMap<>();
-            edit.put("range", lines.range(site.span));
-            edit.put("newText", newName);
-            edits.add(edit);
-        }
-        changes.put(document.uri, edits);
-        return Map.of("changes", changes);
+        if (newName.equals(target.name)) return Map.of("changes", Map.of());
+        List<Analysis> roots = new ArrayList<>();
+        roots.add(before);
+        if (!target.local()) roots.addAll(otherAnalyses(document, target.name, true));
+        return verifiedEdits(roots, target, newName);
     }
 
     private Occurrence renameable(Document document, Analysis analysis, Map<String, Object> params) {
@@ -959,9 +979,15 @@ public final class LanguageServer {
         if (occurrence == null || occurrence.target == null) {
             return null;
         }
-        if (!occurrence.target.local()) {
-            throw new RequestFailure(REQUEST_FAILED, "Only local variables and parameters can be renamed; '"
-                    + occurrence.target.name + "' can be used from other files.");
+        Target target = occurrence.target;
+        if (!target.local()) {
+            Path manifest = Project.findManifest(document.path.getParent());
+            if (manifest == null) throw new RequestFailure(REQUEST_FAILED,
+                    "Only local variables and parameters can be renamed outside a project.");
+            if (target.kind == SymbolIndex.Kind.MODULE || !manifest.equals(Project.findManifest(target.path.getParent())))
+                throw new RequestFailure(REQUEST_FAILED, "Choose a declaration in this project, outside its dependencies.");
+            if (target.node instanceof Decl.Func method && method.foreignBoundary)
+                throw new RequestFailure(REQUEST_FAILED, "This method implements a Java method and cannot be renamed.");
         }
         if (!analysis.resolved()) {
             throw new RequestFailure(REQUEST_FAILED,
@@ -970,57 +996,83 @@ public final class LanguageServer {
         return occurrence;
     }
 
-    /**
-     * Checks the renamed text before answering: the same uses must refer to
-     * the renamed declaration, nothing else may start referring to it, and no
-     * new error may appear.
-     */
-    private void verifyRename(Document document, Analysis before, Target target, List<Occurrence> sites,
-                              String newName) {
-        TextLines lines = before.text(document.path);
-        StringBuilder text = new StringBuilder(lines.text);
-        for (int i = sites.size() - 1; i >= 0; i--) {
-            Span span = sites.get(i).span;
-            int from = lines.offset(span.startLine, lines.utf16(span.startLine, span.startColumn));
-            text.replace(from, from + target.name.length(), newName);
+    private record NameSite(Path path, int line, int column) {
+        static NameSite of(Occurrence site) {
+            return new NameSite(site.path, site.span.startLine, site.span.startColumn);
         }
-        int delta = newName.length() - target.name.length();
-        Set<String> expected = new HashSet<>();
-        int[] declaration = null;
-        Map<Integer, Integer> shifts = new HashMap<>();
-        for (Occurrence site : sites) {
-            int line = site.span.startLine;
-            int shift = shifts.getOrDefault(line, 0);
-            int column = site.span.startColumn + shift;
-            expected.add(line + ":" + column);
-            if (site.declaration) {
-                declaration = new int[] {line, column};
-            }
-            shifts.put(line, shift + delta);
-        }
+    }
+
+    /** Several roots can import the same module. Deduplicate by source position,
+     * then check every root with all the edits applied at once. No partial edits. */
+    private Map<String, Object> verifiedEdits(List<Analysis> roots, Target target, String newName) {
         String refusal = "Renaming '" + target.name + "' to '" + newName + "' would change what other names refer to.";
-        if (declaration == null) {
-            throw new RequestFailure(REQUEST_FAILED, refusal);
+        Map<Path, TextLines> texts = new LinkedHashMap<>();
+        Map<Path, List<Occurrence>> files = new LinkedHashMap<>();
+        Set<NameSite> seen = new HashSet<>();
+        Path manifest = Project.findManifest(target.path.getParent());
+        for (Analysis root : roots) {
+            if (!root.resolved() || !target.local() && errors(root) != 0 && root.module(target.path) != null)
+                throw new RequestFailure(REQUEST_FAILED, "Fix the errors in " + root.root.getFileName() + " before renaming.");
+            for (Occurrence site : root.index().occurrencesOf(target.key())) {
+                if (!target.local() && (!manifest.equals(Project.findManifest(site.path.getParent()))
+                        || Files.isSymbolicLink(site.path)))
+                    throw new RequestFailure(REQUEST_FAILED, "Rename would leave the project.");
+                TextLines text = texts.computeIfAbsent(site.path, root::text);
+                Module module = root.module(site.path);
+                if (module == null || !text.text.equals(module.source))
+                    throw new RequestFailure(REQUEST_FAILED, "A file changed during the rename. Try again.");
+                if (seen.add(NameSite.of(site))) files.computeIfAbsent(site.path, k -> new ArrayList<>()).add(site);
+            }
         }
-        Analysis after = analyzer.analyze(document.path, overlaysWith(document.path, text.toString()));
-        if (!after.resolved()) {
-            throw new RequestFailure(REQUEST_FAILED, newError(before, after, newName));
+        Map<Path, String> edited = overlays();
+        Map<String, Object> changes = new LinkedHashMap<>();
+        Set<NameSite> expected = new HashSet<>();
+        NameSite declaration = null;
+        int delta = newName.length() - target.name.length();
+        for (var entry : files.entrySet()) {
+            Path path = entry.getKey();
+            TextLines lines = texts.get(path);
+            List<Occurrence> sites = entry.getValue();
+            sites.sort(Comparator.<Occurrence>comparingInt(s -> s.span.startLine).thenComparingInt(s -> s.span.startColumn));
+            List<Map<String, Object>> edits = new ArrayList<>();
+            StringBuilder replacement = new StringBuilder();
+            int previous = 0, line = -1, shift = 0;
+            for (Occurrence site : sites) {
+                Span span = site.span;
+                if (line != span.startLine) { line = span.startLine; shift = 0; }
+                int from = lines.offset(line, lines.utf16(line, span.startColumn));
+                int to = lines.offset(span.endLine, lines.utf16(span.endLine, span.endColumn));
+                if (from < previous || !lines.text.substring(from, to).equals(target.name))
+                    throw new RequestFailure(REQUEST_FAILED, refusal);
+                replacement.append(lines.text, previous, from).append(newName);
+                previous = to;
+                edits.add(Map.of("range", lines.range(span), "newText", newName));
+                NameSite point = new NameSite(path, line, span.startColumn + shift);
+                if (site.declaration) declaration = point;
+                expected.add(point);
+                shift += delta;
+            }
+            changes.put(uriOf(path), edits);
+            edited.put(path, replacement.append(lines.text, previous, lines.text.length()).toString());
         }
-        Occurrence renamed = after.index().at(document.path, declaration[0], declaration[1]);
-        if (renamed == null || renamed.target == null || !renamed.target.name.equals(newName)) {
-            throw new RequestFailure(REQUEST_FAILED, refusal);
+        if (declaration == null) throw new RequestFailure(REQUEST_FAILED, refusal);
+        Set<NameSite> actual = new HashSet<>();
+        String introduced = null;
+        for (Analysis before : roots) {
+            if (before.module(target.path) == null) continue;
+            Analysis after = analyzer.analyze(before.root, edited);
+            if (!after.resolved())
+                throw new RequestFailure(REQUEST_FAILED, newError(before, after, newName));
+            if (errors(after) > errors(before)) introduced = newError(before, after, newName);
+            Occurrence renamed = after.index().at(declaration.path, declaration.line, declaration.column);
+            if (renamed == null || !renamed.declaration || renamed.target == null
+                    || renamed.target.kind != target.kind || !renamed.target.name.equals(newName))
+                throw new RequestFailure(REQUEST_FAILED, refusal);
+            for (Occurrence found : after.index().occurrencesOf(renamed.target.key())) actual.add(NameSite.of(found));
         }
-        Set<String> actual = new HashSet<>();
-        for (Occurrence found : after.index().occurrencesOf(renamed.target.key())) {
-            actual.add(found.path.equals(document.path)
-                    ? found.span.startLine + ":" + found.span.startColumn : found.path.toString());
-        }
-        if (!actual.equals(expected)) {
-            throw new RequestFailure(REQUEST_FAILED, refusal);
-        }
-        if (errors(after) > errors(before)) {
-            throw new RequestFailure(REQUEST_FAILED, newError(before, after, newName));
-        }
+        if (!actual.equals(expected)) throw new RequestFailure(REQUEST_FAILED, refusal);
+        if (introduced != null) throw new RequestFailure(REQUEST_FAILED, introduced);
+        return Map.of("changes", changes);
     }
 
     private static int errors(Analysis analysis) {

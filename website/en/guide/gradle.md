@@ -93,11 +93,11 @@ The first time Java calls one of a module's functions, or makes an object of one
 Three things to keep in mind:
 
 - **If a top-level statement fails, that first call is what fails.** An unchecked failure such as Sprig's `Error` reaches Java as it is. A checked Java exception arrives as an `IllegalStateException` with the original as its cause. The statements don't run a second time, so treat it as fatal.
-- **Make the first call before other threads use the code.** The statements run once, on the thread that makes the first call. A call from another thread during that time doesn't wait for them, and it may read a variable that has no value yet. Once they've finished, a call from any thread sees every variable. A framework's initializer, such as Fabric's `ModInitializer`, is the right place for the first call.
+- **Other Java callers wait for startup.** When two threads call a module for the first time, one runs the top-level statements. The other waits for success or gets a `SprigInitializationError` with the original cause. Sprig tasks you start there can call back into the module. Avoid waiting there for an unrelated Java thread that calls back into it. Each would be waiting for the other.
 - **Don't read a top-level variable's field from Java**, such as `$M_store.names`. Reading a field doesn't run the statements, so before the first call it's still `null`. Read it through a function.
 
 ::: tip This describes the `main` branch
-SDK v0.9.0-beta.1 and earlier don't do this: when Java calls a function directly, the top-level statements haven't run, and top-level variables are `null` or `0`. With one of those versions, call `$init()` on the module's class once before the first call, for example `sprig.user.ordinary_project.$M_store.$init()` (it declares `throws Exception`).
+On v0.10.0-beta.1 finish the first call before other threads enter. On v0.9.0-beta.1 and earlier, call the generated module's `$init()` yourself before calling its functions from Java.
 :::
 
 The [`dev.sprig` plugin guide](https://github.com/ColinHouse/Sprig/blob/main/libraries/sprig-gradle/README.md) covers the remaining options, compatibility and every task in detail. The plugin saves you from writing the same build setup in every project. It doesn't replace Gradle, Loom or Java, and it says nothing about whether Sprig is more productive than Java.

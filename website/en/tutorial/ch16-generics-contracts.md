@@ -38,7 +38,7 @@ Line by line:
 - `generic K, V:` takes two or more parameters; `Entry` keys by `K` and stores a `V`, which reads naturally as a key-value entry.
 - `Box(value=42)` writes no `[Int]`. The compiler **infers** from the arguments: `42` is an `Int`, so `T = Int` and `box` is a `Box[Int]`. The same happens for the generic function `identity`.
 - `Box[String](value="x")` writes the type argument out, and the written form wins. It is **all or nothing**: for `generic K, V` you cannot write half of `Entry`'s arguments.
-- Inference looks **only at the call's arguments**, never at "where the value goes": not the assignment target, not the `return` type, not the enclosing call's expectation. Type positions (`let box: Box[Int]`) always write their arguments.
+- Sprig starts with the arguments. If a type is still missing, the immediate result can supply it. In `let first: Int? = lists.first([])`, the return type `T?` matches `Int?`, so `T` is `Int`.
 
 | Call | Inferred type arguments | Resulting type |
 |---|---|---|
@@ -54,7 +54,7 @@ Cases inference cannot handle are common: `[]`, `{}` and `null` "say nothing".
 
 ```text
 SPR-TYPE-GENERIC-ARGS-REQUIRED [TYPE] main.spr:5:7: Cannot infer type argument T of 'pair': argument 1 is an empty list, which says nothing about T
-  hint: Write pair[Type](...) with T spelled out; type arguments are inferred only from a call's arguments, never from where its result goes.
+  hint: Write pair[Type](...) with T spelled out, or give the result a type.
 ```
 
 Both arguments are `[]`, so neither can say what `T` is. The code name says "generic arguments required" and the hint shows the fix: `pair[Int]([], [])` (with whatever element type you meant). If a `List[Int]` value is nearby, an ordinary list literal becomes a `List[Int]` with it, and no explicit argument is needed.
@@ -70,7 +70,7 @@ SPR-TYPE-GENERIC-ARITY [TYPE] main.spr:5:10: Type 'Box' requires exactly 1 type 
 `Box` declares one `T`, but got `[String, Int]`. When reading this error, look at the "requires exactly N" number and count the parameters on the `generic` line.
 
 ::: tip Coming from another language?
-`generic T: class Box` is Java's `class Box<T>` or C#'s `class Box<T>`; usage is similar, but Sprig's inference is more restrained: it never looks at the expected type (no Java 8 target typing), and generic types are **invariant** — `Box[MutableList[Int]]` does not work as `Box[List[Int]]`, and `List[Int]` and `List[String]` have no subtype relationship.
+Sprig generics are **invariant**. You cannot pass a `Box[MutableList[Int]]` where a `Box[List[Int]]` is expected.
 :::
 
 ## 16.2 What a bare `T` can do
@@ -106,7 +106,7 @@ false
 
 | Capability | Allows | Satisfied by |
 |---|---|---|
-| `Equatable` | `==`, `!=` | every type (classes by identity, variants by contents, as always) |
+| `Equatable` | `==`, `!=` | every type (ordinary classes by identity, Data classes and variants by contents) |
 | `Comparable` | `<`, `<=`, `>`, `>=`, sorting | `Int`, `Int32`, `Float`, `Float32`, `Decimal`, `BigInt`, `String` |
 
 ### Deliberate mistake: forgetting `requires`
@@ -145,7 +145,7 @@ kiwi
 
 - A variant inside `generic T:` may use `T`. This one uses the expanded form: after `Some:` comes an indented `value: T`; `None:` has no fields. Chapter 12's compact form (`Some(value: T)`) works here too; the expanded form reads better once there are several fields.
 - Construction works as for any variant: `Option.Some(value=42)`. `T` is inferred from `42` as `Int`.
-- `Option[Int].None` **has no payload to infer from**, so its type argument must be written. `read` has a concrete result type, and `match` covers both cases exhaustively, as in chapter 12.
+- You can write `let n: Option[Int] = Option.None`. Without the annotation, write `let n = Option[Int].None`.
 - `Option.Some(value="kiwi")` infers `Option[String]`, so `kiwi.value` is a `String`.
 
 Like generic classes, a generic variant is checked again with the concrete types at every use; `match` remains exhaustive.
@@ -219,7 +219,7 @@ A contract is like a Java or C# interface, with differences: no default methods,
 ## 16.5 Summary
 
 - A single class, variant or function inside `generic T:` (or `generic K, V:`) may use the type parameters.
-- Calls usually infer `[T]` from their arguments; type positions and payloadless cases such as `None` must write it; inference never uses the expected type, and `[]`/`{}`/`null` give it no information.
+- Arguments fix types first. A typed binding, return or parameter can fill in missing types. If neither gives you a type, write it explicitly.
 - A bare `T` has no operators; `requires T: Comparable` / `Equatable` is the body's first statement and is checked at every call.
 - Generic variants accept the expanded or compact case form; a payloadless case writes `[T]`.
 - A contract class has method signatures only; `conform C to Contract` declares conformance; without it there is no relationship; a contract cannot be constructed, is not a capability and cannot be generic.
@@ -268,7 +268,7 @@ Good day, Bo
 
 **Exercise 4 (hard)** Copy the `Option` variant and add `unwrap_or(option: Option[Int], fallback: Int) -> Int`: return the value for `Some` and `fallback` for `None`. Call it with `Some(value=7)` and `Option[Int].None`.
 
-Hint: constructing `Some` infers `T` from `7`; `None` has no payload and writes `Option[Int].None`; `match` handles both cases.
+Hint: try `unwrap_or(Option.None, 5)`. The first parameter supplies `Option[Int]`. Handle both cases in `match`.
 
 ::: details Answer
 <<< @/snippets/book/ch16_ex4.spr

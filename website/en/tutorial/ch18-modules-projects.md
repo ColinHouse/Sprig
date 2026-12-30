@@ -40,7 +40,7 @@ Line by line:
 - `print(math.pi_approx)` reads a top-level `let` binding the same way. The `math.` part is required; writing `pi_approx` alone is not something the compiler knows.
 - The other two lines, `49` and `3.14159`, are simply the return value and the binding printed out.
 
-A module has no `private`: every top-level function, class and `let` binding in an imported file is visible. To hide something, put it in another file that nobody imports.
+Use `priv` to keep a name in this file. With `priv var count = 0`, a function in the same file can change `count`. Another file cannot read it, write it or re-export it, even from a test. For a generic helper write `priv generic T:`.
 
 ### Top-level statements run once
 
@@ -105,7 +105,7 @@ SPR-NAME-UNRESOLVED [NAME] main.spr:4:7: Unresolved name 'square'
 
 ## 18.2 export: a facade for others
 
-A module may have many top-level names but only a few meant for outsiders. Sprig does not hide the rest; instead you write a **facade module** that re-exports just the names you want to publish. Everyone else imports the facade and sees only those names.
+Suppose two modules have public functions you often use together. Write a **facade module** that re-exports just those names. Callers can import the facade once.
 
 `math_module.spr`:
 
@@ -142,7 +142,7 @@ This time `SPR-NAME-UNRESOLVED` adds `Module 'facade' has no member 'pi_approx'`
 
 ::: tip Coming from another language?
 
-Java's `public` modifier opens a window on a member; Sprig is the other way round: everything is public by default, and you narrow the surface with an extra facade file that lists the usable names. That resembles a package's `__init__.py` or a barrel `index.js` re-exporting submodules.
+A facade lets your users import several public names from one place. Use `priv` when a helper must stay inside its own file.
 
 :::
 

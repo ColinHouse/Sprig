@@ -26,18 +26,21 @@ def main():
                            cwd=ROOT / "grammar", check=True)
         sources = sorted(build.glob("*.java")) + sorted((ROOT / "tests/grammar/fixtures").glob("*.java"))
         subprocess.run(["javac", "-cp", str(antlr), "-d", str(build), *map(str, sources)], check=True)
-        count = 0
-        for category in ("positive", "negative"):
-            for source in sorted((ROOT / "tests/syntax" / category).glob("*.spr")):
-                result = subprocess.run(["java", "-cp", os.pathsep.join((str(build), str(antlr))),
-                                         "ParseSmoke", str(source)], capture_output=True, text=True)
-                # A negative fixture the grammar accepts on purpose is rejected by the
-                # AST builder instead (sprig check --syntax-only still fails on it).
-                accepted = category == "positive" or source.name in GRAMMAR_ACCEPTS
-                if (result.returncode == 0) != accepted:
-                    raise AssertionError(f"{category}: {source.name}\n{result.stdout}{result.stderr}")
-                count += 1
-    print(f"GRAMMAR CASES PASS: {count} (syntax only; not type/runtime tests)")
+        fixtures = [(category, source) for category in ("positive", "negative")
+                    for source in sorted((ROOT / "tests/syntax" / category).glob("*.spr"))]
+        # One parser per input but one JVM for the corpus. Keep the expectation
+        # here, independent of the reference lexer and parser.
+        result = subprocess.run(["java", "-Xlog:disable", "-Xlog:all=warning:stderr",
+                                 "-XX:+DisplayVMOutputToStderr", "-cp", os.pathsep.join((str(build), str(antlr))),
+                                 "ParseSmoke", "--batch"], check=True, capture_output=True, text=True,
+                                encoding="utf-8", input="".join(str(path) + "\n" for _, path in fixtures))
+        for (category, source), status in zip(fixtures, result.stdout.splitlines(), strict=True):
+            # A negative fixture the grammar accepts on purpose is rejected by the
+            # AST builder instead (sprig check --syntax-only still fails on it).
+            accepted = category == "positive" or source.name in GRAMMAR_ACCEPTS
+            if status != ("accept" if accepted else "reject"):
+                raise AssertionError(f"{category}: {source.name}: {status}\n{result.stderr}")
+    print(f"GRAMMAR CASES PASS: {len(fixtures)} (syntax only; not type/runtime tests)")
     return 0
 
 

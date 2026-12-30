@@ -109,6 +109,10 @@ final class Describe {
         return "generic " + String.join(", ", func.typeParams) + ":\n    " + line;
     }
 
+    static String parameter(Decl.Param param) {
+        return param.name + ": " + param.typeRef.display() + (param.defaultExpr == null ? "" : " = ...");
+    }
+
     static String functionLine(Decl.Func func) {
         StringBuilder out = new StringBuilder("func ").append(func.name).append('(');
         for (int i = 0; i < func.params.size(); i++) {
@@ -116,7 +120,7 @@ final class Describe {
             if (i > 0) {
                 out.append(", ");
             }
-            out.append(param.name).append(": ").append(param.typeRef.display());
+            out.append(parameter(param));
         }
         out.append(')');
         if (func.returnTypeRef != null) {
@@ -141,13 +145,14 @@ final class Describe {
         out.append(indent).append("class ").append(decl.name).append(':');
         int shown = 0;
         for (Decl.Field field : decl.fields) {
+            if (field.modulePrivate) continue;
             if (shown++ == MAX_MEMBERS) {
                 out.append('\n').append(indent).append("    # ...");
                 break;
             }
             out.append('\n').append(indent).append("    ").append(field(field));
         }
-        if (decl.fields.isEmpty()) {
+        if (shown == 0) {
             out.append('\n').append(indent).append("    pass");
         }
         return out.toString();
@@ -206,7 +211,7 @@ final class Describe {
             return binding(varDecl, target);
         }
         if (target.node instanceof Stmt.Try.CatchClause clause) {
-            return target.name + typeSuffix(target, clause.typeRef);
+            return target.name + typeSuffix(target, clause.typeRefs.size() == 1 ? clause.typeRefs.get(0) : null);
         }
         return target.name + typeSuffix(target, null);
     }

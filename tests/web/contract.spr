@@ -82,3 +82,7 @@ catch problem: Error:
     fullwidth = "rejected"
 print(fullwidth)
 
+
+let error_reply = web.json_error("bad \"key\"", 422)
+print(error_reply.status)
+print(error_reply.body)

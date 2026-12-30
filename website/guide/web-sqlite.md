@@ -4,6 +4,18 @@ SDK 里带着两个库：写 HTTP 服务的 `libraries/sprig-web`，和操作 SQ
 
 这些都是实验性的示例，用来展示 Sprig 能做到什么程度，不是可以直接用于生产环境的框架。
 
+## 用 Sprig 写本地界面
+
+```bash
+cd examples/gateboard
+../../bin/sprig resolve --offline
+../../bin/sprig run
+```
+
+打开终端打印的地址。点 **Failed** 只看失败项，展开一行就能复制报错。**Open log** 可以选文件，也可以直接粘贴 `python3 scripts/test.py` 的输出。用 **Compare** 打开上一次的日志，点 **Slower** 就能看哪些检查变慢了。
+
+这个例子用的是 `main` 上的 [sprig-ui](https://github.com/ColinHouse/Sprig/tree/main/libraries/sprig-ui)。在 `view` 函数里用 `events.button` 把按钮和消息连起来，在 `update` 里用 `match` 处理消息、返回新的状态。页面由本机的 Sprig 进程渲染，浏览器提交表单时，`req.form()` 读取 URL 编码的字段。同名字段取第一个，和网址里的查询参数分开。传 `serve_docs=false` 可以关闭自动提供的 `/docs` 和 `/openapi.json`。
+
 ## 跑起记账后端
 
 `examples/ledger` 是一个完整的记账后端，有 HTTP 接口和 SQLite 存储，还会自动生成接口文档。在已经构建好的 Sprig 仓库根目录下运行：

@@ -2,8 +2,9 @@
 // Lexical rules only: all type and effect checks are performed after parsing.
 lexer grammar SprigLexer;
 
-tokens { INDENT, DEDENT }
+tokens { INDENT, DEDENT, UNCLOSED_TEXT_BLOCK }
 
+PRIV: 'priv';
 GENERIC: 'generic';
 CLASS: 'class';
 ENUM: 'enum';
@@ -76,6 +77,28 @@ RBRACE: '}';
 // decimal, or hexadecimal after 0x or 0X.
 FLOAT: DIGITS '.' DIGITS EXP? | DIGITS EXP;
 INT: DIGITS | '0' [xX] HEX_DIGITS;
+// A block is a single token, even across blank lines and comments. A
+// backslash consumes the next character before we look for the closing quotes.
+TEXT_BLOCK: '"""' ('\r\n' | '\n' | '\r') ('\\' . | ~[\\])*?
+    ('"""' | '\\'? EOF { setType(UNCLOSED_TEXT_BLOCK); })
+    {
+        // ANTLR counts LF only. Include bare CR and count code points in the
+        // final physical line, just as for ordinary lexer positions.
+        String block = getText();
+        int line = _tokenStartLine, start = 0;
+        for (int i = 0; i < block.length(); i++) {
+            char ch = block.charAt(i);
+            if (ch == '\r' || ch == '\n') {
+                if (ch == '\r' && i + 1 < block.length() && block.charAt(i + 1) == '\n') i++;
+                line++;
+                start = i + 1;
+            }
+        }
+        setLine(line);
+        setCharPositionInLine(block.codePointCount(start, block.length()));
+    };
+// Consume an inline pair as one bad opener, so the closer cannot start a second error.
+BAD_BLOCK_START: '"""' (~[\r\n]*? '"""')?;
 // \u{...} names one Unicode scalar value with one to six hexadecimal digits;
 // LayoutTokenSource checks the value.
 STRING: '"' ('\\' (["\\nrt] | 'u{' HEX_DIGIT+ '}') | ~["\\\r\n])* '"';

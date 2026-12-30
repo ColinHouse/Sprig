@@ -1,0 +1,8 @@
+import java.io.IOException as IOException
+import java.io.EOFException as EOFException
+import java.lang.IllegalArgumentException as Invalid
+func fail() -> Unit:
+    try:
+        throw IOException("x")
+    catch problem: EOFException, Invalid:
+        pass

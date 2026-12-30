@@ -158,7 +158,7 @@ Your own classes, variants and functions can go inside a `generic T:` (or `gener
 <<< @/snippets/lambdas.spr
 
 - A lambda is an expression: `fn(x: Int) => x * 2`.
-- It takes 0 to 3 parameters and its body is a single expression. It may call a function that throws `Error`; its type then says so (see Function types below).
+- It takes 0 to 8 parameters and its body is a single expression. It may call a function that throws `Error`; its type then says so (see Function types below).
 - A lambda can't capture a `var` local; that's rejected with `SPR-TYPE-CAPTURE`. Copy the value into a `let` first.
 - A named function, module function or method without the call parentheses is a function value: `items.map(shout)`, `lists.sum`, `counter.bump`. Its type is the forwarding lambda's, throws clause included. A method reference evaluates its receiver once, when the value is created. A generic function writes its type arguments: `identity[Int]`. `print` is a value only where a `fn(T) -> Unit` is expected, such as `items.forEach(print)`. Java and built-in methods still take a lambda. Function values are not compared with `==`.
 
@@ -169,7 +169,7 @@ Your own classes, variants and functions can go inside a `generic T:` (or `gener
 <<< @/snippets/function_types.spr
 
 - `fn(Int) -> Int` is a **type**; `fn(x: Int) => x + 1` is a **value**.
-- Function types take 0 to 3 parameters. Parameter and result types must match exactly: there's no function subtyping and no automatic conversion.
+- Function types take 0 to 8 parameters. Parameter and result types must match exactly: there's no function subtyping and no automatic conversion.
 - To make the whole function nullable, add parentheses: `(fn(Int) -> Int)?`. `fn(Int) -> Int?` means the result is nullable. Check a nullable function value before calling it, like any nullable value.
 - Function types can be used for variables, fields, parameters and results, and as explicit generic arguments.
 - A function type may end with `throws Error`, and nothing else: `fn(String) -> Int throws Error`. A lambda that calls a function throwing `Error` has that type, and calling such a value needs `throws Error` or `try`/`catch`, like any throwing call. A value without the clause is accepted where the clause is expected, never the other way round (`SPR-TYPE-CALLABLE-THROWS`). A checked Java exception never crosses a function value; handle it inside a named function.
@@ -185,7 +185,7 @@ caught: not a number: x
 caught: not a number: three
 ```
 
-A function value can go where Java expects a functional interface with up to three parameters, such as `Comparator`, `Consumer` or `Runnable`, and where it expects one of Sprig's own `sprig.runtime.Fn0` to `Fn3` types; see [JVM interop](/en/guide/jvm-interop). If you're not sure, `sprig api <Class> --json` shows the actual signature.
+A function value can go where Java expects a functional interface with up to eight parameters, such as `Comparator`, `Consumer` or `Runnable`, and where it expects one of Sprig's own `sprig.runtime.Fn0` to `Fn3` types; see [JVM interop](/en/guide/jvm-interop). If you're not sure, `sprig api <Class> --json` shows the actual signature.
 
 ## Looking up JSON fields
 

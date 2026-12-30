@@ -10,13 +10,10 @@ import java.util.Map;
 import java.util.Set;
 import sprig.compiler.ast.Decl;
 import sprig.compiler.ast.Module;
-import sprig.compiler.diag.Codes;
 import sprig.compiler.diag.Diagnostic;
 import sprig.compiler.diag.Diagnostics;
-import sprig.compiler.diag.Phase;
 import sprig.compiler.diag.Span;
 import sprig.compiler.types.FunctionType;
-import sprig.compiler.types.NativeType;
 import sprig.compiler.types.Substitution;
 import sprig.compiler.types.Type;
 import sprig.compiler.types.TypeParameterType;
@@ -45,6 +42,25 @@ final class GenericUses {
     private record ParameterUse(Type type, Module module, Span span) {
     }
 
+    // A recursive call can permute parameters, or wrap one more List around
+    // them forever. Track the outer type, nullability and floating key
+    // content of each slot. Swapping List[Int] and List[Float] matters.
+    record Validation(Decl decl, List<?> slots) {
+        static Validation of(Decl decl, List<Type> args) {
+            return new Validation(decl, args.stream().map(type -> {
+                Type base = type.nonNull();
+                Object head = base instanceof sprig.compiler.types.ClassType c ? c.decl
+                        : base instanceof sprig.compiler.types.JavaType j ? j.clazz
+                        : base instanceof sprig.compiler.types.VariantType v ? v.decl
+                        : base instanceof sprig.compiler.types.ListType l ? List.of(l.getClass(), l.mutable)
+                        : base instanceof sprig.compiler.types.MapType m ? List.of(m.getClass(), m.mutable)
+                        : base instanceof FunctionType ? FunctionType.class : base;
+                return List.of(head, type.isNullable(), StructuralTypes.floatingPart(type) != null,
+                        StructuralTypes.nonDataPart(type) != null);
+            }).toList());
+        }
+    }
+
     private record Instance(Decl decl, List<Type> args) {
     }
 
@@ -52,6 +68,7 @@ final class GenericUses {
     private final Map<Decl, Set<Use>> usesIn = new IdentityHashMap<>();
     /** The map literals inside each generic declaration keyed by one of its type parameters. */
     private final Map<Decl, Set<ParameterUse>> keysIn = new IdentityHashMap<>();
+    private final Map<Decl, Set<ParameterUse>> copiesIn = new IdentityHashMap<>();
     private final Map<Decl, Set<ParameterUse>> javaArguments = new IdentityHashMap<>();
     /** The uses in the module being checked, verified when it is done. */
     private final Set<Use> pending = new LinkedHashSet<>();
@@ -87,11 +104,18 @@ final class GenericUses {
         }
     }
 
-    /** Records a map literal at the span whose key type is a type parameter (possibly nullable). */
+    void copy(Type type, Module module, Span span) {
+        Decl owner = parameterOwner(type);
+        if (owner != null) {
+            copiesIn.computeIfAbsent(owner, ignored -> new LinkedHashSet<>()).add(new ParameterUse(type, module, span));
+        }
+    }
+
+    /** Records a map literal at the span whose key type depends on a type parameter. */
     void key(Type type, Module module, Span span) {
-        if (type != null && type.nonNull() instanceof TypeParameterType parameter && parameter.owner != null
-                && module != null && span != null) {
-            keysIn.computeIfAbsent(parameter.owner, ignored -> new LinkedHashSet<>())
+        Decl owner = type == null ? null : parameterOwner(type);
+        if (owner != null && module != null && span != null) {
+            keysIn.computeIfAbsent(owner, ignored -> new LinkedHashSet<>())
                     .add(new ParameterUse(type, module, span));
         }
     }
@@ -134,16 +158,16 @@ final class GenericUses {
     /**
      * What the declaration's body infers, with the type arguments substituted.
      * A use inside it is validated like a written one (the use argument says
-     * where it is), and its own body is explored the same way. A declaration
-     * already on the path is not entered again, which ends recursion, also a
-     * recursion that grows its type arguments.
+     * where it is), and its own body is explored the same way. The active argument
+     * shapes end recursion without cutting off a change of key type.
      */
     private void explore(TypeRefResolver resolver, Decl decl, List<Type> args, Use at,
-                         Set<Instance> seen, Set<Decl> path, List<Diagnostic> out) {
-        if (path.contains(decl) || !seen.add(new Instance(decl, args))) {
+                         Set<Instance> seen, Set<Validation> path, List<Diagnostic> out) {
+        Validation step = Validation.of(decl, args);
+        if (path.contains(step) || !seen.add(new Instance(decl, args))) {
             return;
         }
-        path.add(decl);
+        path.add(step);
         try {
             if (at != null) {
                 out.addAll(resolver.argumentErrors(at.module(), decl, args, at.span()));
@@ -158,15 +182,15 @@ final class GenericUses {
                     out.add(TypeRefResolver.nullableJavaArgument(actual, argument.module(), argument.span()));
                 }
             }
+            for (ParameterUse copy : copiesIn.getOrDefault(decl, Set.of())) {
+                Type actual = Substitution.apply(copy.type(), bindings);
+                String pathToField = StructuralTypes.nonDataPart(actual);
+                if (pathToField != null) out.add(StructuralTypes.problem(actual, pathToField, copy.module(), copy.span()));
+            }
             for (ParameterUse key : keysIn.getOrDefault(decl, Set.of())) {
-                Type actual = Substitution.apply(key.type(), bindings).nonNull();
-                if (actual == NativeType.FLOAT || actual == NativeType.FLOAT32) {
-                    out.add(Diagnostic.error(Codes.NUM_CONVERSION, Phase.TYPE, TypeRefResolver.FLOAT_MAP_KEY,
-                            key.module().uri, key.span()).withHint(TypeChecker.FLOAT_MAP_KEY_HINT));
-                } else if (actual instanceof FunctionType) {
-                    out.add(Diagnostic.error(Codes.TYPE_OPERAND, Phase.TYPE, TypeRefResolver.FUNCTION_MAP_KEY,
-                            key.module().uri, key.span()).withHint(TypeChecker.FUNCTION_MAP_KEY_HINT));
-                }
+                Type actual = Substitution.apply(key.type(), bindings);
+                Diagnostic problem = MapKeys.problem(actual, key.module(), key.span());
+                if (problem != null) out.add(problem);
             }
             for (Use use : usesIn.getOrDefault(decl, Set.of())) {
                 List<Type> substituted = new ArrayList<>();
@@ -174,7 +198,7 @@ final class GenericUses {
                 explore(resolver, use.target(), substituted, use, seen, path, out);
             }
         } finally {
-            path.remove(decl);
+            path.remove(step);
         }
     }
 

@@ -34,21 +34,13 @@ public final class TypeRefResolver {
     private Diagnostics diagnostics;
     private final java.util.Map<Decl, List<Expr.Subscript>> applications = new java.util.HashMap<>();
     private Decl collecting;
-    private final java.util.Set<Decl> validating = new java.util.HashSet<>();
+    private final java.util.Set<GenericUses.Validation> validating = new java.util.HashSet<>();
     /**
      * Above zero while a declaration's written types are resolved again with
      * type arguments: an instantiation they contain reports where the
      * declaration writes it, and the outermost use moves the report to itself.
      */
     private int substituting;
-
-    /** Why Float and Float32 are not Map keys; the same words wherever the rule is applied. */
-    static final String FLOAT_MAP_KEY =
-            "Float and Float32 cannot be Map keys: NaN and signed zero have no stable key equality";
-
-    /** Why function values are not Map keys; the same words wherever the rule is applied. */
-    static final String FUNCTION_MAP_KEY =
-            "Function values cannot be Map keys: a Map key needs equality, and function values cannot be compared";
 
     public TypeRefResolver(Diagnostics diagnostics) {
         this.diagnostics = diagnostics;
@@ -105,13 +97,13 @@ public final class TypeRefResolver {
         if (ref.parts.size() == 1) {
             symbol = module.scope.types.get(ref.simpleName());
             if (symbol == null) {
-                Symbol alias = module.scope.importAliases.get(ref.simpleName());
+                Symbol alias = module.scope.useImport(ref.simpleName());
                 if (alias != null && alias.isType()) {
                     symbol = alias;
                 }
             }
         } else if (ref.parts.size() == 2) {
-            Symbol alias = module.scope.importAliases.get(ref.parts.get(0));
+            Symbol alias = module.scope.useImport(ref.parts.get(0));
             if (alias != null && alias.kind == Symbol.Kind.MODULE && alias.module != null) {
                 symbol = alias.module.scope.types.get(ref.simpleName());
             }
@@ -120,14 +112,18 @@ public final class TypeRefResolver {
             diagnostics.add(unknownType(module, ref));
             return NativeType.ERROR;
         }
+        if (symbol.hiddenFrom(module)) {
+            diagnostics.add(symbol.privateAccess(module, ref.span, ref.display()));
+            return NativeType.ERROR;
+        }
         return symbol.type;
     }
 
     private Type resolveBase(Module module, TypeRef ref, Map<String, Type> typeParams) {
         if (ref.functionResult != null) {
-            if (ref.args.size() > 3) {
+            if (ref.args.size() > JavaTypes.MAX_CALLABLE_ARITY) {
                 diagnostics.add(Diagnostic.error(Codes.TYPE_FUNCTION_ARITY, Phase.TYPE,
-                        "Function types support zero to three parameters", module.uri, ref.span));
+                        "Function types support zero to eight parameters", module.uri, ref.span));
                 return NativeType.ERROR;
             }
             List<Type> params = new ArrayList<>();
@@ -174,9 +170,13 @@ public final class TypeRefResolver {
         }
         if (ref.parts.size() == 2) {
             String qualifier = ref.parts.get(0);
-            Symbol alias = module.scope.importAliases.get(qualifier);
+            Symbol alias = module.scope.useImport(qualifier);
             if (alias != null && alias.kind == Symbol.Kind.MODULE && alias.module != null) {
                 Symbol symbol = alias.module.scope.types.get(last);
+                if (symbol != null && symbol.hiddenFrom(module)) {
+                    diagnostics.add(symbol.privateAccess(module, ref.span, ref.display()));
+                    return NativeType.ERROR;
+                }
                 if (symbol == null) {
                     diagnostics.add(Diagnostic.error(Codes.NAME_UNRESOLVED, Phase.NAME,
                             "Module '" + qualifier + "' has no type '" + last + "'",
@@ -319,8 +319,7 @@ public final class TypeRefResolver {
                         module.uri, span));
                 return false;
             }
-            Class<?> erased = JavaTypes.boxedFor(arg);
-            if (erased == null || erased == Object.class || !boundClass.isAssignableFrom(erased)) {
+            if (!JavaTypes.referenceAssignable(boundClass, arg)) {
                 diagnostics.add(Diagnostic.error(Codes.TYPE_MISMATCH, Phase.TYPE,
                         "Type argument '" + arg.display() + "' does not satisfy Java bound '"
                                 + boundClass.getName() + "' required by '" + clazz.getName() + "'",
@@ -348,6 +347,8 @@ public final class TypeRefResolver {
     }
 
     private boolean representableJavaArgument(Type arg) {
+        if (arg instanceof ClassType owner && !owner.decl.isGeneric()
+                && (owner.decl.superclass != null || !owner.decl.conformedInterfaces.isEmpty())) return true;
         if (arg instanceof JavaType || arg instanceof ListType || arg instanceof MapType
                 || arg instanceof sprig.compiler.types.TypeParameterType
                 || arg instanceof sprig.compiler.types.FunctionType) {
@@ -355,7 +356,7 @@ public final class TypeRefResolver {
         }
         return arg == NativeType.INT || arg == NativeType.INT32 || arg == NativeType.FLOAT
                 || arg == NativeType.FLOAT32 || arg == NativeType.BOOL || arg == NativeType.STRING
-                || arg == NativeType.DECIMAL || arg == NativeType.BIGINT;
+                || arg == NativeType.DECIMAL || arg == NativeType.BIGINT || arg == NativeType.BYTES;
     }
 
     /**
@@ -457,7 +458,8 @@ public final class TypeRefResolver {
         }
         // Validate substituted written annotations, including forward declarations
         // and function locals. Never mutate template TypeRefs with an instantiation.
-        if (validating.add(decl)) {
+        GenericUses.Validation step = GenericUses.Validation.of(decl, args);
+        if (validating.add(step)) {
             try {
                 List<Diagnostic> found = substitutedErrors(module, decl, bindings(decl, args));
                 if (found.isEmpty()) {
@@ -482,7 +484,7 @@ public final class TypeRefResolver {
                 }
                 if (rejected) return null;
             } finally {
-                validating.remove(decl);
+                validating.remove(step);
             }
         }
         return args;
@@ -623,7 +625,10 @@ public final class TypeRefResolver {
     }
 
     private void collectFunctionRefs(Decl.Func f, List<TypeRef> refs) {
-        for (Decl.Param p : f.params) refs.add(p.typeRef);
+        for (Decl.Param p : f.params) {
+            refs.add(p.typeRef);
+            collectExpr(p.defaultExpr, refs);
+        }
         refs.add(f.returnTypeRef);
         refs.addAll(f.throwsRefs);
         collectStatements(f.body, refs);
@@ -632,7 +637,9 @@ public final class TypeRefResolver {
     private void collectStatements(List<Stmt> body, List<TypeRef> refs) {
         if (body == null) return;
         for (Stmt stmt : body) {
-            if (stmt instanceof Stmt.VarDecl v) {
+            if (stmt instanceof Stmt.LocalFunction local) {
+                collectFunctionRefs(local.function, refs);
+            } else if (stmt instanceof Stmt.VarDecl v) {
                 if (v.typeRef != null) refs.add(v.typeRef);
                 collectExpr(v.init, refs);
             } else if (stmt instanceof Stmt.Assign a) {
@@ -650,7 +657,7 @@ public final class TypeRefResolver {
                 collectExpr(f.iterable, refs); collectStatements(f.body, refs);
             } else if (stmt instanceof Stmt.Try t) {
                 collectStatements(t.body, refs); collectStatements(t.finallyBody, refs);
-                for (Stmt.Try.CatchClause c : t.catches) { refs.add(c.typeRef); collectStatements(c.body, refs); }
+                for (Stmt.Try.CatchClause c : t.catches) { refs.addAll(c.typeRefs); collectStatements(c.body, refs); }
             } else if (stmt instanceof Stmt.Match m) {
                 collectExpr(m.scrutinee, refs);
                 // Case owners are intentionally unapplied, not value type annotations.
@@ -702,7 +709,7 @@ public final class TypeRefResolver {
             return type != null ? type : module.scope.functions.get(n.name);
         }
         if (base instanceof Expr.FieldAccess a && a.receiver instanceof Expr.Name n) {
-            Symbol alias = module.scope.importAliases.get(n.name);
+            Symbol alias = module.scope.useImport(n.name);
             if (alias != null && alias.kind == Symbol.Kind.MODULE) {
                 Symbol type = alias.module.scope.types.get(a.name);
                 return type != null ? type : alias.module.scope.functions.get(a.name);
@@ -736,16 +743,9 @@ public final class TypeRefResolver {
                 }
                 Type key = resolve(module, ref.args.get(0), typeParams, false);
                 Type value = resolve(module, ref.args.get(1), typeParams, false);
-                if (key.nonNull() == NativeType.FLOAT || key.nonNull() == NativeType.FLOAT32) {
-                    diagnostics.add(Diagnostic.error(Codes.NUM_CONVERSION, Phase.TYPE,
-                            FLOAT_MAP_KEY, module.uri, ref.args.get(0).span)
-                            .withHint("Use an explicit quantized Int key, or a Decimal key when decimal identity is intended."));
-                    return NativeType.ERROR;
-                }
-                if (key.nonNull() instanceof FunctionType) {
-                    diagnostics.add(Diagnostic.error(Codes.TYPE_OPERAND, Phase.TYPE,
-                            FUNCTION_MAP_KEY, module.uri, ref.args.get(0).span)
-                            .withHint(TypeChecker.FUNCTION_MAP_KEY_HINT));
+                Diagnostic problem = MapKeys.problem(key, module, ref.args.get(0).span);
+                if (problem != null) {
+                    diagnostics.add(problem);
                     return NativeType.ERROR;
                 }
                 if (value == NativeType.UNIT || key == NativeType.NULL) {
@@ -766,7 +766,7 @@ public final class TypeRefResolver {
         if (symbol != null) {
             return symbol;
         }
-        Symbol alias = module.scope.importAliases.get(name);
+        Symbol alias = module.scope.useImport(name);
         if (alias != null && alias.isType()) {
             return alias;
         }

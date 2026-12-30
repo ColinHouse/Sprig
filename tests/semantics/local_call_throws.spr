@@ -1,0 +1,4 @@
+func outer() -> Unit:
+    func bad() -> Unit throws Error:
+        throw Error("boom")
+    bad()

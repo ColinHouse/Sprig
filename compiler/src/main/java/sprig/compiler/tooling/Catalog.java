@@ -71,10 +71,10 @@ public final class Catalog {
     }
 
     public static List<String> topics() {
-        return List.of("language", "types", "strings", "functions", "classes", "variants", "match",
+        return List.of("language", "types", "strings", "bytes", "functions", "classes", "variants", "match",
                 "nullability", "errors", "collections", "numerics", "modules", "jvm", "conform",
                 "generics", "concurrency", "projects", "dependencies", "agents", "api", "upgrade", "fmt",
-                "testing", "build", "wrap", "lsp");
+                "testing", "build", "wrap", "codec", "from-json", "lsp");
     }
 
     public static Map<String, Object> help(String topic) {
@@ -102,6 +102,10 @@ public final class Catalog {
         Map<String, List<String>> out = new LinkedHashMap<>();
         switch (topic) {
             case "language" -> out.put("built-in functions", List.of("print", "range", "assert"));
+            case "bytes" -> {
+                out.put("Bytes", BuiltinMembers.instanceNames(NativeType.BYTES));
+                out.put("Bytes (static)", statics(NativeType.BYTES));
+            }
             case "strings" -> {
                 out.put("String", BuiltinMembers.instanceNames(NativeType.STRING));
                 out.put("String (static)", statics(NativeType.STRING));
@@ -229,7 +233,7 @@ public final class Catalog {
                         "a function value with throws Error cannot cross into Java")));
         out.put("genericTypeInference", Map.of("supported", true, "helpTopic", "generics",
                 "rules", List.of("type arguments of a generic Sprig function call, class constructor or variant case with a payload are inferred from the call's arguments when they are left out",
-                        "never from the expected type, the assignment target or the result; a type position still writes Type[Arg]",
+                        "an immediate expected result supplies only missing type arguments, including payloadless cases; a type position still writes Type[Arg]",
                         "written [Type] arguments still work and win; write all of them or none",
                         "an unannotated numeric literal, or a list or map literal passed for a bare T, counts only when no other argument says what the parameter is; null, [] and {} say nothing",
                         "Java generic types write their type arguments, as in ArrayList[Int](), and without them the value is a raw type whose elements are Object?; a Java method's own type parameters are inferred when the plain arguments fix every one of them exactly, and written otherwise")));

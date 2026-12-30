@@ -6,6 +6,9 @@
       "include": "#comments"
     },
     {
+      "include": "#textBlocks"
+    },
+    {
       "include": "#strings"
     },
     {
@@ -103,7 +106,7 @@
         },
         {
           "name": "storage.type.sprig",
-          "match": "\\b(let|var|func|fn|class|enum|variant|generic|conform)\\b"
+          "match": "\\b(priv|let|var|func|fn|class|enum|variant|generic|conform)\\b"
         },
         {
           "name": "keyword.control.sprig",
@@ -127,7 +130,7 @@
       "patterns": [
         {
           "name": "support.type.sprig",
-          "match": "\\b(Int|Int32|BigInt|Float|Float32|Decimal|Bool|String|Unit|List|MutableList|Map|MutableMap|Equatable)\\b"
+          "match": "\\b(Int|Int32|BigInt|Float|Float32|Decimal|Bool|String|Bytes|Unit|List|MutableList|Map|MutableMap|Equatable)\\b"
         },
         {
           "name": "entity.name.type.sprig",
@@ -156,6 +159,31 @@
         {
           "name": "punctuation.section.brackets.sprig",
           "match": "[\\[\\]{}()]"
+        }
+      ]
+    },
+    "textBlocks": {
+      "begin": "\"\"\"(?=$)",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.definition.string.begin.sprig"
+        }
+      },
+      "end": "\"\"\"",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.definition.string.end.sprig"
+        }
+      },
+      "name": "string.quoted.triple.sprig",
+      "patterns": [
+        {
+          "name": "constant.character.escape.sprig",
+          "match": "\\\\(?:[\"\\\\nrt]|u\\{[0-9a-fA-F]{1,6}\\})"
+        },
+        {
+          "name": "invalid.illegal.escape.sprig",
+          "match": "\\\\."
         }
       ]
     }

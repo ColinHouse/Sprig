@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Every declaration that @std and the bundled packages show through `sprig api`
 has a doc: the comment written directly above it, which is all an agent sees
-when it queries one symbol. A helper that callers should not use says so with a
-doc that starts with "Internal:", since Sprig has no private declarations."""
+when it queries one symbol. Private declarations are outside the public API."""
 import json
 import os
 import shutil
@@ -51,13 +50,17 @@ def main():
         module = "@std/" + source.name
         missing += undocumented(module, api(module, ROOT))
     with tempfile.TemporaryDirectory(prefix="sprig-api-docs-") as temporary:
+        # Stage siblings before resolving any of them. A package can depend
+        # on another bundled package (sprig-ui uses ../sprig-web).
+        projects = []
         for manifest in sorted((ROOT / "libraries").glob("*/sprig.toml")):
             project = tomllib.loads(manifest.read_text(encoding="utf-8")).get("project", {})
             if not project.get("exports"):
                 continue
-            # A copy, so resolving writes no lock into the checkout.
             copy = Path(temporary) / manifest.parent.name
             shutil.copytree(manifest.parent, copy, ignore=shutil.ignore_patterns("sprig.lock", "sprig-build"))
+            projects.append((manifest, project, copy))
+        for manifest, project, copy in projects:
             resolved = subprocess.run([str(SPRIG), "resolve"], cwd=copy, capture_output=True, text=True,
                                       encoding="utf-8", timeout=120)
             assert resolved.returncode == 0, (manifest, resolved.stdout, resolved.stderr)

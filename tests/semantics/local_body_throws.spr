@@ -1,0 +1,7 @@
+func outer() -> Unit:
+    try:
+        func bad() -> Unit:
+            throw Error("boom")
+        bad()
+    catch e: Error:
+        pass

@@ -1,0 +1,17 @@
+1
+4
+message
+assertion failed: sum
+  condition: mark(1) + 2 == mark(4)
+  mark(1) + 2 = 3
+  mark(4) = 4
+5
+message
+assertion failed: price >= 150
+  price = 135
+assertion failed: -price == 10
+  -price = -135
+assertion failed: false and mark(7) == 7 or price < 100
+assertion failed: "🌱" != "🌱"
+assertion failed: n < 0
+  n = 4

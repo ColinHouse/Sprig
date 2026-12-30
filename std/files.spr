@@ -9,13 +9,35 @@ import sprig.runtime.host.HostFiles as HostFiles
 import java.io.IOException as IOException
 import "@std/text.spr" as text
 
-# Internal: turns a host IOException into the "cannot <action>: <reason>"
+# turns a host IOException into the "cannot <action>: <reason>"
 # Error the IO functions below throw; callers use read_utf8 and the others.
-func failure(action: String, problem: IOException) -> Error:
+priv func failure(action: String, problem: IOException) -> Error:
     let reason = HostFiles.reason(problem)
     if reason != null:
         return Error("cannot " + action + ": " + reason)
     return Error("cannot " + action)
+
+# Reads the entire file as Bytes. A missing file, directory or IO failure throws Error.
+func read_bytes(path: String) -> Bytes throws Error:
+    try:
+        return HostFiles.readBytes(path)
+    catch problem: IOException:
+        throw failure("read " + path, problem)
+
+# Creates a file or overwrites it in place. An IO failure throws Error.
+func write_bytes(path: String, data: Bytes) -> Unit throws Error:
+    try:
+        HostFiles.writeBytes(path, data)
+    catch problem: IOException:
+        throw failure("write " + path, problem)
+
+# Replaces a file using the same move and permission rules as atomic_write_utf8.
+# Throws Error on an IO failure.
+func atomic_write_bytes(path: String, data: Bytes) -> Unit throws Error:
+    try:
+        HostFiles.atomicWriteBytes(path, data)
+    catch problem: IOException:
+        throw failure("write " + path, problem)
 
 # The whole file decoded as UTF-8, line endings kept; a symbolic link is
 # followed. An Error when there is no such file, the path is a directory or
@@ -38,6 +60,73 @@ func write_utf8(path: String, value: String) -> Unit throws Error:
         HostFiles.writeUtf8(path, value)
     catch problem: IOException:
         throw failure("write " + path, problem)
+
+# Appends UTF-8 without a newline, creating the file if missing. Throws
+# Error if the file cannot be opened for writing.
+func append_utf8(path: String, value: String) -> Unit throws Error:
+    try:
+        HostFiles.appendUtf8(path, value)
+    catch problem: IOException:
+        throw failure("append to " + path, problem)
+
+# The number of bytes in the file. A directory or a missing file throws Error.
+func size(path: String) -> Int throws Error:
+    try:
+        return HostFiles.size(path)
+    catch problem: IOException:
+        throw failure("read the size of " + path, problem)
+
+# The last modification time in milliseconds since 1970-01-01 UTC. Throws
+# Error when the file's attributes cannot be read.
+func modified_millis(path: String) -> Int throws Error:
+    try:
+        return HostFiles.modifiedMillis(path)
+    catch problem: IOException:
+        throw failure("read the modification time of " + path, problem)
+
+# where the last suffix starts. A leading dot belongs to the stem.
+priv func suffix_start(name: String) -> Int:
+    var index = name.length() - 1
+    while index > 0:
+        if name.charAt(index) == ".":
+            return index
+        index -= 1
+    return name.length()
+
+# The last suffix without its dot, or "" for a name such as ".gitignore".
+# Throws Error for an invalid path or a root with no file name.
+func extension(path: String) -> String throws Error:
+    let name = file_name(path)
+    let start = suffix_start(name)
+    if start == name.length():
+        return ""
+    return name.substring(start + 1, name.length())
+
+# The last name without its final suffix: "a.tar" for "dir/a.tar.gz".
+# Throws Error for an invalid path or a root with no file name.
+func stem(path: String) -> String throws Error:
+    let name = file_name(path)
+    return name.substring(0, suffix_start(name))
+
+# A new, empty directory under the system temporary directory. You own it
+# until you call remove_tree. A creation failure throws Error.
+func temp_directory() -> String throws Error:
+    try:
+        let value = HostFiles.tempDirectory()
+        if value != null:
+            return value
+    catch problem: IOException:
+        throw failure("create a temporary directory", problem)
+    throw Error("host temp_directory returned null")
+
+# Removes a directory and its contents, deleting links inside it as leaves.
+# Throws Error for a blank path, a root, the working directory or an ancestor,
+# a link or ".." in the supplied path, or a failed removal. Not atomic.
+func remove_tree(path: String) -> Unit throws Error:
+    try:
+        HostFiles.removeTree(path)
+    catch problem: IOException:
+        throw failure("remove " + path, problem)
 
 # True when anything is at the path: a file, a directory or a symbolic link.
 # Links are not followed, so a link whose target is missing still counts.

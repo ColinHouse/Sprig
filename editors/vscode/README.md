@@ -72,7 +72,7 @@ the remote host. Browser-only VS Code and virtual file systems are unsupported.
 | Find References | Uses of a declaration; warns when the 200-file analysis limit omits matching files | Not available |
 | Parameter hints | With a compiler that advertises signature help: Sprig functions, methods and named constructors, plus Java overload candidates; `(` and `,` show the active argument even before `)` | Not available |
 | Semantic highlighting | With a compiler that advertises semantic tokens: resolved types, functions, methods, fields, parameters and variables | Lexical highlighting only |
-| Rename | Local variables and parameters, checked before the edit is applied | Not available |
+| Rename | Local names and declarations in one project, checked before the edit is applied | Not available |
 | Formatting | **Format Document** applies `sprig fmt`; combine with `editor.formatOnSave` if you like | The same, through a temporary copy of the editor text |
 | Outline | Classes with fields and methods, enums and variants with their cases, functions and top-level variables | The same, found lexically |
 
@@ -179,8 +179,8 @@ Server**; its own log is the **Sprig Language Server** output.
 
 ### Limitations
 
-- The language server re-checks the whole program on each change, renames only
-  locals and parameters, and has no workspace symbols or code actions other
+- The language server re-checks the whole program on each change, limits rename
+  to one project, and has no workspace symbols or code actions other
   than quick fixes. Signature help and semantic tokens require a compiler that
   advertises them; extension 0.3.1 registers them automatically.
 - Signature help completes the call being typed, including nested calls and

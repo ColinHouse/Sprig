@@ -155,7 +155,7 @@ Only modules listed in `exports` can be imported. Paths are normalized first, so
 - **Commit it.** That way everyone who builds the project gets exactly what you got.
 - **Only three commands change it.** `check`, `build` and `run` just read the lock file. If it's missing or doesn't match `sprig.toml`, they stop with an error instead of resolving dependencies on their own. Only `resolve`, `add` and `remove` update it.
 - **Git dependencies are locked to a commit.** Wherever the branch moves later, a locked build stays the same. To pick up changes, run `sprig resolve` again.
-- **Resolve again after switching SDKs.** The lock file records the compiler version. With a different one, `check` reports `SPR-PROJECT-LOCK-STALE`; running `sprig resolve` once fixes it.
+- **Upgrading your SDK** keeps an older lock usable when the schema matches. If your SDK is older than the lock writer, upgrade it or run `sprig resolve` with your SDK.
 - **The lock format is version 5.** Local dependencies declared with relative paths are stored as relative locations (`portable = true`), so you can move the whole workspace; absolute paths are stored as `portable = false`. The bundled `@std` library comes from the SDK you installed and isn't written to the lock file.
 - **v0.5.0-beta.1 used version 4.** That version also recorded the `@std` version in the lock file. After upgrading, run `sprig resolve` once to rewrite an older lock file as version 5.
 

@@ -76,6 +76,9 @@ print(bad.broken())
 # The compiler's mechanical rewrites, as in tests/agent_tooling/check_newcomer_hints.py:
 # (name, source, code, whether the program checks cleanly once the fix is applied).
 QUICK_FIXES = [
+    ("unused-import", 'import "@std/text.spr" as text\r\nprint(1)\r\n', "SPR-NAME-UNUSED-IMPORT", True),
+    ("match-all", 'enum Side:\n    Left\n    Right\nlet s = Side.Left\nmatch s:\n    case Side.Left:\n        pass\n',
+     "SPR-MATCH-NONEXHAUSTIVE", True),
     ("std-import", 'let text = files.read_utf8("x.txt")\nprint(text.length())\n', "SPR-NAME-UNRESOLVED", False),
     ("throws-on-header", 'import "@std/process.spr" as process\nfunc count() -> Int:\n'
      '    return process.read_lines().size()\nprint(count())\n', "SPR-FLOW-THROWS", True),
@@ -522,11 +525,31 @@ def check_workspace(directory):
                                                        "options": {"tabSize": 4, "insertSpaces": True}})["result"]
     check("formatting-syntax-error", edits is None, edits)
 
-    # During a syntax error: no guessed answers, but the outline keeps the last parse.
-    check("syntax-error-hover", client.at("textDocument/hover", main, sum_line, 9)["result"] is None)
+    # Navigation can use a checked snapshot on untouched lines, never for edits.
+    point = position(MAIN, sum_line, "sum")
+    check("syntax-error-hover", hover_text(client, main, sum_line, point) == sum_hover)
+    destination = client.at("textDocument/definition", main, sum_line, point)["result"]
+    check("syntax-error-definition", destination and destination["range"]["start"]["line"] == 3, destination)
+    refs = client.at("textDocument/references", main, sum_line, point,
+                     context={"includeDeclaration": True})["result"]
+    check("syntax-error-references", len(refs) == 3, refs)
+    check("syntax-error-no-rename", not client.at("textDocument/prepareRename", main, sum_line, point).get("result"))
     symbols = client.request("textDocument/documentSymbol", {"textDocument": {"uri": uri(main)}})["result"]
     check("syntax-error-outline", [s["name"] for s in symbols][:3] == ["total", "p", "moved"], symbols)
-    client.change(main, MAIN, 18)
+    client.change(main, MAIN.replace("sum +=", "sum +") + "let = \n", 18)
+    check("changed-line-no-old-hover", hover_text(client, main, sum_line, point) is None)
+    client.change(main, MAIN.replace("var sum =", "var net =") + "let = \n", 19)
+    check("changed-definition-no-old-target", client.at("textDocument/definition", main, sum_line, point)["result"] is None)
+    client.notify("textDocument/didClose", {"textDocument": {"uri": uri(shapes)}})
+    shapes.write_text(SHAPES.replace("func area(", "func surface("), encoding="utf-8")
+    old_target = client.at("textDocument/definition", main, sum_line, position(MAIN, sum_line, "area"))["result"]
+    check("no-stale-definition-on-disk", old_target is None, old_target)
+    shapes.write_text(SHAPES, encoding="utf-8")
+    labels = complete_on(MAIN + 'let s = """\nshapes.\n"""\n', end + 1, 7, 20)
+    check("completion-not-in-block", labels == [], labels)
+    labels = complete_on(MAIN + 'let s = """\nshapes.\n""" + shapes.\n', end + 2, 13, 21)
+    check("completion-after-block", "area" in labels, labels)
+    client.change(main, MAIN, 22)
     client.wait_diagnostics(main, lambda d: d == [])
 
     # Rename is limited to locals and parameters and verified before answering.
@@ -679,6 +702,103 @@ def check_line_endings(directory):
         check("crlf-shutdown", client.stop() == 0, "".join(client.stderr))
     finally:
         stop_quietly(client)
+
+
+def check_local_function(directory):
+    path = directory / "local.spr"
+    source = ("func outer(offset: Int) -> Int:\n"
+              "    let base = offset + 1\n"
+              "    func add(x: Int) -> Int:\n"
+              "        return base + x\n"
+              "    return add(2)\n")
+    client = Client(directory)
+    try:
+        initialize(client, directory)
+        client.open(path, source)
+        check("local-function-clean", client.wait_diagnostics(path) == [])
+        hover = hover_text(client, path, 4, 12)
+        check("local-function-hover", hover and "func add(x: Int)" in hover, hover)
+        result = client.at("textDocument/definition", path, 3, 16)["result"]
+        check("local-function-capture", result and result["range"]["start"]["line"] == 1, result)
+        result = client.at("textDocument/references", path, 2, 10,
+                           context={"includeDeclaration": True})["result"]
+        check("local-function-references", sorted(r["range"]["start"]["line"] for r in result) == [2, 4], result)
+        client.change(path, source.replace("add(2)", "ad"), 2)
+        labels = completion_labels(client, path, 4, 13)
+        check("local-function-complete", "add" in labels and "x" not in labels, labels)
+        client.change(path, source.replace("base + x", "ba"), 3)
+        labels = completion_labels(client, path, 3, 17)
+        check("local-function-inside", "base" in labels and "offset" in labels and "add" in labels, labels)
+    finally:
+        stop_quietly(client)
+
+
+def check_public_completions(directory):
+    path = directory / "use_priv.spr"
+    library = directory / "private_module.spr"
+    library.write_text("priv let hidden = 1\npriv class Internal(value: Int)\n"
+                       "priv func helper() -> Int:\n    return hidden\n"
+                       "class Box:\n    priv let secret: Int\n    let name: String\n"
+                       "    priv func reset() -> Unit:\n        pass\n"
+                       "    func count() -> Int:\n        return secret\n"
+                       "func make() -> Box:\n    return Box(secret=helper(), name=\"sample\")\n",
+                       encoding="utf-8")
+    client = Client(directory)
+    try:
+        initialize(client, directory)
+        header = 'import "./private_module.spr" as m\nlet b = m.make()\n'
+        client.open(path, header + "print(b.name)\n")
+        check("private-module-clean", client.wait_diagnostics(path) == [])
+        for version, receiver, public, hidden in [
+                (2, "m.", {"Box", "make"}, {"Internal", "hidden", "helper"}),
+                (3, "b.", {"name", "count"}, {"secret", "reset"})]:
+            client.change(path, header + receiver, version)
+            labels = set(completion_labels(client, path, 2, len(receiver)))
+            check("private-completion-" + receiver, public <= labels and not hidden & labels, labels)
+        client.change(path, header + "let x = m.Box(", 4)
+        names = completion_labels(client, path, 2, len("let x = m.Box("))
+        check("private-constructor-no-completion", "secret=" not in names and "name=" not in names, names)
+        help_ = client.at("textDocument/signatureHelp", path, 2, len("let x = m.Box("))["result"]
+        check("private-constructor-no-signature", not help_, help_)
+    finally:
+        stop_quietly(client)
+
+
+def check_constructor_completion(directory):
+    path = directory / "complete.spr"
+    library = directory / "records.spr"
+    library.write_text("class Edge:\n    let label: String = \"x\"\n    let left: Int\n    let right: Int\n"
+                       "variant Value:\n    Some(value: Int)\n    None\n", encoding="utf-8")
+    for snippets in (False, True):
+        client = Client(directory)
+        try:
+            capabilities = {"textDocument": {"completion": {"completionItem": {"snippetSupport": snippets}}}}
+            initialize(client, directory, capabilities)
+            prefix = 'import "./records.spr" as records\nlet x = '
+            client.open(path, prefix + "records.Edge()")
+
+            def items(version, expression):
+                left, right = expression.split("|")
+                client.change(path, prefix + left + right, version)
+                cursor = len(prefix.splitlines()[-1]) + len(left)
+                return client.at("textDocument/completion", path, 1, cursor)["result"]["items"]
+
+            for version, expression, names in [
+                    (2, "records.Edge(|", ["left", "right", "label"]),
+                    (3, "records.Edge(left=[1, 2][0], |)", ["right", "label"]),
+                    (4, "records.Edge(ri|, label=\"a,b\")", ["left", "right"]),
+                    (5, "records.Value.Some(|)", ["value"])]:
+                got = items(version, expression)
+                fields = [i["insertText"] for i in got if i.get("kind") == 5 and "insertText" in i]
+                required = [n for n in names if n != "label"]
+                all_fields = [i["insertText"] for i in got if i.get("insertTextFormat") == 2]
+                check(f"constructor-fields-{snippets}-{version}", fields == [n + "=" for n in names]
+                      and all_fields == ([", ".join(n + "=$" + "{" + str(i) + "}" for i, n in enumerate(required, 1))]
+                                         if snippets else []), (fields, all_fields))
+            got = items(6, "records.Edge(left=|)")
+            check(f"constructor-expects-value-{snippets}", not any(i.get("label") == "right=" for i in got))
+        finally:
+            stop_quietly(client)
 
 
 def check_quick_fixes(directory):
@@ -884,6 +1004,55 @@ def check_project(directory):
     references = client.at("textDocument/references", money, 0, 7, context={"includeDeclaration": False})["result"]
     places = sorted("/".join(Path(r["uri"]).parts[-2:]) for r in references)
     check("project-references-in-unopened-files", places == ["src/main.spr", "tests/money_test.spr"], places)
+    renamed = client.at("textDocument/rename", money, 0, 7, newName="format")
+    changes = renamed.get("result", {}).get("changes", {})
+    check("rename-unopened-files", set(changes) == {uri(money), uri(project / "src/main.spr"),
+                                                    uri(project / "tests/money_test.spr")}
+          and all(len(edits) == 1 for edits in changes.values()), renamed)
+
+    source = ('import java.lang.Runnable as Runnable\n'
+              'import "@std/text.spr" as text\n'
+              'class Point:\n    let offset: Int\n    func moved(by: Int) -> Int:\n        return offset + by\n'
+              'class Worker:\n    func run() -> Unit:\n        pass\nconform Worker to Runnable\n'
+              'variant State:\n    On\n    Pending\n    Off\n'
+              'enum Color:\n    Red\n    Blue\nlet start = 1\n'
+              'func show(word: String) -> String:\n    return text.trim(word)\n'
+              'func read(n: Int) -> Int:\n    return start + n\n')
+    lib = project / "src/shapes.spr"
+    lib.write_text(source, encoding="utf-8")
+    client.open(lib, source)
+    check("rename-library-clean", client.diagnostics_at(lib, 1) == [])
+    view = project / "src/view.spr"
+    view.write_text('import "./shapes.spr" as m\nexport m.Point\n', encoding="utf-8")
+    user = project / "src/client.spr"
+    original = ('import "./shapes.spr" as m\nimport "./view.spr" as facade\n'
+                'let p = facade.Point(offset=m.start)\nprint(p.offset + p.moved(1))\n'
+                'func pick(s: m.State) -> Unit:\n    match s:\n        case m.State.On, m.State.Pending:\n'
+                '            print(m.Color.Red)\n        case m.State.Off:\n            pass\n')
+    user.write_text(original, encoding="utf-8")
+    overlay = original + 'print("🌱" + p.offset + p.offset)\n'
+    client.open(user, overlay)
+    check("rename-consumer-clean", client.diagnostics_at(user, 1) == [])
+    for needle, old, new, lengths in [
+            ("class Point:", "Point", "Dot", (1, 1, 1)),
+            ("let offset", "offset", "x", (2, 0, 4)),
+            ("func moved", "moved", "shift", (1, 0, 1)),
+            ("let start", "start", "base", (2, 0, 1)),
+            ("variant State:", "State", "Mode", (1, 0, 4)),
+            ("Pending", "Pending", "Waiting", (1, 0, 1)),
+            ("enum Color:", "Color", "Shade", (1, 0, 1)),
+            ("Red", "Red", "Crimson", (1, 0, 1))]:
+        line = next(i for i, s in enumerate(source.splitlines()) if needle in s)
+        response = client.at("textDocument/rename", lib, line, position(source, line, old), newName=new)
+        changes = response.get("result", {}).get("changes", {})
+        counts = tuple(len(changes.get(uri(p), [])) for p in (lib, view, user))
+        check("rename-project-" + old, counts == lengths and
+              apply_edits(overlay, changes[uri(user)]) == overlay.replace(old, new), response)
+    for needle, name, replacement in [("func run", "run", "go"), ("text.trim", "trim", "strip"),
+                                      ("let start", "start", "n"), ("Red", "Red", "Blue")]:
+        line = next(i for i, s in enumerate(source.splitlines()) if needle in s)
+        result = client.at("textDocument/rename", lib, line, position(source, line, name), newName=replacement)
+        check("rename-refused-" + name, result.get("error", {}).get("code") == -32803, result)
     check("project-shutdown", client.stop() == 0, "".join(client.stderr))
 
 
@@ -911,6 +1080,8 @@ def check_path_dependency_manifest(directory):
         initialize(client, app)
         client.open(main, main.read_text(encoding="utf-8"))
         check("dependency-manifest-clean", client.wait_diagnostics(main) == [])
+        denied = client.at("textDocument/rename", main, 1, 8, newName="two")
+        check("rename-refuses-dependency", denied.get("error", {}).get("code") == -32803, denied)
         manifest.write_text(manifest.read_text(encoding="utf-8").replace('"0.1.0"', '"0.2.0"'), encoding="utf-8")
         client.notify("textDocument/didSave", {"textDocument": {"uri": uri(main)}})
         stale = client.wait_diagnostics(main, lambda found: found != [])
@@ -930,6 +1101,8 @@ def check_signature_help(directory):
     source = '''import java.lang.Math as Math
 import java.lang.StringBuilder as StringBuilder
 import "./signature_helper.spr" as helper
+func greet(name: String = "Ada") -> String:
+    return name
 func add(left: Int, right: Int) -> Int:
     return left + right
 func echo(text: String) -> String:
@@ -960,8 +1133,10 @@ let builder = StringBuilder()
         check("signature-help-capability", caps.get("signatureHelpProvider", {}).get("triggerCharacters") == ["(", ","], caps)
         client.open(path, source)
         for version, (tail, expected, active) in enumerate([
+            ("greet(", "func greet(name: String = ...) -> String", 0),
             ("add(", "func add(left: Int, right: Int) -> Int", 0),
             ("add(1, ", "func add(left: Int, right: Int) -> Int", 1),
+            ('add(echo("""\n text"), (#\n """).length(), ', "func add(left: Int, right: Int) -> Int", 1),
             ('add(echo("a,b").length(), ', "func add(left: Int, right: Int) -> Int", 1),
             ("add(add(1, 2), ", "func add(left: Int, right: Int) -> Int", 1),
             ("print(add(1, ", "func add(left: Int, right: Int) -> Int", 1),
@@ -1222,6 +1397,9 @@ def main():
         check_line_endings(line_endings)
         quick_fixes = Path(temp).resolve() / "quick fixes"
         quick_fixes.mkdir()
+        check_local_function(quick_fixes)
+        check_public_completions(quick_fixes)
+        check_constructor_completion(quick_fixes)
         check_quick_fixes(quick_fixes)
         inferred = Path(temp).resolve() / "inferred"
         inferred.mkdir()

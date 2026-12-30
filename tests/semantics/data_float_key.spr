@@ -1,0 +1,6 @@
+generic T:
+    class Box:
+        let item: T
+
+conform Box to Data
+let lookup: Map[Box[List[Float]], Int] = {}

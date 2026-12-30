@@ -112,6 +112,21 @@ SPR-CONFORM-TARGET [TYPE] main.spr:3:1: sprig.runtime.SprigError has no public o
 `code` is an `Int`, and the compiler finds no error constructor accepting it: `SPR-CONFORM-TARGET`. You do not need every word: the position points at the `conform` line, the message says no constructor matches, and the hint tells you to use fields whose types line up. Making it a `String` fixes it.
 :::
 
+### One handler for two errors (`main`)
+
+<<< @/snippets/book/ch14_multi_catch.spr
+
+```text
+enter a code
+request a new code
+A8
+```
+
+When you handle both errors the same way, list them after the colon.
+Here `problem` has type `Error`. To read a field only `Missing` has,
+write a separate `catch` for it. You can’t list `Missing` and `Error`
+together because `Error` already covers `Missing`.
+
 ## 14.5 Rethrowing: adding context
 
 An error message from a low-level function is not always useful to its caller. A `catch` may `throw` a new error that carries the old message:

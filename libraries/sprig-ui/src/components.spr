@@ -1,0 +1,96 @@
+# A closed vocabulary of elements. Text and attributes are always plain strings.
+variant Node:
+    Text(value: String, style: String, tip: String)
+    Heading(value: String)
+    Group(children: List[Node], style: String)
+    Meter(percent: Int, label: String, style: String)
+    Disclosure(summary: Node, body: Node, expanded: Bool, style: String)
+    Code(content: String)
+    Field(name: String, label: String, value: String, search: Bool)
+    Upload(name: String, label: String, placeholder: String, limit: Int)
+    Submit(label: String, style: String)
+    Form(action: Int, children: List[Node], style: String)
+    Dialog(title: String, action: Int, children: List[Node], style: String, error: String)
+
+# A line of escaped text. Style is a CSS class name, tip an optional tooltip.
+func text(value: String, style: String = "", tip: String = "") -> Node:
+    return Node.Text(value=value, style=style, tip=tip)
+
+# The main heading of your page.
+func heading(value: String) -> Node:
+    return Node.Heading(value=value)
+
+# Group components without imposing a layout. Style names CSS classes.
+func box(children: List[Node], style: String = "") -> Node:
+    return Node.Group(children=children, style=style)
+
+# A row of components, aligned at the center.
+func row(children: List[Node], style: String = "") -> Node:
+    return box(children, "ui-row " + style)
+
+# A vertical stack of components.
+func stack(children: List[Node], style: String = "") -> Node:
+    return box(children, "ui-stack " + style)
+
+# A labeled bar. Values outside 0..100 are clipped to that interval.
+func meter(percent: Int, label: String, style: String = "") -> Node:
+    return Node.Meter(percent=percent, label=label, style=style)
+
+# A disclosure you can expand with a click or the keyboard, without a request.
+func details(summary: Node, body: Node, expanded: Bool = false, style: String = "") -> Node:
+    return Node.Disclosure(summary=summary, body=body, expanded=expanded, style=style)
+
+# A numbered plain-text block with a copy control.
+func code(content: String) -> Node:
+    return Node.Code(content=content)
+
+# A named single-line text field for a form.
+func field(name: String, label: String, value: String = "") -> Node:
+    return Node.Field(name=name, label=label, value=value, search=false)
+
+# A search field. Enter submits the form.
+func search(name: String, label: String, value: String = "") -> Node:
+    return Node.Field(name=name, label=label, value=value, search=true)
+
+# A text area with an optional local UTF-8 file picker. The limit is in bytes.
+# Also validate input in your update function. The picker is a browser aid.
+func upload(name: String, label: String, placeholder: String = "", limit: Int = 1048576) -> Node:
+    return Node.Upload(name=name, label=label, placeholder=placeholder, limit=limit)
+
+# A submit button inside a form.
+func submit(label: String, style: String = "") -> Node:
+    return Node.Submit(label=label, style=style)
+
+# The submitted fields. When a name occurs twice, the first value wins.
+class Fields:
+    let values: Map[String, String]
+
+    # The submitted value, or the fallback for an absent field.
+    func get(name: String, fallback: String = "") -> String:
+        let value = values[name]
+        if value != null:
+            return value
+        return fallback
+
+# An action has a decoder kept on the server. The page carries only its index.
+generic Message:
+    class View:
+        let actions: MutableList[fn(Fields) -> Message] = []
+
+        # Store a decoder and return its index on this page.
+        priv func bind(decode: fn(Fields) -> Message) -> Int:
+            let index = actions.size()
+            actions.append(decode)
+            return index
+
+        # Turn a form submission into one message for your update function.
+        func form(children: List[Node], decode: fn(Fields) -> Message, style: String = "") -> Node:
+            return Node.Form(action=bind(decode), children=children, style=style)
+
+        # Send a message on click. The message stays on the server.
+        func button(label: String, message: Message, style: String = "") -> Node:
+            return form([submit(label, style)], fn(values: Fields) => message, "ui-action")
+
+        # Show a button and a form in a dialog. An error reopens the dialog.
+        func dialog(title: String, children: List[Node], decode: fn(Fields) -> Message, style: String = "", error: String = "") -> Node:
+            return Node.Dialog(title=title, action=bind(decode), children=children, style=style, error=error)

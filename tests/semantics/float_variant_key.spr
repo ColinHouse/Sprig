@@ -1,0 +1,4 @@
+variant Reading:
+    Value(amount: Float)
+    Missing
+let values = {Reading.Value(amount=0.5): 1}

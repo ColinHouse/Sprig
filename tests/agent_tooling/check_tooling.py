@@ -194,7 +194,7 @@ public class DeprecationFixture {
 def main():
     check_java_deprecation()
     catalog = obj(run("capabilities", "--json"))
-    check("catalog-version", catalog["compilerVersion"] == "0.10.0-beta.1"
+    check("catalog-version", catalog["compilerVersion"] == "0.11.0-beta.1"
           and catalog["languageVersion"] == "0.8-dev" and catalog["jdk"]["minimum"] == 21)
     check("catalog-types", catalog["collectionTypes"] ==
           ["List[T]", "MutableList[T]", "Map[K,V]", "MutableMap[K,V]"])
@@ -225,9 +225,14 @@ def main():
           and (not catalog["features"]["ifExpression"]
                or ("if expressions" in supported and "conditional expressions" not in unsupported)))
     topics = obj(run("help", "--json"))["topics"]
+    check("syntax-for-value-classes-and-defaults", all(name in supported for name in (
+        "conform c to data", "parameter defaults", "text blocks", "multiple catch types")))
+    check("bytes-native-and-help", "Bytes" in catalog["nativeTypes"] and "bytes" in topics)
     for topic in topics:
         result = run("help", topic, "--json")
         data = obj(result)
+        if topic == "language":
+            check("language-help-data-equality", "Data" in " ".join(data["rules"]))
         check("help-" + topic, result.returncode == 0 and data["topic"] == topic
               and data["compilerVersion"] == catalog["compilerVersion"]
               and data["syntax"] and data["rules"])

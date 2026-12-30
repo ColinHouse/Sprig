@@ -11,6 +11,8 @@ generic K, T:
         let key: K
         let items: List[T]
 
+conform Group to Data
+
 # Stable: items with equal keys keep their input order. Keys use the same
 # order as MutableList.sort(), so Float keys put -0.0 before 0.0 and NaN last.
 generic T, K:
@@ -224,11 +226,15 @@ generic T:
         let index: Int
         let value: T
 
+conform Indexed to Data
+
 # Two items side by side, from zip.
 generic A, B:
     class Pair:
         let first: A
         let second: B
+
+conform Pair to Data
 
 # The first item, or null for an empty list.
 generic T:

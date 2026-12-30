@@ -19,16 +19,19 @@ func object_schema(properties: jsonlib.Value, required: List[String]) -> jsonlib
         members.append(jsonlib.Member(key="required", value=jsonlib.Value.Array(values=fields.toList())))
     return jsonlib.Value.Object(members=members.toList())
 
-func media(schema: jsonlib.Value) -> jsonlib.Value:
-    return jsonlib.Value.Object(members=[jsonlib.Member(key="application/json", value=jsonlib.Value.Object(members=[jsonlib.Member(key="schema", value=schema)]))])
+func binary_schema() -> jsonlib.Value:
+    return jsonlib.Value.Object(members=[jsonlib.Member(key="type", value=jsonlib.Value.Text(value="string")), jsonlib.Member(key="format", value=jsonlib.Value.Text(value="binary"))])
 
-func request_body(schema: jsonlib.Value) -> jsonlib.Value:
-    return jsonlib.Value.Object(members=[jsonlib.Member(key="required", value=jsonlib.Value.Boolean(value=true)), jsonlib.Member(key="content", value=media(schema))])
+func media(schema: jsonlib.Value, content_type: String) -> jsonlib.Value:
+    return jsonlib.Value.Object(members=[jsonlib.Member(key=content_type, value=jsonlib.Value.Object(members=[jsonlib.Member(key="schema", value=schema)]))])
 
-func response(description: String, schema: jsonlib.Value?) -> jsonlib.Value:
+func request_body(schema: jsonlib.Value, content_type: String = "application/json") -> jsonlib.Value:
+    return jsonlib.Value.Object(members=[jsonlib.Member(key="required", value=jsonlib.Value.Boolean(value=true)), jsonlib.Member(key="content", value=media(schema, content_type))])
+
+func response(description: String, schema: jsonlib.Value?, content_type: String) -> jsonlib.Value:
     let members: MutableList[jsonlib.Member] = [jsonlib.Member(key="description", value=jsonlib.Value.Text(value=description))]
     if schema != null:
-        members.append(jsonlib.Member(key="content", value=media(schema)))
+        members.append(jsonlib.Member(key="content", value=media(schema, content_type)))
     return jsonlib.Value.Object(members=members.toList())
 
 func operation(summary: String, parameters: List[jsonlib.Value], request: jsonlib.Value?, status: String, result: jsonlib.Value) -> jsonlib.Value:

@@ -249,7 +249,13 @@ import conformfixture.ClassGeneric as ClassGeneric
 import conformfixture.ClassChecked as ClassChecked
 """
 
-EXTEND_BASE = IMPORTS + """
+def imports(*names):
+    """Positive programs should use every alias they import."""
+    by_alias = {line.split()[-1]: line for line in IMPORTS.splitlines() if line}
+    return "".join(by_alias[name] + "\n" for name in names)
+
+
+EXTEND_BASE = imports("ClassBase", "ClassHost") + """
 class Item:
     let name: String
     var uses: Int = 0
@@ -306,7 +312,7 @@ POSITIVE = {
     "extend_base": (EXTEND_BASE, "item wand 1\nitem wand 2\n[hello host from wand]\nsprig-hook:x\ntrue\n"
                     "id:wand\nsprig-hook:y\nint:3\ntext:t\nbase\nitem wand 3\nClassBase(wand)\n"
                     "hello lambda from wand\nbase-hook:z\n"),
-    "extend_plain": (IMPORTS + """
+    "extend_plain": (imports("ClassPlain", "ClassHost") + """
 class Plain2:
     pass
 
@@ -318,7 +324,7 @@ print(plain.count)
 plain.count = 7
 print(plain.count)
 """, "plain\n1\n7\n"),
-    "extend_checked_effects": (IMPORTS + """
+    "extend_checked_effects": (imports("IOException", "ClassChecked") + """
 class Loader:
     var loaded: Bool = false
 
@@ -334,7 +340,7 @@ loader.load()
 print(loader.loaded)
 print(loader.saved())
 """, "true\nsaved\n"),
-    "extend_override_tostring": (IMPORTS + """
+    "extend_override_tostring": (imports("ClassBase") + """
 class Named:
     let name: String
 
@@ -350,7 +356,7 @@ let named = Named(name="n")
 print(named.toString())
 print("" + named)
 """, "named:n\nnamed:n\n"),
-    "extend_and_implement": (IMPORTS + """
+    "extend_and_implement": (imports("Runnable", "Support", "ClassBase", "ClassHost") + """
 class Both:
     let name: String
 
@@ -367,7 +373,7 @@ let both = Both(name="b")
 print(Support.runIt(both))
 print(ClassHost.describe(both))
 """, "ran b\nok\nboth\n"),
-    "child_default_contract": (IMPORTS + """
+    "child_default_contract": (imports("DefaultFChild") + """
 class Example:
     pass
 
@@ -376,7 +382,7 @@ conform Example to DefaultFChild
 let example = Example()
 print("ok")
 """, "ok\n"),
-    "mixed_default_contract": (IMPORTS + """
+    "mixed_default_contract": (imports("MixDefaultC") + """
 class Example:
     pass
 
@@ -385,7 +391,7 @@ conform Example to MixDefaultC
 let example = Example()
 print("ok")
 """, "ok\n"),
-    "mixed_abstract_override": (IMPORTS + """
+    "mixed_abstract_override": (imports("MixAbstractC") + """
 class Example:
     func g() -> Unit:
         pass
@@ -395,7 +401,7 @@ conform Example to MixAbstractC
 let example = Example()
 print("ok")
 """, "ok\n"),
-    "covariant_return": (IMPORTS + """
+    "covariant_return": (imports("CovDerived") + """
 class Example:
     func value() -> String:
         return "v"
@@ -404,7 +410,7 @@ conform Example to CovDerived
 
 print(Example().value())
 """, "v\n"),
-    "object_methods_satisfied": (IMPORTS + """
+    "object_methods_satisfied": (imports("ObjectBag") + """
 class Example:
     pass
 
@@ -413,7 +419,7 @@ conform Example to ObjectBag
 let view: ObjectBag = Example()
 print(view.toString() != null)
 """, "true\n"),
-    "generic_method_erasure": (IMPORTS + """
+    "generic_method_erasure": (imports("GenericAccept", "Object") + """
 class Example:
     func accept(value: Object) -> Unit:
         pass
@@ -423,7 +429,7 @@ conform Example to GenericAccept
 let example = Example()
 print("ok")
 """, "ok\n"),
-    "throws_within_declared": (IMPORTS + """
+    "throws_within_declared": (imports("IOException", "ThrowWide") + """
 class Example:
     func f() -> Unit throws IOException:
         throw IOException("declared and thrown within ThrowWide's Exception")
@@ -433,7 +439,7 @@ conform Example to ThrowWide
 let example = Example()
 print("ok")
 """, "ok\n"),
-    "inferred_global_conformance": (IMPORTS + """
+    "inferred_global_conformance": (imports("Runnable", "Support") + """
 class Task:
     func run() -> Unit:
         print("run")
@@ -443,7 +449,7 @@ conform Task to Runnable
 let handle = Support.runIt(Task())
 print(handle)
 """, "run\nok\n"),
-    "runnable": (IMPORTS + """
+    "runnable": (imports("Runnable", "Support") + """
 class Task:
     func run() -> Unit:
         print("running")
@@ -454,7 +460,7 @@ Support.runIt(Task())
 let task: Runnable = Task()
 task.run()
 """, "running\nrunning\n"),
-    "mod_initializer": (IMPORTS + """
+    "mod_initializer": (imports("Initializer", "Support") + """
 class SprigMod:
     func onInitialize() -> Unit:
         print("initialized")
@@ -463,7 +469,7 @@ conform SprigMod to Initializer
 
 Support.initialize(SprigMod())
 """, "initialized\n"),
-    "event_callback": (IMPORTS + """
+    "event_callback": (imports("Server", "TickCallback", "Support") + """
 class ServerImpl:
     func id() -> Int:
         return 7
@@ -481,7 +487,7 @@ let listener = Listener(seen=[])
 Support.tick(listener, ServerImpl())
 print(listener.seen)
 """, "[7]\n"),
-    "default_method": (IMPORTS + """
+    "default_method": (imports("WithDefault") + """
 class Impl:
     func required() -> Unit:
         pass
@@ -491,7 +497,7 @@ conform Impl to WithDefault
 let value: WithDefault = Impl()
 print(value.helper())
 """, "help\n"),
-    "multiple_conformances": (IMPORTS + """
+    "multiple_conformances": (imports("Runnable", "Closeable", "Support") + """
 class Worker:
     func run() -> Unit:
         print("work")
@@ -505,7 +511,7 @@ let worker = Worker()
 Support.runIt(worker)
 worker.close()
 """, "work\nclosed\n"),
-    "inherited_interface": (IMPORTS + """
+    "inherited_interface": (imports("Parent", "Child") + """
 class Both:
     func a() -> Unit:
         print("a")

@@ -14,9 +14,8 @@ rejected. There are no implicit imports or new grammar forms. Standalone files
 use their installed SDK directly. `@std` is part of that SDK and is not a
 manifest dependency or an independently pinned project-lock entry. Schema-5
 locks contain neither `stdlib-version` nor `stdlib-sha256`; changing installed
-std bytes alone does not stale a project lock. Consumers do check the recorded
-compiler version, so moving to a different compiler version requires explicit
-`sprig resolve`. There is no independent stdlib version selection or
+std bytes alone does not stale a project lock. A lock from an older compiler with the same schema remains usable.
+An older SDK rejects a lock from a newer compiler. There is no independent stdlib version selection or
 compatibility promise. Release ZIP checksums and archive smoke tests validate
 the published SDK distribution; a project lock does not attest the installed
 SDK's exact bytes. See the
@@ -28,8 +27,9 @@ directory, with or without a project.
 
 | Module | Public operations |
 |---|---|
-| `files` | `read_utf8`, `read_lines`, `write_utf8`, `walk`, `exists`, `is_file`, `is_directory`, `list`, `make_directory`, `join`, `normalize`, `file_name`, `parent`, `absolute`, `copy_file`, `move`, `remove_file`, `atomic_write_utf8`, `temp_file` |
-| `process` | `arguments() -> List[String]`, bounds-checked `argument(Int)`, `environment(String) -> String?`; `exit(Int)`, `print_error(String)`; `run(List[String]) -> ProcessResult throws Error`; `read_line() -> String?`, `read_lines() -> List[String]`, `read_all() -> String` |
+| `bytes` | `from_utf8`, `to_utf8`, `to_utf8_or_null`, `to_hex`, `from_hex`, `to_base64`, `from_base64`, `to_base64_url`, `from_base64_url`, `sha256`, `sha256_hex`, `hmac_sha256` |
+| `files` | `read_bytes`, `write_bytes`, `atomic_write_bytes`, `read_utf8`, `read_lines`, `write_utf8`, `walk`, `exists`, `is_file`, `is_directory`, `list`, `make_directory`, `join`, `normalize`, `file_name`, `parent`, `absolute`, `copy_file`, `move`, `remove_file`, `atomic_write_utf8`, `temp_file`, `append_utf8`, `temp_directory`, `remove_tree`, `size`, `modified_millis`, `extension`, `stem` |
+| `process` | `arguments() -> List[String]`, bounds-checked `argument(Int)`, `environment(String) -> String?`; `exit(Int)`, `print_error(String)`; `run(List[String]) -> ProcessResult throws Error`, `run_with(List[String], Options) -> ProcessResult throws Error`; `read_line() -> String?`, `read_lines() -> List[String]`, `read_all() -> String` |
 | `text` | `join`, `lines`, literal `split`, `trim`, `starts_with`, `ends_with`, `strip_prefix`, `strip_suffix`, `pad_left`, `pad_right`, `is_ascii_digit`, `is_ascii_letter`, `escape_html`; `fixed(Float, Int) -> String` |
 | `math` | `abs`, `min`, `max`, `sign`; `clamp`, `floor_div` and `isqrt` declare checked `Error` for invalid arguments |
 | `lists` | `sorted`, `sort_by`, `group_by` returning `List[Group[K, T]]`, `fold`, `find`, `any`, `all`, `count`, `sum`, `sum_by`, `max`, `min`, `max_by`, `min_by`; `first`, `last`, `take`, `drop`, `reversed`, `distinct`, `index_of`, `enumerate` returning `List[Indexed[T]]`, `zip` returning `List[Pair[A, B]]`; `flat_map`, `flatten`, `filter_map`, `compact` |
@@ -40,7 +40,7 @@ directory, with or without a project.
 | `dates` | ISO dates as text: `today_utc`, `parse`, `is_valid`, `plus_days`, `days_between`, `day_of_week`, `year`, `month`, `day` |
 | `nulls` | `or_else[T](T?, T) -> T`, `or_else_with[T](T?, fn() -> T throws Error) -> T rethrows`, `require[T](T?, String) -> T throws Error`, `or_throw[T](T?, fn() -> Error) -> T throws Error` |
 | `time` | `epoch_millis() -> Int`, `utc_now() -> String`, `format_utc(Int) -> String`, `parse_utc(String) -> Int`; `sleep(Int)`, `monotonic_nanos() -> Int` |
-| `json_codec` | typed field access over `json`: `root`, `root_array`, `required_*`, `optional_*`, `field`, `reject_unknown_fields`; element readers `as_object`, `as_array`, `as_string`, `as_bool`, `as_int`, `as_decimal`, `as_number_text`, `as_value`; builders `object`, `member`, `array`, `string_array`, `text`, `int`, `bool`, `number` |
+| `json_codec` | typed field access over `json`: `root`, `root_array`, `required_*`, `optional_*`, `field`, `reject_unknown_fields`; element readers `as_object`, `as_array`, `as_string`, `as_bool`, `as_int`, `as_decimal`, `as_number_text`, `as_float`, `as_value`, `read_nullable`, `read_list`, `read_map`; builders `single`, `write_nullable`, `write_map`, `object`, `member`, `array`, `string_array`, `text`, `int`, `bool`, `number` |
 | `json` | `parse(String) -> Value`, `stringify(Value) -> String`, `quote(String)`, `find_member(Value, String) -> Lookup` |
 | `test` | `check(name, body)`, `check_error[T](name, body)`, `finish()`; `equal_int`, `equal_bool`, `equal_text`, `equal[T]`; `temp_dir() -> String throws Error`; `run_process` is `process.run` under its earlier name |
 
@@ -77,13 +77,39 @@ nonzero status is an ordinary value; a missing executable or a child that
 runs longer than 30 seconds is an `Error`. `test.run_process` is the same
 function under its earlier name.
 
+Use `process.run_with(command, process.Options(directory="build", environment={"MODE": "test"}, input="go", timeout_ms=120000))`
+when you need a different working directory, extra environment variables,
+UTF-8 input (no added newline) or a different positive time limit. All four
+settings are optional. The child inherits the parent environment with any
+keys you supply replaced. `run(command)` uses `Options()`.
+
+`files.append_utf8(path, text)` creates a missing file and appends exactly the
+text you give it. `size(path)` counts bytes. `modified_millis(path)` is the
+last modification time in milliseconds since 1970-01-01 UTC. `extension` and
+`stem` split only the last name, so `dir.v2/a.tar.gz` gives `gz` and `a.tar`.
+A leading dot belongs to the name. A missing suffix gives `""`.
+
+`files.temp_directory()` creates a directory you can remove in a `finally`
+block with `files.remove_tree(dir)`. Use it only for trees you control.
+Removal can fail partway through. Links inside the directory are removed as
+leaves. The supplied path must name a directory and contain no links or `..`.
+A blank path, a filesystem root, the working directory and its ancestors are
+refused. Keep the tree free of concurrent writes during removal.
+
 `equal_int(actual, expected, what)`, `equal_bool` and `equal_text` do nothing
 when the two values are equal. Otherwise they throw an `Error` whose message
-names both values, such as `total: expected 4, got 5`; the built-in `assert`
-reports only that an assertion failed. `what` says which value was checked.
+names both values, such as `total: expected 4, got 5`. `what` says which
+value was checked. `assert` shows the failed condition and, for a comparison,
+the value of each nonliteral operand.
 `equal_text` shows both texts quoted and escapes backslashes, double quotes,
 line feeds (`\n`), carriage returns (`\r`) and tabs (`\t`), so a difference in
-line endings or surrounding spaces is visible.
+line endings or surrounding spaces is visible. The next line points to the
+first difference, counting lines and Unicode code points from one. `equal`
+follows fields of `Data` classes and variant cases, map keys, list elements and
+individual bytes. For example, `blocks[0].payload[1]` points to the second
+byte of the first block. A missing key is distinct from a key storing `null`.
+Two ordinary class instances can display the same fields and still differ
+by identity.
 They are ordinary functions that declare `throws Error`.
 
 File text always uses UTF-8. `write_utf8` replaces existing file content,
@@ -214,6 +240,19 @@ discarded toward the earlier millisecond. Invalid calendar dates, absent
 offsets, malformed values, and values outside the `Int` epoch-millisecond range
 raise Sprig `Error`. Neither operation consults the machine's local timezone;
 no timezone database or locale parsing is provided.
+
+## Binary files and encodings
+
+Use `files.read_bytes(path)` and `files.write_bytes(path, data)` for a whole
+file, or `files.atomic_write_bytes(path, data)` for the same replacement and
+permission rules as `atomic_write_utf8`. IO failures throw `Error`.
+
+`bytes.to_utf8` throws `Error` on malformed input. `bytes.to_utf8_or_null`
+returns `null` instead. The hex decoder takes pairs of ASCII digits, including
+A through F in either case. Standard Base64 output uses padding. The URL-safe
+variant omits it. Each decoder accepts optional padding and rejects characters
+outside its alphabet. `sha256` and `hmac_sha256(key, message)` return the JDK's
+32-byte result. Supply a non-empty key. `sha256_hex` returns lowercase text.
 
 ## Sorting, grouping and searching lists
 
@@ -474,6 +513,13 @@ Unicode scalar validation or canonical JSON normalization. It loads whole input
 strings and is intended for small tooling/configuration data, not streaming data.
 
 ### Typed fields with `json_codec`
+
+Use `codec.single("error", codec.text(message))` for a one-member object.
+You can [generate the field readers and writers](../tooling/agent-guide.md#json-source)
+from a model module or examples. `as_float` asks for a finite machine number.
+Use `as_number_text` to retain the original digits. `required_reader` and
+`nullable_reader` keep the path as you enter a nested field. `has_field` is
+true for an explicit JSON null.
 
 `match` has no wildcard branch, so reading one integer out of a `json.Value`
 by hand lists all six cases. `@std/json_codec.spr` does that once: it checks

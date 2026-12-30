@@ -1,0 +1,9 @@
+generic T, E:
+    variant Result:
+        Ok:
+            value: T
+        Err:
+            error: E
+
+func invalid() -> Result[Int, String]:
+    return Result.Ok(value="wrong")

@@ -1,4 +1,4 @@
-# Implemented quick reference (main, after v0.10.0-beta.1)
+# Implemented quick reference (main, after v0.11.0-beta.1)
 
 `sprig help <topic> --json` is the versioned machine-readable reference.
 `sprig capabilities --json` is the implemented feature inventory. This page
@@ -49,6 +49,24 @@ print(eval(Expr.Add(left=Expr.Literal(value=1), right=Expr.Literal(value=2))))
 ```
 
 Every named function/method has typed parameters and an explicit `->` result.
+You can give trailing parameters defaults, as in `func greet(name: String = "Ada") -> String:`.
+A direct call may omit a suffix. The generated overloads evaluate missing
+values from left to right on every call, with the module's names in scope.
+Defaults cannot depend on parameters or the receiver or propagate an error.
+A contract signature, Java override or lambda cannot declare them. A concrete
+method that satisfies a Sprig contract may offer defaults on the concrete type.
+`sprig api --json` marks these parameters with `hasDefault: true`.
+A function value always takes every declared parameter.
+
+A `func` inside a function or method is visible in its own body and to the
+rest of that block. It can call itself, read earlier `let` bindings and
+parameters (including their narrowed types), use fields and call enclosing
+methods. Pass a mutable local as an argument or save a `let` first.
+The local function inherits enclosing type parameters and constraints.
+It has its own return, loop and error handling rules. Put `requires` on
+the enclosing generic function. Local functions cannot declare their own
+type parameters, exports or access modifiers.
+
 A function, module function or method name without a call is a function value
 (`items.map(shout)`, `counter.bump`, `lists.sum`; a generic one writes its type
 arguments, `identity[Int]`); `print` is one where a `fn(T) -> Unit` is expected
@@ -59,8 +77,28 @@ classes and variant cases use named arguments; functions and JVM methods use
 positional arguments. `match` lists every case and has no wildcard; cases that
 share a body share a branch (`case Day.Sat, Day.Sun:`), which binds nothing.
 An integer literal is decimal or hexadecimal (`0xFF`), a number may hold one
-`_` between two digits (`1_000_000`), and a string literal closes on its line
-and has the escapes `\"`, `\\`, `\n`, `\r`, `\t` and `\u{1F600}` (a code point).
+`_` between two digits (`1_000_000`), and a double-quoted string closes on its line.
+A text block opens with `"""` and a line break. Both forms have the escapes `\"`, `\\`, `\n`, `\r`, `\t` and `\u{1F600}` (a code point).
+
+```sprig
+let html = """
+    <p title="Sprig">
+      Welcome
+    </p>
+    """
+```
+
+The opening line break is omitted. Each remaining LF, CR or CRLF becomes
+one `\n`. The compiler removes the common leading spaces of nonblank lines,
+including the closing delimiter's indentation, before decoding escapes.
+Use `\t` for a tab and `\"` if a quote would end the block. A delimiter
+on its own line keeps the preceding newline. Write `</p>"""` to omit it.
+Imports still take a single-line path.
+
+Use `Bytes` for binary data. `value.byte_at(i)` returns an unsigned `Int`
+from 0 to 255. `value.slice(start, end)` includes the start and excludes
+the end. Bounds are checked against `value.length()`. Content equality
+and hashing make `Bytes` suitable for keys. See `sprig help bytes`.
 
 Names follow what Sprig code already writes. A name you declare (function,
 method, parameter, variable, field, module-level `let`, import alias) is
@@ -96,9 +134,23 @@ copy one into a `let` to check it.
 mutable collection goes where the read-only type is expected, as the same
 collection seen read-only (no copy; `toList()`/`toMap()` snapshot). The reverse
 needs `toMutableList()`, and element types stay invariant.
+A Data class has public `let` fields of scalars, strings, enums, other data
+classes, variants with data payloads or read-only collections of those values.
+Nullable fields and recursive types are fine. A Data class cannot extend a Java
+class or declare a member named `with`. Like variant cases, it snapshots
+read-only collection fields at construction, including nested collections.
+A generic declaration may use its own type parameters. Every instantiation
+compares fields, but only one with data arguments can be copied with `.with`
+or used as a structural key. A variant key likewise needs data payloads.
+Keys must also pass the [float rule](numeric-semantics.md).
+`lists.Pair`, `lists.Group`, `lists.Indexed`, `maps.Entry` and `json.Member`
+opt in to Data.
+
 `==`/`!=` compare numbers, `Bool`, `String`, enums, variants, lists and maps by
-value, and class objects by identity: two objects whose fields match are still
-two objects, so compare the fields you mean (`a.id == b.id`). Two different
+value. Classes compare by identity unless you write `conform Point to Data`.
+Then `p == q` compares fields and `p.with(x=2)` makes a copy. A copy evaluates
+the receiver once and replacements in written order. It reuses the other
+fields without running their defaults. Two different
 cases of one variant can be compared and are never equal, and a list or map
 literal takes the other operand's type (`xs == []`). `in`, `contains`,
 `indexOf` and `remove` find an element with the same `==`, so a Float NaN is
@@ -119,6 +171,12 @@ Errors are `Error("text")` or an error class: a class with a `message: String`
 field plus `conform NotFound to Error(message)`. It is thrown, declared with
 `throws NotFound`, caught by name or as `Error`, and shows its message like an
 `Error`; a lambda that throws one has `throws Error`.
+A handler can list disjoint alternatives (`catch problem: Missing, Expired:`).
+Each checked exception must be reachable. The binding has type `Error` for
+Sprig errors, the nearest common Java superclass for Java exceptions, or
+`java.lang.Throwable` for a mixed group. Only the listed alternatives are
+caught, even when the binding has a broader type.
+
 `Int` is checked signed 64-bit, `Int32` checked signed 32-bit, `Float` is IEEE
 binary64, and `Float32` binary32. No implicit lossy numeric conversion occurs.
 See `sprig help numerics` for syntax and [numeric semantics](numeric-semantics.md) for details.
@@ -150,6 +208,12 @@ still fail with normal diagnostics. A project's classes are generated into
 Normal `build` additionally compiles classes; `run --keep` retains temporary
 Java for execution debugging and `run --stacktrace` restores the raw JVM stack
 of an uncaught runtime failure. No extra transpile command is introduced.
+
+`priv var count = 0` limits the name to the declaring file. You can put
+`priv` before a top-level `let`, `var`, `func`, `class`, `enum`, `variant` or
+`generic`, or before an individual field or method. Other files cannot use
+or re-export the name. Private fields restrict construction to the file
+and stay out of the printed text. Use a factory to expose construction.
 
 Explicit facades: `import "./internal.spr" as internal`, then
 `export internal.Widget`. Imports, exports, ordinary declarations/statements

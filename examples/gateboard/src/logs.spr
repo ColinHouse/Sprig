@@ -1,0 +1,110 @@
+# Read the stream printed by scripts/internal/gate_runner.py. Durations are
+# tenths of a second throughout, including deltas. No float rounding in totals.
+import "@std/text.spr" as text
+import "@std/lists.spr" as lists
+import "@std/files.spr" as files
+import "@std/regex.spr" as regex
+
+class Gate:
+    let name: String
+    let ticks: Int
+    let failed: Bool
+    let output: String = ""
+
+conform Gate to Data
+
+class Run:
+    let file: String
+    let gates: List[Gate]
+    let passed: Int
+    let failed: Int
+    let wall: Int?
+    let workers: Int?
+
+conform Run to Data
+
+# Parse only the runner's decimal units and bound the arithmetic below.
+func duration(value: String) -> Int?:
+    let parts = value.split(".")
+    if parts.size() != 2 or parts[1].length() != 1:
+        return null
+    let whole = parts[0].toIntOrNull()
+    let tenth = parts[1].toIntOrNull()
+    if whole == null or tenth == null or whole < 0 or whole > 864000 or value.startsWith("-"):
+        return null
+    return whole * 10 + tenth
+
+func header(line: String) -> Gate?:
+    if not (line.startsWith("== ") or line.startsWith("FAIL: ")) or not line.endsWith("s)"):
+        return null
+    let split = line.lastIndexOf(" (")
+    if split < 6:
+        return null
+    let ticks = duration(line.substring(split + 2, line.length() - 2))
+    if ticks == null:
+        return null
+    let label = line.substring(0, split)
+    if label.startsWith("FAIL: "):
+        return Gate(name=label.substring(6), ticks=ticks, failed=true)
+    let failed = label.endsWith(" == FAIL")
+    let end = label.lastIndexOf(" == ")
+    if end < 4 or (not failed and not label.endsWith(" == ok")):
+        return null
+    return Gate(name=label.substring(3, end), ticks=ticks, failed=failed)
+
+func completed(gate: Gate, output: List[String]) -> Gate:
+    return Gate(name=gate.name, ticks=gate.ticks, failed=gate.failed, output=text.join(output, "\n"))
+
+func parse(raw: String, name: String) -> Run throws Error:
+    # GitHub's downloaded log prefixes individual lines with UTC timestamps.
+    let clean = regex.replace_all("(?m)^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z ", raw, "")
+    let gates: MutableList[Gate] = []
+    let seen: MutableMap[String, Bool] = {}
+    var pending: Gate? = null
+    let output: MutableList[String] = []
+    var wall: Int? = null
+    var workers: Int? = null
+    var total_passed: Int? = null
+    var total_failed: Int? = null
+    for line in text.lines(clean):
+        let gate = header(line)
+        let is_footer = line.startsWith("summary: ") and line.contains(" gates/cases passed, ") and line.endsWith(" failed")
+        if gate != null or is_footer or line.startsWith("-- serial group (") or line.startsWith("wall time: "):
+            if pending != null:
+                gates.append(completed(pending, output))
+            output.clear()
+            pending = gate
+        else:
+            if pending != null:
+                output.append(line)
+        if gate != null:
+            if seen.containsKey(gate.name):
+                throw Error("A gate appears more than once. Open one run at a time.")
+            if seen.size() >= 1000 or gate.name.length() > 512:
+                throw Error("Use up to 1,000 timed gates and 512 characters per name.")
+            seen[gate.name] = true
+        if is_footer:
+            let parts = line.split(" ")
+            if parts.size() == 6:
+                total_passed = parts[1].toIntOrNull()
+                total_failed = parts[4].toIntOrNull()
+        if line.startsWith("wall time: "):
+            let parts = line.split(" ")
+            if parts.size() == 6 and parts[2].endsWith("s") and parts[4] == "--jobs":
+                wall = duration(text.strip_suffix(parts[2], "s"))
+                workers = parts[5].toIntOrNull()
+    if pending != null:
+        gates.append(completed(pending, output))
+    if gates.isEmpty():
+        throw Error("No timed gates found. Paste the output of python3 scripts/test.py.")
+    let failures = lists.count(gates, fn(g: Gate) => g.failed)
+    var passed = gates.size() - failures
+    if total_passed != null and total_passed >= passed and total_failed == failures:
+        # Passing per-file cases are quiet. Count them in the summary only.
+        passed = total_passed
+    return Run(file=name, gates=lists.sort_by(gates, fn(g: Gate) => -g.ticks), passed=passed, failed=failures, wall=wall, workers=workers)
+
+func read(path: String) -> Run throws Error:
+    if not files.is_file(path) or files.size(path) > 1048576:
+        throw Error("Choose a log file up to 1 MiB.")
+    return parse(files.read_utf8(path), files.file_name(path))

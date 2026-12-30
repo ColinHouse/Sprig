@@ -6,11 +6,12 @@ import sprig.runtime.sqlite.Batch as HostBatch
 import sprig.runtime.sqlite.Transaction as HostTransaction
 
 # A value for a ? placeholder, bound in list order: Integer (64-bit), Text,
-# Boolean (stored as 0 or 1) or Null (SQL NULL, unlike "" and 0).
+# Boolean (stored as 0 or 1), Blob (Bytes) or Null (SQL NULL, unlike "" and 0).
 variant Parameter:
     Integer(value: Int)
     Text(value: String)
     Boolean(value: Bool)
+    Blob(value: Bytes)
     Null
 
 # An Int as a parameter: sqlite.int(id) is Parameter.Integer(value=id).
@@ -21,6 +22,10 @@ func int(value: Int) -> Parameter:
 func text(value: String) -> Parameter:
     return Parameter.Text(value=value)
 
+# Binds immutable bytes as a BLOB. An empty BLOB is distinct from SQL NULL.
+func blob(value: Bytes) -> Parameter:
+    return Parameter.Blob(value=value)
+
 # A Bool as a parameter: sqlite.bool(done) is Parameter.Boolean(value=done).
 func bool(value: Bool) -> Parameter:
     return Parameter.Boolean(value=value)
@@ -30,9 +35,9 @@ class Statement:
     let sql: String
     let parameters: List[Parameter]
 
-# Internal: copies parameters into the JDBC host's builder; Database.execute,
+# copies parameters into the JDBC host's builder; Database.execute,
 # query and batch bind them for you.
-func bind(values: List[Parameter]) -> HostParameters:
+priv func bind(values: List[Parameter]) -> HostParameters:
     let result = HostParameters()
     for value in values:
         match value:
@@ -42,6 +47,8 @@ func bind(values: List[Parameter]) -> HostParameters:
                 result.text(node.value)
             case Parameter.Boolean as node:
                 result.bool(node.value)
+            case Parameter.Blob as node:
+                result.blob(node.value)
             case Parameter.Null:
                 result.nil()
     return result
@@ -49,7 +56,7 @@ func bind(values: List[Parameter]) -> HostParameters:
 # A query result copied into memory (at most 10,000 rows); it holds no
 # connection. Rows count from 0, and column labels match ignoring case.
 class Rows:
-    let host: HostRows
+    priv let host: HostRows
 
     # How many rows the query returned.
     func size() -> Int:
@@ -74,6 +81,10 @@ class Rows:
             return value
         throw Error("SQLite text unexpectedly returned null")
 
+    # A non-null BLOB as Bytes. A bad row or column, SQL NULL or any other type throws Error.
+    func blob(row: Int, column: String) -> Bytes throws Error:
+        return host.blob(row, column)
+
     # An INTEGER 0 or 1 as false or true. Throws Error for any other value,
     # NULL, an unknown column or a bad row.
     func boolean(row: Int, column: String) -> Bool throws Error:
@@ -89,18 +100,23 @@ class Rows:
 class Database:
     let path: String
 
+    # Checks one statement against the current schema without running it. Returns
+    # its bind count. Invalid SQL, a script or a PRAGMA throws Error.
+    func check(sql: String) -> Int throws Error:
+        return HostDatabase(path).check(sql)
+
     # Runs sql, one statement (a second one throws Error, and so does a text
     # with none), and returns how many rows it changed. A statement that
     # returns rows, such as SELECT or INSERT ... RETURNING, throws Error; use
     # query for those.
-    func execute(sql: String, parameters: List[Parameter]) -> Int throws Error:
+    func execute(sql: String, parameters: List[Parameter] = []) -> Int throws Error:
         return HostDatabase(path).execute(sql, bind(parameters))
 
     # Runs sql, one SELECT or INSERT ... RETURNING statement (whose write then
-    # commits), into Rows. A second statement throws Error; a REAL or BLOB
+    # commits), into Rows. A second statement throws Error; a REAL
     # value (CAST it to INTEGER or TEXT), a repeated column label (alias it)
     # or over 10,000 rows throws Error and rolls back.
-    func query(sql: String, parameters: List[Parameter]) -> Rows throws Error:
+    func query(sql: String, parameters: List[Parameter] = []) -> Rows throws Error:
         let value = HostDatabase(path).query(sql, bind(parameters))
         if value != null:
             return Rows(host=value)
@@ -134,33 +150,33 @@ func open(path: String) -> Database throws Error:
 # Valid only on the callback thread and while transaction() is running. It has
 # no commit/rollback methods; a retained Transaction throws Error after scope.
 class Transaction:
-    let host: HostTransaction
+    priv let host: HostTransaction
 
     # Runs one prepared update on the scope connection and returns its changed
     # row count. Throws Error for invalid SQL/parameters or an inactive scope;
     # a failed operation prevents the transaction from committing.
-    func execute(sql: String, parameters: List[Parameter]) -> Int throws Error:
+    func execute(sql: String, parameters: List[Parameter] = []) -> Int throws Error:
         return host.execute(sql, bind(parameters))
 
     # Copies one query, including INSERT ... RETURNING, into detached Rows on
     # the scope connection, seeing earlier uncommitted writes. Throws Error for
     # invalid SQL/parameters/results or an inactive scope; failure prevents commit.
-    func query(sql: String, parameters: List[Parameter]) -> Rows throws Error:
+    func query(sql: String, parameters: List[Parameter] = []) -> Rows throws Error:
         let value = host.query(sql, bind(parameters))
         if value != null:
             return Rows(host=value)
         throw Error("SQLite transaction query unexpectedly returned null")
 
-# Internal: holds the body's result, which may be null, in a value that is
+# holds the body's result, which may be null, in a value that is
 # never null on its way through Java; callers use transaction.
-generic T:
+priv generic T:
     class TransactionResult:
         let value: T
 
-# Internal: runs the body for the host. A Java callback cannot declare throws
+# runs the body for the host. A Java callback cannot declare throws
 # Error, so an Error is handed to the host, which rolls back and throws it
 # again; callers use transaction.
-generic T:
+priv generic T:
     func invoke_transaction(host: HostTransaction, body: fn(Transaction) -> T throws Error) -> TransactionResult[T]:
         try:
             return TransactionResult[T](value=body(Transaction(host=host)))
@@ -175,9 +191,9 @@ generic T:
         let result = HostDatabase(database.path).transaction[TransactionResult[T]](fn(host: HostTransaction) => invoke_transaction[T](host, body))
         return result.value
 
-# Internal: gives a body without a result one for transaction; callers use
+# gives a body without a result one for transaction; callers use
 # transaction_run.
-func run_body(scope: Transaction, body: fn(Transaction) -> Unit throws Error) -> Bool throws Error:
+priv func run_body(scope: Transaction, body: fn(Transaction) -> Unit throws Error) -> Bool throws Error:
     body(scope)
     return true
 

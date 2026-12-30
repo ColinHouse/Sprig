@@ -4,6 +4,18 @@ The SDK includes two libraries, `libraries/sprig-web` for HTTP services and `lib
 
 These are experimental examples that show how far Sprig can go. They aren't frameworks you can put straight into production.
 
+## Build a local interface in Sprig
+
+```bash
+cd examples/gateboard
+../../bin/sprig resolve --offline
+../../bin/sprig run
+```
+
+Open the address in your terminal. Click **Failed** and expand a row to copy the error. **Open log** takes a file or pasted output from `python3 scripts/test.py`. Choose the previous run with **Compare**, then click **Slower** to see which checks took longer.
+
+This example uses [sprig-ui](https://github.com/ColinHouse/Sprig/tree/main/libraries/sprig-ui) on `main`. In `view`, connect a button to a message with `events.button`. Match the message in `update` and return the new state. A local Sprig process renders the page. When the browser submits a form, `req.form()` reads the URL-encoded fields, keeping the first value of each name and ignoring query parameters. Pass `serve_docs=false` to turn off `/docs` and `/openapi.json`.
+
 ## Run the ledger backend
 
 `examples/ledger` is a complete bookkeeping backend: an HTTP API, SQLite storage and generated API documentation. From the root of a built Sprig repository, run:

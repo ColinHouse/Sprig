@@ -23,25 +23,6 @@ public final class SprigRuntime {
     private static final java.util.concurrent.atomic.AtomicInteger FAILED_CHECKS =
             new java.util.concurrent.atomic.AtomicInteger();
 
-    /** Whether a generated main started this program. */
-    private static volatile boolean startedByMain;
-
-    /**
-     * The first thing a generated main does. The JVM was then started for this
-     * program, so the program has no thread that its own code did not start,
-     * and a thread sees what had been written before it was started. Java code
-     * that calls generated functions directly never comes through here, and
-     * may call them from threads of its own.
-     */
-    public static void startProgram() {
-        startedByMain = true;
-    }
-
-    /** Read by a generated module when it decides whether its entry check can be dropped. */
-    public static boolean startedByMain() {
-        return startedByMain;
-    }
-
     /** A check of @std/test.spr failed. */
     public static void checkFailed() {
         FAILED_CHECKS.incrementAndGet();
@@ -78,7 +59,9 @@ public final class SprigRuntime {
                 .append(failure.getClass().getName());
         String message = failure.getMessage();
         if (message != null && !message.isEmpty()) {
-            out.append(": ").append(message.replace('\n', ' ').replace('\r', ' '));
+            // Keep continuation lines in the transport, out of program stderr.
+            out.append(": ").append(message.replace("\r\n", "\n").replace('\r', ' ')
+                    .replace("\n", "\n" + FAILURE_PREFIX + " |"));
         }
         System.err.println(out);
         // A location repeats in a recursion; its first, innermost, line is enough.
@@ -388,6 +371,19 @@ public final class SprigRuntime {
         }
         double value = Double.parseDouble(number);
         return Double.isInfinite(value) ? null : value;
+    }
+
+    /** Snapshot of a failed comparison. Values are rendered after the message argument. */
+    public record AssertionFailure(String source, String left, Object first, String right, Object second) {}
+
+    public static void checkAssertion(AssertionFailure failure, String message) {
+        if (failure == null) return;
+        StringBuilder text = new StringBuilder("assertion failed");
+        if (message != null) text.append(": ").append(message);
+        if (failure.source != null) text.append(message == null ? ": " : "\n  condition: ").append(failure.source);
+        if (failure.left != null) text.append("\n  ").append(failure.left).append(" = ").append(str(failure.first));
+        if (failure.right != null) text.append("\n  ").append(failure.right).append(" = ").append(str(failure.second));
+        throw new SprigError(text.toString());
     }
 
     public static void assertTrue(boolean condition) {

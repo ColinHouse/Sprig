@@ -58,8 +58,48 @@ public final class ConformanceChecker {
 
     public void check(Module module) {
         for (Decl decl : module.decls) {
-            if (decl instanceof Decl.Conform conform) {
-                check(module, conform);
+            if (decl instanceof Decl.Conform conform && !conform.dataTarget()) check(module, conform);
+        }
+        // Check the full class, including a superclass declared after the Data edge.
+        for (Decl decl : module.decls) {
+            if (decl instanceof Decl.Conform edge && edge.dataTarget() && source(module, edge)) {
+                checkData(module, edge);
+            }
+            if (decl instanceof Decl.ClassDecl c) {
+                for (Decl.Func method : c.methods) {
+                    if (!method.modulePrivate) continue;
+                    if (c.contract || method.foreignBoundary || c.conformedContracts.stream()
+                            .flatMap(contract -> contract.methods.stream()).anyMatch(m -> m.name.equals(method.name))) {
+                        diagnostics.add(Diagnostic.error(Codes.NAME_PRIVATE, Phase.NAME,
+                                "A contract or override method must be public: " + method.name + " in "
+                                        + module.path.getFileName(), module.uri, method.span));
+                    }
+                }
+            }
+        }
+    }
+
+    private void checkData(Module module, Decl.Conform edge) {
+        Decl.ClassDecl owner = edge.source;
+        String issue = null;
+        if (owner.data != edge) issue = "duplicate conformance";
+        else if (edge.classTarget() || edge.parentAlias != null) issue = "write 'conform " + owner.name + " to Data'";
+        else if (owner.superclass != null) issue = "a Data class cannot extend a Java class";
+        else if (owner.methods.stream().anyMatch(method -> method.name.equals("with"))) {
+            issue = "'with' is the copy operation on a Data class";
+        }
+        if (issue != null) {
+            diagnostics.add(Diagnostic.error(Codes.CONFORM_DATA, Phase.TYPE, owner.name + ": " + issue,
+                    module.uri, edge.span));
+            return;
+        }
+        for (Decl.Field field : owner.fields) {
+            String path = field.modulePrivate ? "a private field" : field.mutable ? "a var field" : field.name.equals("with") ? "the reserved copy method name"
+                    : StructuralTypes.nonDataPart(field.type);
+            if (path != null) {
+                diagnostics.add(Diagnostic.error(Codes.CONFORM_DATA, Phase.TYPE,
+                        owner.name + "." + field.name + " prevents Data conformance: " + path,
+                        module.uri, field.span).withHint("Use public let fields of data types, or remove the Data conformance."));
             }
         }
     }
@@ -100,7 +140,7 @@ public final class ConformanceChecker {
         List<String> overloaded = new ArrayList<>();
         Map<String, Integer> byName = new LinkedHashMap<>();
         for (Requirement requirement : requirements.values()) {
-            byName.merge(requirement.name(), 1, Integer::sum);
+            if (requirement.isAbstract()) byName.merge(requirement.name(), 1, Integer::sum);
         }
         for (Map.Entry<String, Integer> entry : byName.entrySet()) {
             if (entry.getValue() > 1) {
@@ -118,8 +158,12 @@ public final class ConformanceChecker {
         }
         boolean ok = true;
         for (Requirement requirement : requirements.values()) {
-            if (satisfiedByObject(requirement)) {
-                continue; // inherited public Object method; boundary marking below
+            Decl.Func supplied = methodNamed(classDecl, requirement.name());
+            if (supplied == null && (!requirement.isAbstract() || satisfiedByObject(requirement))) {
+                continue; // inherit the implementation
+            }
+            if (!requirement.isAbstract() && supplied.params.size() != requirement.params().length) {
+                continue; // an unrelated overload
             }
             ok &= witness(module.uri, classDecl, target, requirement);
         }
@@ -484,6 +528,10 @@ public final class ConformanceChecker {
         for (String key : keys) {
             List<Method> maximal = maximal(declarations.get(key));
             if (maximal.stream().noneMatch(ConformanceChecker::isAbstract)) {
+                Method inherited = maximal.get(0);
+                out.put(key, new Requirement(inherited.getName(), inherited.getParameterTypes(),
+                        inherited.getReturnType(), new LinkedHashSet<>(List.of(inherited.getExceptionTypes())),
+                        false, false));
                 continue;
             }
             List<Method> abstractMaximal = new ArrayList<>();
@@ -564,7 +612,7 @@ public final class ConformanceChecker {
                             + "class that holds it and forwards the contract's methods, and conform that class."));
             return false;
         }
-        if (!classDecl.typeParams.isEmpty()) {
+        if (!classDecl.typeParams.isEmpty() && !conform.dataTarget()) {
             diagnostics.add(Diagnostic.error(Codes.CONFORM_SOURCE, Phase.TYPE,
                     "Generic class '" + classDecl.name + "' cannot conform to '" + conform.targetAlias
                             + "': a generic class neither conforms to a contract nor declares a foreign JVM conformance "
@@ -596,7 +644,7 @@ public final class ConformanceChecker {
         // A Sprig contract class: this module's, or alias.Contract from an imported module.
         Symbol sprigType = null;
         if (conform.targetModuleAlias != null) {
-            Symbol imported = module.scope.importAliases.get(conform.targetModuleAlias);
+            Symbol imported = module.scope.useImport(conform.targetModuleAlias);
             if (imported == null || imported.kind != Symbol.Kind.MODULE || imported.module == null) {
                 diagnostics.add(Diagnostic.error(Codes.CONFORM_TARGET, Phase.TYPE,
                         "conform target '" + conform.targetModuleAlias + "." + conform.targetAlias
@@ -607,6 +655,10 @@ public final class ConformanceChecker {
                 return false;
             }
             sprigType = imported.module.scope.types.get(conform.targetAlias);
+            if (sprigType != null && sprigType.hiddenFrom(module)) {
+                diagnostics.add(sprigType.privateAccess(module, conform.span, conform.targetAlias));
+                return false;
+            }
             if (sprigType == null) {
                 diagnostics.add(Diagnostic.error(Codes.CONFORM_TARGET, Phase.TYPE,
                         "Module '" + conform.targetModuleAlias + "' declares no type '" + conform.targetAlias + "'",
@@ -632,7 +684,7 @@ public final class ConformanceChecker {
                             + "or to an imported Java interface."));
             return false;
         }
-        Symbol imported = module.scope.importAliases.get(conform.targetAlias);
+        Symbol imported = module.scope.useImport(conform.targetAlias);
         Class<?> target = null;
         if (imported != null && imported.kind == Symbol.Kind.JAVA_TYPE && imported.javaClass != null) {
             target = imported.javaClass;
@@ -960,6 +1012,7 @@ public final class ConformanceChecker {
         if (base == NativeType.BOOL) return nullable ? "java.lang.Boolean" : "boolean";
         if (base == NativeType.STRING) return "java.lang.String";
         if (base == NativeType.DECIMAL) return "sprig.runtime.SprigDecimal";
+        if (base == NativeType.BYTES) return "sprig.runtime.SprigBytes";
         if (base == NativeType.BIGINT) return "sprig.runtime.SprigBigInt";
         if (base == NativeType.UNIT) return "void";
         if (base instanceof ListType list) {

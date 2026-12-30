@@ -1,4 +1,4 @@
-# Known limitations (main, after v0.10.0-beta.1)
+# Known limitations (main, after v0.11.0-beta.1)
 
 This list describes the Java stage-0 implementation, not every feature proposed
 by the historical design kit in `docs/history/design-kit/`.
@@ -22,12 +22,10 @@ by the historical design kit in `docs/history/design-kit/`.
   set is a contract. Generic methods witness by erasure; boxed
   `Short`/`Byte`/`Character` parameters are not expressible because of the
   existing interop adapters.
-- Generics accept one or more parameters (`generic K, V:`). Type arguments of
-  a generic Sprig function call, class constructor or variant case with a
-  payload are inferred from that call's arguments only: never from the
-  expected type, the assignment target or the result, so `lists.first([])`,
-  a payloadless case (`Option[Int].None`) and a parameter that no argument
-  mentions still need written `[Type]` arguments. Written arguments are all
+- Generics accept one or more parameters (`generic K, V:`). Sprig checks
+  arguments first, then uses the immediate expected result type to fill in
+  missing type parameters. With neither, write `lists.first[String]([])`
+  or `Option[Int].None`. Written arguments are all
   or none; partial type arguments are never guessed. There is no variance. A
   Java method's own type parameters are inferred only when its arguments fix
   every one of them exactly (not through a lambda, `null`, a Sprig collection
@@ -69,12 +67,14 @@ by the historical design kit in `docs/history/design-kit/`.
   explicit OpenAPI metadata (`sprig-web`) and SQLite access (`sprig-sqlite`).
   Concurrency is the bundled `@std/concurrent.spr`: structured scopes over JDK 21
   virtual threads, pools, channels, counters, locks and latches; there is no
-  async/await syntax by design, no `then` on a task, no scope deadline, no
-  streaming HTTP and no hosted central package registry. The ecosystem remains intentionally small and experimental.
-  Debugger integration and incremental compilation are absent. `sprig lsp`
-  serves diagnostics, hover, navigation, completion, formatting, local
-  rename and quick fixes over the Language Server Protocol; it re-checks the
-  whole program on each change, renames only locals and parameters, and has
+  async/await syntax by design, no `then` on a task and no scope deadline.
+  HTTP supports buffered bodies, line streams and server-sent events.
+  There is no hosted central package registry or incremental compilation.
+  Generated classes carry [Sprig source lines](../tooling/testing.md#debug-a-compiled-program)
+  for JSR-45 debuggers. `sprig lsp`
+  serves diagnostics, hover, navigation, completion, formatting, project
+  rename and quick fixes over the Language Server Protocol. It re-checks the
+  whole program on each change, limits rename to one project and has
   no code actions besides those quick fixes, which apply a diagnostic's
   suggested edit (see [language server](../tooling/lsp.md)). The VS Code
   extension uses it when the compiler provides it, and runs checks, programs,
@@ -126,7 +126,7 @@ by the historical design kit in `docs/history/design-kit/`.
   adapter ignores line breaks, or be the operand of an operator. Bind the
   result (or a lambda that contains it) to a `let` first.
 - Lambdas have single-expression bodies and support arities zero through
-  three. A lambda's `throws Error` comes from its body; it cannot be written
+  eight. A lambda's `throws Error` comes from its body; it cannot be written
   on the lambda, and a lambda cannot call a function that throws a checked
   Java exception.
 - Runtime numeric failures report `SPR-RUNTIME-EXCEPTION` with the nearest
@@ -194,13 +194,13 @@ by the historical design kit in `docs/history/design-kit/`.
   non-ASCII text). `print` ends lines with the JVM line
   separator, CRLF on Windows, and JSON `programOutput` reports those bytes.
 - The stage-1 frontend is a subset probe, not a self-hosted compiler.
-- This is the development line after v0.10.0-beta.1, an experimental Beta under
+- This is the development line after v0.11.0-beta.1, an experimental Beta under
   Apache-2.0 (`LICENSE`, `NOTICE`), not a production stability or numerical
   correctness guarantee.
 
 ## Callable boundary
 
-Source function types now use `fn(A) -> R`, arities 0–3. Parameters and results
+Source function types now use `fn(A) -> R`, arities 0–8. Parameters and results
 are invariant. A callable type may declare `throws Error` and nothing else: a
 lambda that calls a function throwing `Error` has that clause, a value without
 the clause is accepted where the clause is expected (not the reverse), and a
@@ -210,7 +210,7 @@ function and call that from the lambda. A Java functional-interface
 parameter accepts a Sprig function value without a throws clause: parameters
 match exactly after the Java mapping, `void` accepts any result, and the
 compiler emits the adapter; abstract classes and generic interface methods are
-not converted. For `Fn0..Fn3`, concrete generic signatures preserve callable
+not converted. For `Fn0..Fn8`, concrete generic signatures preserve callable
 types, and so does a signature whose type arguments are type variables of the
 method or its class once they are bound (`<T> HostTask<T> start(Fn0<T>)` with
 `start[Int](work)`, or a receiver with written arguments); raw, wildcard or

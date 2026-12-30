@@ -75,3 +75,17 @@ test('hexadecimal literals, digit separators and code point escapes follow the l
  assert.match(await scope('let x = "\\u{}"','\\u'),/invalid.illegal.escape/);
  assert.match(await scope('let x = "\\u{1234567}"','\\u'),/invalid.illegal.escape/);
 });
+
+test('text blocks span lines and release the lexer after the unescaped closing triple', async()=>{
+ const g=await load();
+ const first=g.tokenizeLine('let doc = """',tm.INITIAL);
+ const text=g.tokenizeLine('  "one" "" # if \\u{1F343} \\"""',first.ruleStack);
+ const at=(row, index)=>row.tokens.find(t=>t.startIndex<=index && t.endIndex>index).scopes.join(' ');
+ assert.match(at(text, 12),/string.quoted.triple/);
+ assert.match(at(text, 17),/constant.character.escape/);
+ const last=g.tokenizeLine('  end""" + 42',text.ruleStack);
+ assert.match(at(last,2),/string.quoted.triple/);
+ assert.match(at(last,11),/constant.numeric/);
+ const invalid=g.tokenizeLine('let text = """bad',tm.INITIAL);
+ assert.doesNotMatch(at(g.tokenizeLine('let next = 2',invalid.ruleStack),0),/string.quoted.triple/);
+});

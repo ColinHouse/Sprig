@@ -1,0 +1,8 @@
+class Position(x: Int, y: Int)
+conform Position to Data
+
+let start = Position(x=3, y=5)
+let next = start.with(x=4)
+print(next == Position(x=4, y=5))
+print(start.x)
+print(next.y)

@@ -1,0 +1,105 @@
+import "./logs.spr" as logs
+import "./sample.spr" as sample
+import "@std/process.spr" as process
+
+enum Filter:
+    All
+    Failed
+    Slower
+
+variant Message:
+    Choose(tab: Filter)
+    Search(term: String)
+    Reverse
+    Load(contents: String, name: String, compare: Bool)
+
+class Model:
+    let run: logs.Run
+    let baseline: logs.Run? = null
+    let sample_data: Bool = false
+    let tab: Filter = Filter.All
+    let query: String = ""
+    let descending: Bool = true
+    let open_error: String = ""
+    let compare_error: String = ""
+
+conform Model to Data
+
+func start() -> Model throws Error:
+    let args = process.arguments()
+    if args.isEmpty():
+        return Model(run=logs.parse(sample.current, "sample.log"), baseline=logs.parse(sample.prior, "previous.log"), sample_data=true)
+    let run = logs.read(args[0])
+    if args.size() == 1:
+        return Model(run=run)
+    if args.size() == 2:
+        return Model(run=run, baseline=logs.read(args[1]))
+    throw Error("Usage: sprig run -- current.log [baseline.log]")
+
+func load(contents: String, name: String) -> logs.Run throws Error:
+    # Check the decoded size too. A browser file picker is optional.
+    let raw = contents.replace("\r\n", "\n")
+    if raw.length() > 1048576:
+        throw Error("Use a log up to 1 MiB.")
+    if raw.length() > 262144:
+        var bytes = 0
+        for c in raw:
+            let point = c.codeAt(0)
+            if point < 128:
+                bytes += 1
+            elif point < 2048:
+                bytes += 2
+            elif point < 65536:
+                bytes += 3
+            else:
+                bytes += 4
+        if bytes > 1048576:
+            throw Error("Use a log up to 1 MiB.")
+    if name.length() > 255:
+        throw Error("Choose a shorter file name.")
+    if name.isEmpty():
+        return logs.parse(raw, "Pasted log")
+    return logs.parse(raw, name)
+
+func update(model: Model, message: Message) -> Model:
+    let clean = model.with(open_error="", compare_error="")
+    match message:
+        case Message.Choose as chosen:
+            return clean.with(tab=chosen.tab)
+        case Message.Search as search:
+            return clean.with(query=search.term.trim())
+        case Message.Reverse:
+            return clean.with(descending=not model.descending)
+        case Message.Load as chosen:
+            try:
+                let loaded = load(chosen.contents, chosen.name)
+                if chosen.compare:
+                    return Model(run=model.run, baseline=loaded, sample_data=model.sample_data)
+                return Model(run=loaded)
+            catch problem: Error:
+                if chosen.compare:
+                    return clean.with(compare_error=problem.message)
+                return clean.with(open_error=problem.message)
+
+func timings(model: Model) -> Map[String, Int]:
+    let times: MutableMap[String, Int] = {}
+    let base = model.baseline
+    if base != null:
+        for gate in base.gates:
+            times[gate.name] = gate.ticks
+    return times
+
+func slower(gate: logs.Gate, times: Map[String, Int]) -> Bool:
+    let before = times[gate.name]
+    return before != null and gate.ticks > before
+
+func matches(gate: logs.Gate, model: Model, times: Map[String, Int]) -> Bool:
+    if not gate.name.toLowerCase().contains(model.query.toLowerCase()):
+        return false
+    match model.tab:
+        case Filter.All:
+            return true
+        case Filter.Failed:
+            return gate.failed
+        case Filter.Slower:
+            return slower(gate, times)

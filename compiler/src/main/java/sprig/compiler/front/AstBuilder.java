@@ -46,21 +46,26 @@ public final class AstBuilder {
                     "Declaration exports must precede local declarations/statements", uri, span(ctx)));
                 Module.Export exported = new Module.Export(ctx.IDENT(1).getText(),ctx.IDENT(2).getText());
                 exported.span = span(ctx);
+                exported.nameSpan = span(ctx.IDENT(2));
                 module.exports.add(exported);
                 sawExport = true;
             } else if (child instanceof org.antlr.v4.runtime.ParserRuleContext) sawBody = true;
-            if (child instanceof SprigParser.GenericDefinitionContext ctx) {
-                module.decls.add(buildGeneric(ctx));
-            } else if (child instanceof SprigParser.ClassDefinitionContext ctx) {
-                module.decls.add(buildClass(ctx));
-            } else if (child instanceof SprigParser.EnumDefinitionContext ctx) {
-                module.decls.add(buildEnum(ctx));
-            } else if (child instanceof SprigParser.VariantDefinitionContext ctx) {
-                module.decls.add(buildVariant(ctx));
+            if (child instanceof SprigParser.ModuleDeclarationContext ctx) {
+                Decl decl;
+                if (ctx.genericDefinition() != null) decl = buildGeneric(ctx.genericDefinition());
+                else if (ctx.classDefinition() != null) decl = buildClass(ctx.classDefinition());
+                else if (ctx.enumDefinition() != null) decl = buildEnum(ctx.enumDefinition());
+                else if (ctx.variantDefinition() != null) decl = buildVariant(ctx.variantDefinition());
+                else decl = requireBody(buildFunction(ctx.functionDefinition()));
+                decl.modulePrivate = ctx.PRIV() != null;
+                module.decls.add(decl);
+            } else if (child instanceof SprigParser.PrivateBindingContext ctx) {
+                Stmt.VarDecl binding = buildVariable(ctx.variableDeclaration());
+                binding.span = span(ctx);
+                binding.modulePrivate = true;
+                module.topStatements.add(binding);
             } else if (child instanceof SprigParser.ConformDefinitionContext ctx) {
                 module.decls.add(buildConform(ctx));
-            } else if (child instanceof SprigParser.FunctionDefinitionContext ctx) {
-                module.decls.add(requireBody(buildFunction(ctx)));
             } else if (child instanceof SprigParser.StatementContext ctx) {
                 module.topStatements.add(buildStatement(ctx));
             }
@@ -123,11 +128,14 @@ public final class AstBuilder {
             fields.add(new Decl.Field(field.IDENT().getText(), field.VAR() != null,
                     buildTypeRef(field.typeRef()),
                     field.expression() == null ? null : buildExpression(field.expression())));
+            fields.get(fields.size() - 1).modulePrivate = field.PRIV() != null;
             fields.get(fields.size() - 1).span = span(field);
             fields.get(fields.size() - 1).nameSpan = span(field.IDENT());
         }
-        for (SprigParser.FunctionDefinitionContext method : ctx.classSuite().functionDefinition()) {
-            methods.add(buildFunction(method));
+        for (SprigParser.ClassMethodContext method : ctx.classSuite().classMethod()) {
+            Decl.Func built = buildFunction(method.functionDefinition());
+            built.modulePrivate = method.PRIV() != null;
+            methods.add(built);
         }
         Decl.ClassDecl decl = new Decl.ClassDecl(ctx.IDENT().getText(), fields, methods);
         decl.span = span(ctx);
@@ -163,6 +171,7 @@ public final class AstBuilder {
         TerminalNode alias = ctx.AS() != null ? ctx.IDENT(qualified ? 3 : 2) : null;
         Decl.Conform decl = new Decl.Conform(ctx.IDENT(0).getText(), ctx.IDENT(qualified ? 2 : 1).getText(),
                 superArguments, alias == null ? null : alias.getText());
+        decl.targetNameSpan = span(ctx.IDENT(qualified ? 2 : 1));
         decl.targetModuleAlias = qualified ? ctx.IDENT(1).getText() : null;
         decl.superArgumentSpans.addAll(superArgumentSpans);
         if (alias != null) {
@@ -219,7 +228,13 @@ public final class AstBuilder {
         if (ctx.parameters() != null) {
             for (SprigParser.ParameterContext param : ctx.parameters().parameter()) {
                 Decl.Param p = new Decl.Param(param.IDENT().getText(), buildTypeRef(param.typeRef()));
-                p.symbol = null;
+                if (param.expression() != null) {
+                    p.defaultExpr = buildExpression(param.expression());
+                } else if (!params.isEmpty() && params.get(params.size() - 1).defaultExpr != null) {
+                    diagnostics.add(Diagnostic.error(Codes.CALL_DEFAULT, Phase.TYPE,
+                            "A required parameter cannot follow one with a default", uri, span(param.IDENT()))
+                            .withHint("Put the parameters with defaults at the end."));
+                }
                 p.nameSpan = span(param.IDENT());
                 params.add(p);
             }
@@ -293,8 +308,12 @@ public final class AstBuilder {
 
     private List<Stmt> buildSuite(SprigParser.SuiteContext ctx) {
         List<Stmt> body = new ArrayList<>();
-        for (SprigParser.StatementContext stmt : ctx.statement()) {
-            body.add(buildStatement(stmt));
+        for (var child : ctx.children) {
+            if (child instanceof SprigParser.StatementContext stmt) {
+                body.add(buildStatement(stmt));
+            } else if (child instanceof SprigParser.FunctionDefinitionContext func) {
+                body.add(new Stmt.LocalFunction(requireBody(buildFunction(func))));
+            }
         }
         return body;
     }
@@ -318,16 +337,17 @@ public final class AstBuilder {
         return buildMatch(ctx.matchStatement());
     }
 
+    private Stmt.VarDecl buildVariable(SprigParser.VariableDeclarationContext decl) {
+        Stmt.VarDecl binding = new Stmt.VarDecl(decl.VAR() != null, decl.IDENT().getText(),
+                decl.typeAnnotation() == null ? null : buildTypeRef(decl.typeAnnotation().typeRef()),
+                buildExpression(decl.expression()));
+        binding.span = span(decl);
+        binding.nameSpan = span(decl.IDENT());
+        return binding;
+    }
+
     private Stmt buildSimple(SprigParser.SimpleStatementContext ctx) {
-        if (ctx.variableDeclaration() != null) {
-            SprigParser.VariableDeclarationContext decl = ctx.variableDeclaration();
-            Stmt.VarDecl stmt = new Stmt.VarDecl(decl.VAR() != null, decl.IDENT().getText(),
-                    decl.typeAnnotation() == null ? null : buildTypeRef(decl.typeAnnotation().typeRef()),
-                    buildExpression(decl.expression()));
-            stmt.span = span(ctx);
-            stmt.nameSpan = span(decl.IDENT());
-            return stmt;
-        }
+        if (ctx.variableDeclaration() != null) return buildVariable(ctx.variableDeclaration());
         if (ctx.assignment() != null) {
             SprigParser.AssignmentContext assign = ctx.assignment();
             Stmt.Assign stmt = new Stmt.Assign(buildAssignTarget(assign.assignmentTarget()),
@@ -428,7 +448,7 @@ public final class AstBuilder {
         List<Stmt.Try.CatchClause> catches = new ArrayList<>();
         for (SprigParser.CatchClauseContext catchCtx : ctx.catchClause()) {
             Stmt.Try.CatchClause clause = new Stmt.Try.CatchClause(catchCtx.IDENT().getText(),
-                    buildTypeRef(catchCtx.typeRef()), buildSuite(catchCtx.suite()));
+                    catchCtx.typeRef().stream().map(this::buildTypeRef).toList(), buildSuite(catchCtx.suite()));
             clause.nameSpan = span(catchCtx.IDENT());
             catches.add(clause);
         }
@@ -706,6 +726,11 @@ public final class AstBuilder {
         if (ctx.parameters() != null) {
             for (SprigParser.ParameterContext param : ctx.parameters().parameter()) {
                 Decl.Param p = new Decl.Param(param.IDENT().getText(), buildTypeRef(param.typeRef()));
+                if (param.expression() != null) {
+                    diagnostics.add(Diagnostic.error(Codes.CALL_DEFAULT, Phase.TYPE,
+                            "Lambda parameters cannot have defaults", uri, span(param.expression()))
+                            .withHint("Use a named function for trailing defaults."));
+                }
                 p.nameSpan = span(param.IDENT());
                 params.add(p);
             }
@@ -721,6 +746,8 @@ public final class AstBuilder {
             literal = new Expr.IntLit(ctx.INT().getText());
         } else if (ctx.FLOAT() != null) {
             literal = new Expr.FloatLit(ctx.FLOAT().getText());
+        } else if (ctx.TEXT_BLOCK() != null) {
+            literal = new Expr.StringLit(unescapeBody(textBlock(ctx.TEXT_BLOCK().getText())));
         } else if (ctx.STRING() != null) {
             literal = new Expr.StringLit(unescape(ctx.STRING().getText()));
         } else if (ctx.TRUE() != null) {
@@ -740,8 +767,30 @@ public final class AstBuilder {
         return text.substring(1, text.length() - 1);
     }
 
+    /** Strip indentation before escapes, so an escaped newline never affects the margin.
+     * The closing delimiter sets an upper bound even when it stands on its own line. */
+    private static String textBlock(String token) {
+        String body = token.substring(3, token.length() - 3).replace("\r\n", "\n").replace('\r', '\n');
+        String[] lines = body.substring(1).split("\n", -1);
+        int margin = Integer.MAX_VALUE;
+        for (int i = 0; i < lines.length; i++) {
+            int spaces = 0;
+            while (spaces < lines[i].length() && lines[i].charAt(spaces) == ' ') spaces++;
+            if (spaces < lines[i].length() || i == lines.length - 1) margin = Math.min(margin, spaces);
+        }
+        for (int i = 0; i < lines.length; i++) {
+            lines[i] = lines[i].substring(Math.min(margin, lines[i].length()));
+        }
+        // The final line can have extra indentation before the delimiter.
+        if (lines[lines.length - 1].chars().allMatch(ch -> ch == ' ')) lines[lines.length - 1] = "";
+        return String.join("\n", lines);
+    }
+
     static String unescape(String quoted) {
-        String body = unquote(quoted);
+        return unescapeBody(unquote(quoted));
+    }
+
+    private static String unescapeBody(String body) {
         StringBuilder sb = new StringBuilder(body.length());
         for (int i = 0; i < body.length(); i++) {
             char c = body.charAt(i);
@@ -782,9 +831,9 @@ public final class AstBuilder {
         int startOffset = start.getStartIndex();
         int endOffset = start.getStopIndex() + 1;
         if (stop != null) {
-            endLine = Math.max(0, stop.getLine() - 1);
-            endCol = Math.max(0, stop.getCharPositionInLine())
-                    + (stop.getText() == null ? 0 : stop.getText().length());
+            Span end = span(stop);
+            endLine = end.endLine;
+            endCol = end.endColumn;
             endOffset = stop.getStopIndex() + 1;
         }
         return new Span(startLine, startCol, endLine, endCol, startOffset, endOffset);
@@ -797,8 +846,30 @@ public final class AstBuilder {
     static Span span(Token token) {
         int line = Math.max(0, token.getLine() - 1);
         int col = Math.max(0, token.getCharPositionInLine());
-        int length = token.getText() == null ? 0 : token.getText().length();
+        String text = token.getText();
+        if (token.getType() == SprigLexer.TEXT_BLOCK) return inside(token, 0, text.length());
+        int length = text == null ? 0 : text.codePointCount(0, text.length());
         return new Span(line, col, line, col + length, token.getStartIndex(), token.getStopIndex() + 1);
+    }
+
+    /** Translate a UTF-16 substring of a token into a code-point source range. */
+    static Span inside(Token token, int from, int to) {
+        String text = token.getText();
+        int line = token.getLine() - 1, column = token.getCharPositionInLine();
+        int startLine = line, startColumn = column;
+        for (int i = 0; i < to;) {
+            if (i == from) { startLine = line; startColumn = column; }
+            int ch = text.codePointAt(i);
+            i += Character.charCount(ch);
+            if (ch == '\r' || ch == '\n') {
+                if (ch == '\r' && i < to && text.charAt(i) == '\n') i++;
+                line++;
+                column = 0;
+            } else column++;
+        }
+        return new Span(startLine, startColumn, line, column,
+                token.getStartIndex() + text.codePointCount(0, from),
+                token.getStartIndex() + text.codePointCount(0, to));
     }
 
     private static Token lastMeaningful(ParseTree tree) {

@@ -15,7 +15,10 @@ import sprig.compiler.ast.TypeRef;
  */
 final class ScopeFinder {
     /** A local name visible at the placeholder. */
-    record Binding(String name, String detail, boolean parameter) {
+    record Binding(String name, String detail, boolean parameter, boolean function) {
+        Binding(String name, String detail, boolean parameter) {
+            this(name, detail, parameter, false);
+        }
     }
 
     private final String placeholder;
@@ -97,6 +100,7 @@ final class ScopeFinder {
         int mark = scope.size();
         for (Decl.Param param : func.params) {
             typeRef(param.typeRef);
+            if (param.defaultExpr != null) expr(param.defaultExpr);
         }
         typeRef(func.returnTypeRef);
         for (TypeRef ref : func.throwsRefs) {
@@ -127,7 +131,12 @@ final class ScopeFinder {
         if (found != null) {
             return;
         }
-        if (stmt instanceof Stmt.VarDecl varDecl) {
+        if (stmt instanceof Stmt.LocalFunction local) {
+            Decl.Func outer = currentFunction;
+            scope.add(new Binding(local.function.name, Describe.functionLine(local.function), false, true));
+            function(local.function, currentTypeParams);
+            currentFunction = outer;
+        } else if (stmt instanceof Stmt.VarDecl varDecl) {
             typeRef(varDecl.typeRef);
             expr(varDecl.init);
             scope.add(new Binding(varDecl.name, (varDecl.mutable ? "var " : "let ") + varDecl.name
@@ -161,9 +170,11 @@ final class ScopeFinder {
         } else if (stmt instanceof Stmt.Try tryStmt) {
             block(tryStmt.body);
             for (Stmt.Try.CatchClause clause : tryStmt.catches) {
-                typeRef(clause.typeRef);
+                clause.typeRefs.forEach(this::typeRef);
                 int mark = scope.size();
-                scope.add(new Binding(clause.name, clause.name + ": " + clause.typeRef.display(), false));
+                String type = clause.caughtType == null ? String.join(", ", clause.typeRefs.stream().map(TypeRef::display).toList())
+                        : clause.caughtType.display();
+                scope.add(new Binding(clause.name, clause.name + ": " + type, false));
                 block(clause.body);
                 truncate(mark);
             }

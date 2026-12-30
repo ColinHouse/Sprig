@@ -1,0 +1,9 @@
+generic T:
+    class Box:
+        let item: T
+
+conform Box to Data
+generic V:
+    func again(b: Box[V]) -> Box[V]:
+        return b.with(item=b.item)
+print(again(Box[MutableList[Int]](item=[])))

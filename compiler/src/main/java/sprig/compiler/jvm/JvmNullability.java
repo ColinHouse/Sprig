@@ -69,10 +69,13 @@ public final class JvmNullability {
                 || executable.getParameterTypes()[index].isPrimitive()) {
             return false;
         }
+        if (index == 0 && JvmMetadata.hasEnclosingParameter(executable)) return false;
         Annotation[][] declared = executable.getParameterAnnotations();
         AnnotatedType[] typeUse = executable.getAnnotatedParameterTypes();
-        Boolean explicit = explicit(index < declared.length ? declared[index] : new Annotation[0],
-                index < typeUse.length ? typeUse[index].getAnnotations() : new Annotation[0]);
+        int d = index + declared.length - executable.getParameterCount();
+        int t = index + typeUse.length - executable.getParameterCount();
+        Boolean explicit = explicit(d >= 0 ? declared[d] : new Annotation[0],
+                t >= 0 ? typeUse[t].getAnnotations() : new Annotation[0]);
         if (explicit == null) {
             explicit = ClassFileAnnotations.of(executable.getDeclaringClass()).parameter(executable, index);
         }

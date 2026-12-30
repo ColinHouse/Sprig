@@ -28,6 +28,26 @@ import sprig.compiler.sem.JavaTypes;
 public final class JvmMetadata {
     private JvmMetadata() {}
 
+    /** A member constructor's descriptor includes the enclosing object.
+     * javac can omit this leading slot from the generic signature. */
+    public static Type[] genericParameterTypes(Executable executable) {
+        Type[] signature = executable.getGenericParameterTypes();
+        int count = executable.getParameterCount();
+        if (signature.length == count) return signature;
+        Type[] aligned = Arrays.copyOf(executable.getParameterTypes(), count, Type[].class);
+        if (signature.length < count) {
+            System.arraycopy(signature, 0, aligned, count - signature.length, signature.length);
+        }
+        return aligned;
+    }
+
+    static boolean hasEnclosingParameter(Executable executable) {
+        Class<?> owner = executable.getDeclaringClass();
+        return executable instanceof java.lang.reflect.Constructor<?> && owner.isMemberClass()
+                && !Modifier.isStatic(owner.getModifiers()) && executable.getParameterCount() > 0
+                && executable.getParameterTypes()[0] == owner.getEnclosingClass();
+    }
+
     /** Stable interop classification shared by metadata and checking. */
     public record Support(String level, List<String> reasonCodes, String unusableReason,
                           boolean usable, String adaptationKind, String adaptationHelp) {
@@ -92,7 +112,7 @@ public final class JvmMetadata {
                 Map.of("level", "concrete-generic", "meaning", "every generic argument is concrete and preserved"),
                 Map.of("level", "opaque-array", "meaning", "array values cross the boundary unchanged; no source array syntax exists"),
                 Map.of("level", "adaptable", "meaning", "an explicit adapter is available (collections or byte arrays)"),
-                Map.of("level", "sprig-callable", "meaning", "concrete Fn0..Fn3 slots are checked invariantly"),
+                Map.of("level", "sprig-callable", "meaning", "concrete Fn0..Fn8 slots are checked invariantly"),
                 Map.of("level", "java-callable", "meaning", "a functional-interface parameter accepts a Sprig fn value through a generated adapter"),
                 Map.of("level", "erased-generic", "meaning", "generic information exists but this raw context binds the erased boundary"),
                 Map.of("level", "unsupported", "meaning", "the reflection shape is outside the supported profile")));
@@ -118,16 +138,16 @@ public final class JvmMetadata {
         out.put("javaParameterTypes", Arrays.stream(executable.getParameterTypes()).map(Class::getTypeName).toList());
         List<String> parameterTypes = new ArrayList<>();
         for (int i = 0; i < executable.getParameterCount(); i++) {
-            String formal = formalDisplay(executable.getGenericParameterTypes()[i], executable.getParameterTypes()[i]);
+            String formal = formalDisplay(genericParameterTypes(executable)[i], executable.getParameterTypes()[i]);
             if (JvmNullability.parameterNullable(executable, i) && !formal.endsWith("?")) {
                 formal += "?"; // annotated nullable: a T? or null is accepted
             }
             parameterTypes.add(formal);
         }
         out.put("sprigParameterTypes", parameterTypes);
-        out.put("genericParameterTypes", Arrays.stream(executable.getGenericParameterTypes())
+        out.put("genericParameterTypes", Arrays.stream(genericParameterTypes(executable))
                 .map(Type::getTypeName).toList());
-        out.put("parameterTypeShapes", Arrays.stream(executable.getGenericParameterTypes())
+        out.put("parameterTypeShapes", Arrays.stream(genericParameterTypes(executable))
                 .map(JavaTypes::shapeJson).toList());
         out.put("typeParameters", Arrays.stream(executable.getTypeParameters())
                 .map(TypeVariable::getName).toList());
@@ -161,7 +181,7 @@ public final class JvmMetadata {
         List<String> interopNotes = new ArrayList<>();
         boolean callableBoundary = callableBoundary(executable);
         out.put("sprigCallableBoundary", callableBoundary);
-        if (callableBoundary) interopNotes.add("Concrete Fn0..Fn3 arguments preserve invariant source function types; Java callback parameters/results must be non-null, except Void denotes Unit.");
+        if (callableBoundary) interopNotes.add("Concrete Fn0..Fn8 arguments preserve invariant source function types; Java callback parameters/results must be non-null, except Void denotes Unit.");
         if (support.reasonCodes().contains("raw-generic-boundary")) interopNotes.add(
                 "Generic type arguments are erased at the Sprig boundary; no List[T] or Map[K,V] guarantee is inferred. Use explicit Type[Arg] application or an adapter for concrete typing.");
         if (support.reasonCodes().contains("array-source-syntax-unavailable")) interopNotes.add(
@@ -177,6 +197,8 @@ public final class JvmMetadata {
                 "Method type arguments are inferred when every type parameter is fixed exactly by the arguments "
                         + "(not through a lambda, null, a Sprig collection or the result); otherwise write them, "
                         + "as in name[Type](...).");
+        if (support.reasonCodes().contains("generic-bound-type-variable")) interopNotes.add(
+                "A bound such as T extends V is checked against the actual type supplied for V.");
         if (support.reasonCodes().contains("generic-bound-recursive")) interopNotes.add(
                 "A recursive bound such as T extends Comparable<? super T> is checked at each call against the "
                         + "written or inferred type arguments.");
@@ -274,7 +296,7 @@ public final class JvmMetadata {
         Class<?>[] params = executable.getParameterTypes();
         for (int i = 0; i < params.length; i++) {
             if (i > 0) out.append(", ");
-            out.append(formalDisplay(executable.getGenericParameterTypes()[i], params[i]));
+            out.append(formalDisplay(genericParameterTypes(executable)[i], params[i]));
         }
         out.append(')');
         if (executable instanceof Method method) out.append(" -> ").append(sprigReturn(method));
@@ -313,7 +335,7 @@ public final class JvmMetadata {
         if (executable instanceof Method method && supersededBridge(method)) {
             return unsupported("bridge-superseded", "Java compiler bridge is superseded by its source method");
         }
-        java.lang.reflect.Type[] generic = executable.getGenericParameterTypes();
+        java.lang.reflect.Type[] generic = genericParameterTypes(executable);
         Class<?>[] raw = executable.getParameterTypes();
         // A varargs tail is bound by its element: trailing arguments are
         // packed into the array, or an opaque array of that class passes
@@ -327,14 +349,14 @@ public final class JvmMetadata {
             if (JavaTypes.isCallableClass(raw[i]) && JavaTypes.callable(generic[i]) == null
                     && !boundCallable(generic[i], executable)) {
                 return unsupported("sprig-callable-boundary",
-                        "Sprig callable boundary requires concrete invariant Fn0..Fn3 type arguments");
+                        "Sprig callable boundary requires concrete invariant Fn0..Fn8 type arguments");
             }
         }
         if (executable instanceof Method method && JavaTypes.isCallableClass(method.getReturnType())
                 && JavaTypes.callable(method.getGenericReturnType()) == null
                 && !boundCallable(method.getGenericReturnType(), executable)) {
             return unsupported("sprig-callable-boundary",
-                    "Sprig callable result requires concrete invariant Fn0..Fn3 type arguments");
+                    "Sprig callable result requires concrete invariant Fn0..Fn8 type arguments");
         }
         // The varargs element and functional-interface formals are judged by
         // their own rules above and below; the shape scan covers the rest.
@@ -378,6 +400,8 @@ public final class JvmMetadata {
         if (typeVariable) codes.add("raw-generic-boundary");
         if (executable.getTypeParameters().length > 0) codes.add("explicit-type-arguments-required");
         if (recursiveBounds(executable)) codes.add("generic-bound-recursive");
+        if (Arrays.stream(executable.getTypeParameters()).flatMap(v -> Arrays.stream(v.getBounds()))
+                .anyMatch(TypeVariable.class::isInstance)) codes.add("generic-bound-type-variable");
         String level;
         if (callable) {
             level = "sprig-callable";
@@ -474,7 +498,7 @@ public final class JvmMetadata {
     }
 
     private static boolean genericWrapper(Executable executable) {
-        for (java.lang.reflect.Type type : executable.getGenericParameterTypes()) {
+        for (java.lang.reflect.Type type : genericParameterTypes(executable)) {
             if (JavaTypes.wrapperArgument(type)) return true;
         }
         return executable instanceof Method method
@@ -482,7 +506,7 @@ public final class JvmMetadata {
     }
 
     private static boolean hasShape(Executable executable, JavaTypes.Shape target) {
-        for (java.lang.reflect.Type type : executable.getGenericParameterTypes()) {
+        for (java.lang.reflect.Type type : genericParameterTypes(executable)) {
             if (containsShape(type, target)) return true;
         }
         return executable instanceof Method method
@@ -514,7 +538,7 @@ public final class JvmMetadata {
         for (TypeVariable<?> variable : executable.getTypeParameters()) {
             for (java.lang.reflect.Type bound : variable.getBounds()) {
                 if (bound == Object.class) continue;
-                if (!(bound instanceof Class<?>)) return true; // parameterized or variable bound
+                if (bound instanceof java.lang.reflect.ParameterizedType) return true;
             }
         }
         return false;
@@ -533,6 +557,21 @@ public final class JvmMetadata {
             if (bounds.length > 1) return "intersection";
             for (java.lang.reflect.Type bound : bounds) {
                 if (bound == Object.class || bound instanceof Class<?>) continue;
+                if (bound instanceof TypeVariable<?> other) {
+                    java.util.Set<TypeVariable<?>> seen = new java.util.HashSet<>();
+                    seen.add(variable);
+                    while (true) {
+                        if (!seen.add(other)) return "cyclic variable";
+                        if (!executable.equals(other.getGenericDeclaration())
+                                && !executable.getDeclaringClass().equals(other.getGenericDeclaration())) {
+                            return "unbound variable";
+                        }
+                        Type[] parents = other.getBounds();
+                        if (parents.length != 1 || !(parents[0] instanceof TypeVariable<?> parent)) break;
+                        other = parent;
+                    }
+                    continue;
+                }
                 if (!(bound instanceof java.lang.reflect.ParameterizedType applied)
                         || JavaTypes.rawClass(applied) == null) {
                     return "variable or array";
@@ -568,7 +607,7 @@ public final class JvmMetadata {
     }
 
     /**
-     * An Fn0..Fn3 slot whose type arguments are classes or type variables of the
+     * An Fn0..Fn8 slot whose type arguments are classes or type variables of the
      * executable or its declaring class: {@code <T> HostTask<T> start(Fn0<T>)} or
      * {@code Fn1<E, R> map(...)} on a receiver with known arguments. The slot's
      * function type is known once those variables are bound, by the receiver's
@@ -603,7 +642,7 @@ public final class JvmMetadata {
 
     private static boolean genericBoundary(Executable executable) {
         if (executable instanceof Method method && method.getGenericReturnType() != method.getReturnType()) return true;
-        Type[] generic = executable.getGenericParameterTypes();
+        Type[] generic = genericParameterTypes(executable);
         Class<?>[] raw = executable.getParameterTypes();
         for (int i = 0; i < raw.length; i++) if (generic[i] != raw[i]) return true;
         return false;

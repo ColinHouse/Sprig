@@ -20,9 +20,8 @@ replaces it:
   that names the module; the statements are not run again;
 - the check is only in modules that have something to initialize, and not in
   the constructor of a class without methods;
-- the first calls of several threads run the statements once, and no call
-  waits for statements still running: they may start tasks that call the
-  module's own functions and wait for those;
+- independent Java calls wait for the first caller. The statements may
+  start tasks that call the module's own functions and wait for those;
 - the end of the statements is published: the state the entry check reads is
   volatile and says "finished" only after the last statement, so a thread that
   reads it then sees every binding, and the check is dropped for good only
@@ -160,6 +159,27 @@ import "limits.spr" as limits
 func describe() -> String:
     return limits.label + " " + limits.limit + ", now " + store.names.size()
 """
+
+
+def check_defaults(home: Path) -> None:
+    project = make_project(home, "defaults", {"src/main.spr": """
+let initial = "init"
+
+func tag(label: String = initial, end: String = "!") -> String:
+    return label + end
+
+class Box:
+    func log(values: MutableList[Int] = []) -> Unit:
+        values.append(1)
+        print(values.size())
+"""})
+    shapes = build_shapes(project)
+    drive("defaults for Java callers", project, shapes, "Defaults",
+          '        System.out.println(sprig.user.defaults.$M_main.fn$tag());\n'
+          '        System.out.println(sprig.user.defaults.$M_main.fn$tag("given"));\n'
+          '        var box = new sprig.user.defaults.$Box();\n'
+          '        box.log(); box.log();\n',
+          "init!\ngiven!\n1\n1\n")
 
 
 def check_reproduction(home: Path) -> None:
@@ -316,7 +336,7 @@ def check_reentry(home: Path) -> None:
           "Ordering", ATTEMPTS.replace("CALL", "sprig.user.ordering.$M_main.fn$first_value()"),
           "starting\n"
           "1: SprigInitializationError: Top-level 'late' was used before its initializer ran\n"
-          "2: SprigInitializationError: Top-level 'first' was used before its initializer ran\n")
+          "2: SprigInitializationError: Sprig module 'main' failed to initialize\n")
 
 
 FAILING = """print("before")
@@ -347,7 +367,7 @@ def check_failures(home: Path) -> None:
           build_shapes(project), "Failing", ATTEMPTS.replace("CALL", "sprig.user.failing.$M_main.fn$read()"),
           "before\n"
           "1: SprigError: no config\n"
-          "2: SprigInitializationError: Top-level 'value' was used before its initializer ran\n")
+          "2: SprigInitializationError: Sprig module 'main' failed to initialize\n")
     project = make_project(home, "checked", {"src/main.spr": CHECKED})
     drive("a checked exception arrives as the cause of an unchecked one", project, build_shapes(project), "Checked",
           "        try {\n"
@@ -448,6 +468,7 @@ def check_cost(home: Path) -> None:
 # is still being initialized. An entry check that waited for the statements to end
 # would keep those tasks waiting, and the statement with them: the driver would hang.
 TASKS = """import "@std/concurrent.spr" as concurrent
+import java.lang.Thread as Thread
 
 func word_count(line: String) -> Int:
     return line.split(" ").size()
@@ -460,6 +481,13 @@ func count_all(s: concurrent.Scope) -> List[Int] throws Error:
 
 let counts = concurrent.scope(count_all)
 
+func callback() -> Unit:
+    print("callback " + total())
+
+let worker = Thread(callback)
+worker.start()
+worker.join()
+
 func total() -> Int:
     var sum = 0
     for count in counts:
@@ -471,7 +499,7 @@ func total() -> Int:
 def check_tasks(home: Path) -> None:
     project = make_project(home, "tasks", {"src/main.spr": TASKS})
     drive("statements may start tasks that call the module and wait for them", project, build_shapes(project),
-          "Tasks", "        System.out.println(sprig.user.tasks.$M_main.fn$total());\n", "7\n")
+          "Tasks", "        System.out.println(sprig.user.tasks.$M_main.fn$total());\n", "callback 7\n7\n")
 
 
 THREADS = """print("init")
@@ -568,39 +596,55 @@ func read() -> Int:
     return answer
 """
 
-# $state is the field the entry check reads: 0 before the statements, 1 while they
-# run, 2 once they have finished. The names and numbers are those of the generated
-# code, read by reflection, as check_cost reads the text of the check.
-PUBLISH_DRIVER = (
-    '        java.lang.reflect.Field state = Class.forName("sprig.user.publish.$M_main")'
-    '.getDeclaredField("$state");\n'
-    "        state.setAccessible(true);\n"
-    '        System.out.println("volatile: " + java.lang.reflect.Modifier.isVolatile(state.getModifiers()));\n'
-    '        System.out.println("before the first call: " + state.getInt(null));\n'
-    "        Thread first = new Thread(() ->\n"
-    '                System.out.println("first call: " + sprig.user.publish.$M_main.fn$read()));\n'
-    "        first.start();\n"
-    "        long deadline = System.nanoTime() + 30_000_000_000L;\n"
-    "        while (state.getInt(null) == 0 && System.nanoTime() < deadline) {\n"
-    "            Thread.onSpinWait();\n"
-    "        }\n"
-    '        System.out.println("while the statements run: " + state.getInt(null));\n'
-    '        System.out.println("a call from another thread: " + sprig.user.publish.$M_main.fn$ping());\n'
-    '        System.out.println("after that call: " + state.getInt(null));\n'
-    '        System.setProperty("sprig.callers.release", "now");\n'
-    "        first.join();\n"
-    '        System.out.println("after the statements: " + state.getInt(null));\n')
+# Inspect the actual publication field, shared by both runtime shapes.
+STATE = """
+        var field = Class.forName("sprig.user.PROJECT.$M_main").getDeclaredField("$start");
+        field.setAccessible(true);
+        Object start = field.get(null);
+        var state = start.getClass().getDeclaredField("state");
+        state.setAccessible(true);
+"""
+PUBLISH_DRIVER = STATE.replace("PROJECT", "publish") + """
+        System.out.println("volatile: " + java.lang.reflect.Modifier.isVolatile(state.getModifiers()));
+        System.out.println("before the first call: " + state.getInt(start));
+        var first = new java.util.concurrent.FutureTask<Long>(sprig.user.publish.$M_main::fn$read);
+        Thread.ofPlatform().daemon().start(first);
+        var second = new java.util.concurrent.FutureTask<Long>(sprig.user.publish.$M_main::fn$read);
+        long deadline = System.nanoTime() + 30_000_000_000L;
+        try {
+            while (state.getInt(start) == 0 && System.nanoTime() < deadline) Thread.onSpinWait();
+            System.out.println("while the statements run: " + state.getInt(start));
+            Thread worker = Thread.ofVirtual().start(second);
+            while (worker.getState() != Thread.State.WAITING) {
+                if (second.isDone() || System.nanoTime() > deadline)
+                    throw new AssertionError("independent reader did not wait");
+                Thread.yield();
+            }
+            worker.interrupt();
+        } finally {
+            System.setProperty("sprig.callers.release", "now");
+        }
+        System.out.println("first call: " + first.get(20, java.util.concurrent.TimeUnit.SECONDS));
+        System.out.println("independent call: " + second.get(20, java.util.concurrent.TimeUnit.SECONDS));
+        System.out.println("after the statements: " + state.getInt(start));
+"""
 
-FAILED_DRIVER = (
-    '        java.lang.reflect.Field state = Class.forName("sprig.user.unfinished.$M_main")'
-    '.getDeclaredField("$state");\n'
-    "        state.setAccessible(true);\n"
-    "        try {\n"
-    "            System.out.println(sprig.user.unfinished.$M_main.fn$read());\n"
-    "        } catch (RuntimeException failure) {\n"
-    '            System.out.println("failed: " + failure.getMessage());\n'
-    "        }\n"
-    '        System.out.println("after a failed start: " + state.getInt(null));\n')
+FAILED_DRIVER = STATE.replace("PROJECT", "unfinished") + """
+        try {
+            System.out.println(sprig.user.unfinished.$M_main.fn$read());
+        } catch (RuntimeException failure) {
+            System.out.println("failed: " + failure.getMessage());
+        }
+        System.out.println("after a failed start: " + state.getInt(start));
+        try {
+            sprig.user.unfinished.$M_main.fn$read();
+            throw new AssertionError("module reported success after failure");
+        } catch (IllegalStateException later) {
+            System.out.println(later.getMessage());
+            System.out.println("original: " + later.getCause().getMessage());
+        }
+"""
+
 
 # early is first entered while its own statements run, plain after they finished.
 EARLY = """func twice(value: Int) -> Int:
@@ -644,13 +688,13 @@ def check_publication(home: Path) -> None:
           "volatile: true\n"
           "before the first call: 0\n"
           "while the statements run: 1\n"
-          "a call from another thread: 1\n"
-          "after that call: 1\n"
           "first call: 42\n"
+          "independent call: 42\n"
           "after the statements: 2\n")
     project = make_project(home, "unfinished", {"src/main.spr": FAILING})
     drive("statements that threw are never reported as finished", project, build_shapes(project), "Unfinished",
-          FAILED_DRIVER, "before\nfailed: no config\nafter a failed start: 1\n")
+          FAILED_DRIVER, "before\nfailed: no config\nafter a failed start: 3\n"
+          "Sprig module 'main' failed to initialize\noriginal: no config\n")
     project = make_project(home, "constants", {"src/main.spr": CONSTANTS_MAIN, "src/early.spr": EARLY,
                                                "src/plain.spr": PLAIN})
     shapes = build_shapes(project)
@@ -660,11 +704,20 @@ def check_publication(home: Path) -> None:
     drive("Java calls first: the check stays unless the module had finished", project, shapes, "Host",
           "        System.out.println(sprig.user.constants.$M_main.fn$total());\n" + CONSTANTS,
           "47\n$M_main: false\n$M_early: false\n$M_plain: true\n")
-    # Started through main, a program has no thread that its statements did not start.
-    drive("started through main: the check is a constant in every module", project, shapes, "Program",
+    # Calling main does not let other independent Java threads bypass a running initializer.
+    drive("main: only a completed module can skip the check", project, shapes, "Program",
           "        sprig.user.constants.$M_main.main(new String[0]);\n"
           "        System.out.println(sprig.user.constants.$M_main.fn$total());\n" + CONSTANTS,
-          "47\n$M_main: true\n$M_early: true\n$M_plain: true\n")
+          "47\n$M_main: true\n$M_early: false\n$M_plain: true\n")
+
+
+def check_context(home: Path) -> None:
+    classes = home / "start-context"
+    runtime = ROOT / "build/classes"
+    compiled = javac([Path(__file__).with_name("StartContext.java").resolve()], classes, [runtime])
+    ran = java([classes, runtime], "StartContext", cwd=home)
+    verify("pool context restoration and wake on failure", compiled.returncode == ran.returncode == 0,
+           compiled.stderr + ran.stdout + ran.stderr)
 
 
 def main() -> int:
@@ -673,6 +726,7 @@ def main() -> int:
         return 1
     with tempfile.TemporaryDirectory(prefix="sprig java callers ") as directory:
         home = Path(directory).resolve()
+        check_defaults(home)
         check_reproduction(home)
         check_order(home)
         check_constructors(home)
@@ -682,6 +736,7 @@ def main() -> int:
         check_tasks(home)
         check_threads(home)
         check_publication(home)
+        check_context(home)
     if failures:
         print(f"java callers: {passed} passed, {len(failures)} failed", file=sys.stderr)
         return 1

@@ -9,6 +9,8 @@ generic K, V:
         let key: K
         let value: V
 
+conform Entry to Data
+
 # Every key with its value, in the map's order, which is the order of
 # insertion. The value has the map's value type, so for a Map[String, Int] it
 # is not nullable: for entry in maps.entries(stock) uses entry.value without a
@@ -55,10 +57,10 @@ generic K:
         counts.set(key, total)
         return total
 
-# Internal: the value of a key the map holds whose get gave null. That happens
+# the value of a key the map holds whose get gave null. That happens
 # only in a map of nullable values (Map[String, Int?]) that stores null, where
 # get cannot tell the stored null from a missing key; the value is read at the
 # key's position instead. get_or and get_or_put call this for you.
-generic K, V:
+priv generic K, V:
     func stored(map: Map[K, V], key: K) -> V:
         return map.values().get(map.keys().indexOf(key))

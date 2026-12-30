@@ -293,7 +293,7 @@ public final class WrapGenerator {
     }
 
     private static void rejectShapes(Executable executable) {
-        for (java.lang.reflect.Type type : executable.getGenericParameterTypes()) {
+        for (java.lang.reflect.Type type : JvmMetadata.genericParameterTypes(executable)) {
             rejectNestedShapes(type);
         }
         if (executable instanceof Method method) {
@@ -638,7 +638,7 @@ public final class WrapGenerator {
         Imports imports = ctx.imports;
         List<Param> params = new ArrayList<>();
         Class<?>[] raw = executable.getParameterTypes();
-        java.lang.reflect.Type[] generic = executable.getGenericParameterTypes();
+        java.lang.reflect.Type[] generic = JvmMetadata.genericParameterTypes(executable);
         Map<TypeVariable<?>, Type> bindings = methodBindings(executable);
         for (int i = 0; i < raw.length; i++) {
             Type formal = JavaTypes.mapFormal(generic[i], raw[i], bindings);
@@ -838,6 +838,7 @@ public final class WrapGenerator {
         if (type == NativeType.BOOL) return "Bool";
         if (type == NativeType.STRING) return "String";
         if (type == NativeType.DECIMAL) return "Decimal";
+        if (type == NativeType.BYTES) return "Bytes";
         if (type == NativeType.BIGINT) return "BigInt";
         if (type instanceof TypeParameterType parameter) return parameter.name;
         if (type instanceof ListType list) {

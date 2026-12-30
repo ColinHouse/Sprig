@@ -23,6 +23,11 @@ member targets are errors. Cyclic imports/reexports are rejected by the existing
 module graph loader. Chains follow the original declaration in dependency
 order; API discovery never executes module code.
 
+A file can use its own `priv` names. Other files (including tests) get
+`SPR-NAME-PRIVATE` on access or `SPR-MODULE-EXPORT` on attempted re-export.
+This is a Sprig source rule. Generated JVM access flags alone do not enforce
+a boundary between files in the same Java package.
+
 An exported public facade can expose selected declarations from its own internal
 modules. Consumers still cannot import those internal paths directly. Neither
 facades nor API queries bypass the manifest boundary.
@@ -34,7 +39,7 @@ comes from the bundled standard library is named by its import instead, such as
 same names and signatures as local declarations.
 
 There are no wildcard exports, export-import statements, export renaming,
-implicit reexports or new visibility modifiers:
+or implicit reexports:
 
 ```text
 export *                              # unsupported

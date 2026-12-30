@@ -22,5 +22,14 @@ supported. Duplicate, unknown, missing, and malformed arguments fail with an
 explicit `Error`. `cli.usage(program, summary, specs)` renders options in the
 declared order.
 
+If you type `--ouput`, the error ends with `(did you mean --output?)`.
+You get a suggestion only for a unique nearest long name within two edits.
+
+Print `cli.completion("bash", "probe", specs)` to generate a script you can
+source in Bash. For Zsh use `"zsh"` and save the result as `_probe` in a
+directory on `fpath` before `compinit`. For Fish use `"fish"` and save it
+as `~/.config/fish/completions/probe.fish`. Pass the executable name, without
+a path. The scripts list long and short options. They leave values to the shell.
+
 See the multi-file [json-select example](../../examples/json_select/README.md)
 and `python3 tests/cli_library/check_cli_library.py`.

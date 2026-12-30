@@ -1,0 +1,55 @@
+# A small failing example. Real logs replace both sample runs.
+
+let current = """
+    == Gradle plugin == ok (121.6s)
+    Gradle fixture passed
+    == Project dependencies == ok (84.2s)
+    Resolver and lock checks passed
+    == Java interop == FAIL (64.0s)
+    FAIL: generic argument bound
+    expected: SPR-TYPE-GENERIC-BOUND
+    received: no diagnostic
+    == Runtime diagnostics == ok (49.3s)
+    Runtime checks passed
+    == Standard library == ok (38.5s)
+    Standard library checks passed
+    == Documentation examples == ok (32.1s)
+    All examples matched their expected output
+    == Language server == ok (28.0s)
+    == Package archive == ok (22.9s)
+    == Bundles == ok (18.5s)
+    == SQLite == ok (16.0s)
+    == String indexing == ok (13.8s)
+    == Formatting == ok (12.5s)
+    == Type checking == ok (11.2s)
+    == Starter projects == ok (10.0s)
+    == HTTP client == ok (9.4s)
+    == Import resolution == ok (7.9s)
+    == JSON codec == ok (6.8s)
+    == CLI options == ok (5.5s)
+    summary: 17 gates/cases passed, 1 failed
+    wall time: 522.0s with --jobs 8
+    """
+
+let prior = """
+    == Gradle plugin == ok (130.0s)
+    == Project dependencies == ok (78.2s)
+    == Java interop == ok (51.6s)
+    == Runtime diagnostics == ok (52.4s)
+    == Standard library == ok (40.7s)
+    == Documentation examples == ok (30.9s)
+    == Language server == ok (34.1s)
+    == Package archive == ok (22.9s)
+    == Bundles == ok (16.3s)
+    == SQLite == ok (18.1s)
+    == String indexing == ok (14.2s)
+    == Formatting == ok (12.9s)
+    == Type checking == ok (12.0s)
+    == Starter projects == ok (10.1s)
+    == HTTP client == ok (8.0s)
+    == Import resolution == ok (9.2s)
+    == JSON codec == ok (7.5s)
+    == CLI options == ok (5.5s)
+    summary: 18 gates/cases passed, 0 failed
+    wall time: 568.0s with --jobs 8
+    """

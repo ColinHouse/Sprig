@@ -1,0 +1,7 @@
+generic A, B:
+    func visit(a: A, b: B, depth: Int) -> Unit:
+        let seen = {a: 1}
+        if depth > 0:
+            visit(b, a, depth - 1)
+
+visit(1, 1.5, 1)

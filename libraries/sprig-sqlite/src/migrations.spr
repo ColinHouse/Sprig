@@ -54,9 +54,9 @@ class Migrations:
             index += 1
         return pending.size()
 
-# Internal: apply()'s file-name check: three digits, "_", one or more ASCII
+# apply()'s file-name check: three digits, "_", one or more ASCII
 # letters, digits, "_" or "-", then ".sql". Call Migrations.apply.
-func valid_migration_name(name: String) -> Bool:
+priv func valid_migration_name(name: String) -> Bool:
     if name.length() < 9:
         return false
     if name.charAt(0) < "0" or name.charAt(0) > "9" or name.charAt(1) < "0" or name.charAt(1) > "9" or name.charAt(2) < "0" or name.charAt(2) > "9":
