@@ -46,6 +46,7 @@ public final class AstBuilder {
                     "Declaration exports must precede local declarations/statements", uri, span(ctx)));
                 Module.Export exported = new Module.Export(ctx.IDENT(1).getText(),ctx.IDENT(2).getText());
                 exported.span = span(ctx);
+                exported.nameSpan = span(ctx.IDENT(2));
                 module.exports.add(exported);
                 sawExport = true;
             } else if (child instanceof org.antlr.v4.runtime.ParserRuleContext) sawBody = true;
@@ -163,6 +164,7 @@ public final class AstBuilder {
         TerminalNode alias = ctx.AS() != null ? ctx.IDENT(qualified ? 3 : 2) : null;
         Decl.Conform decl = new Decl.Conform(ctx.IDENT(0).getText(), ctx.IDENT(qualified ? 2 : 1).getText(),
                 superArguments, alias == null ? null : alias.getText());
+        decl.targetNameSpan = span(ctx.IDENT(qualified ? 2 : 1));
         decl.targetModuleAlias = qualified ? ctx.IDENT(1).getText() : null;
         decl.superArgumentSpans.addAll(superArgumentSpans);
         if (alias != null) {

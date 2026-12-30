@@ -70,9 +70,9 @@ by the historical design kit in `docs/history/design-kit/`.
   async/await syntax by design, no `then` on a task, no scope deadline, no
   streaming HTTP and no hosted central package registry. The ecosystem remains intentionally small and experimental.
   Debugger integration and incremental compilation are absent. `sprig lsp`
-  serves diagnostics, hover, navigation, completion, formatting, local
-  rename and quick fixes over the Language Server Protocol; it re-checks the
-  whole program on each change, renames only locals and parameters, and has
+  serves diagnostics, hover, navigation, completion, formatting, project
+  rename and quick fixes over the Language Server Protocol. It re-checks the
+  whole program on each change, limits rename to one project and has
   no code actions besides those quick fixes, which apply a diagnostic's
   suggested edit (see [language server](../tooling/lsp.md)). The VS Code
   extension uses it when the compiler provides it, and runs checks, programs,

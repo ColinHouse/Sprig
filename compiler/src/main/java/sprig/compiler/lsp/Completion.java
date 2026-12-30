@@ -79,7 +79,7 @@ final class Completion {
     }
 
     static List<Map<String, Object>> complete(Path path, TextLines lines, int line, int character,
-                                              Module lastGood, Checker checker) {
+                                              Module lastGood, boolean snippets, Checker checker) {
         String content = lines.line(line);
         int cursor = Math.max(0, Math.min(character, content.length()));
         if (insideCommentOrString(content, cursor)) {
@@ -111,6 +111,10 @@ final class Completion {
         if (member) {
             completion.members(path, checker.check(text));
         } else {
+            if (before.stripTrailing().endsWith("(") || before.stripTrailing().endsWith(",") || before.isBlank()) {
+                List<Decl.Field> fields = SignatureHelp.missingFields(path, lines, from, checker::check);
+                if (!fields.isEmpty()) return fieldItems(fields, snippets);
+            }
             Module module = parse(path, text);
             if (module != null) {
                 ScopeFinder finder = new ScopeFinder(PLACEHOLDER).find(module);
@@ -127,9 +131,30 @@ final class Completion {
     }
 
     // ------------------------------------------------------------------
-    // Members after a dot
+    // Named constructor arguments
     // ------------------------------------------------------------------
 
+    private static List<Map<String, Object>> fieldItems(List<Decl.Field> fields, boolean snippets) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        List<String> required = new ArrayList<>();
+        for (Decl.Field field : fields) {
+            String label = field.name + "=";
+            boolean optional = field.defaultExpr != null;
+            Map<String, Object> entry = item(label, FIELD, field.typeRef.display(), optional ? "2" : "1");
+            entry.put("insertText", label);
+            out.add(entry);
+            if (!optional) required.add(label + "${" + (required.size() + 1) + "}");
+        }
+        if (snippets && !required.isEmpty()) {
+            Map<String, Object> snippet = item("All required fields", 15, "Insert named arguments", "0");
+            snippet.put("insertTextFormat", 2);
+            snippet.put("insertText", String.join(", ", required));
+            out.add(snippet);
+        }
+        return out;
+    }
+
+    // Members after a dot
     private void members(Path path, Analysis analysis) {
         Module module = analysis.module(path);
         if (module == null || !analysis.resolved()) {

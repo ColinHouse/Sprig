@@ -1192,7 +1192,7 @@ public final class TypeChecker {
             Symbol symbol = module.scope.types.get(capability);
             return symbol != null && symbol.decl != null ? symbol : null;
         }
-        Symbol alias = module.scope.importAliases.get(capability.substring(0, dot));
+        Symbol alias = module.scope.useImport(capability.substring(0, dot));
         if (alias == null || alias.kind != Symbol.Kind.MODULE || alias.module == null) {
             return null;
         }
@@ -1307,11 +1307,11 @@ public final class TypeChecker {
 
     private void checkMatch(Stmt.Match match) {
         Set<Symbol> assignedOnTheWay = new LinkedHashSet<>();
-        checkMatch(match, branch -> checkBranch(branch.body, assignedOnTheWay));
+        checkMatch(match, true, branch -> checkBranch(branch.body, assignedOnTheWay));
         forgetAll(assignedOnTheWay, ASSIGNED_SINCE);
     }
 
-    private void checkMatch(Stmt.Match match, java.util.function.Consumer<Stmt.Match.Branch> checkBody) {
+    private void checkMatch(Stmt.Match match, boolean statement, java.util.function.Consumer<Stmt.Match.Branch> checkBody) {
         Type scrutinee = checkExpr(match.scrutinee, null);
         if (scrutinee.isNullable()) {
             diagnostics.add(Diagnostic.error(Codes.MATCH_SCRUTINEE, Phase.TYPE,
@@ -1379,17 +1379,43 @@ public final class TypeChecker {
             narrowing.pop();
         }
         if (valid) {
-            for (String expected : expectedCases) {
-                if (!seen.contains(expected)) {
-                    String typeName = match.matchedType instanceof EnumType e ? e.decl.name
-                            : match.matchedType instanceof VariantType v ? v.decl.name
-                            : ((VariantCaseType) match.matchedType).variant.name;
-                    diagnostics.add(Diagnostic.error(Codes.MATCH_NONEXHAUSTIVE, Phase.FLOW,
-                            "Missing case: " + typeName + "." + expected, module.uri, match.span)
-                            .withHint("Add 'case " + typeName + "." + expected + ":' (there is no default case)"));
-                }
+            List<String> missing = expectedCases.stream().filter(name -> !seen.contains(name)).toList();
+            String typeName = match.matchedType instanceof EnumType e ? e.decl.name
+                    : match.matchedType instanceof VariantType v ? v.decl.name
+                    : ((VariantCaseType) match.matchedType).variant.name;
+            for (int i = 0; i < missing.size(); i++) {
+                String label = typeName + "." + missing.get(i);
+                Diagnostic diagnostic = Diagnostic.error(Codes.MATCH_NONEXHAUSTIVE, Phase.FLOW,
+                        "Missing case: " + label, module.uri, match.span)
+                        .withHint("Add 'case " + label + ":' (there is no default case)");
+                if (statement && i == 0) suggestBranches(diagnostic, match, missing);
+                diagnostics.add(diagnostic);
             }
         }
+    }
+
+    private void suggestBranches(Diagnostic diagnostic, Stmt.Match match, List<String> missing) {
+        if (module.source == null || match.branches.isEmpty()) return;
+        Stmt.Match.Branch last = match.branches.getLast();
+        if (last.caseSpan == null || last.body.isEmpty() || last.caseTypeRef == null) return;
+        String[] lines = module.source.split("\r?\n", -1);
+        int line = match.span.endLine;
+        if (line >= lines.length || last.caseSpan.startLine >= lines.length) return;
+        String labelLine = lines[last.caseSpan.startLine];
+        String indent = labelLine.substring(0, labelLine.length() - labelLine.stripLeading().length());
+        String bodyLine = lines[last.body.getFirst().span.startLine];
+        String body = bodyLine.substring(0, bodyLine.length() - bodyLine.stripLeading().length());
+        String newline = module.source.contains("\r\n") ? "\r\n" : "\n";
+        String owner = String.join(".", last.caseTypeRef.parts);
+        StringBuilder add = new StringBuilder();
+        for (String name : missing) {
+            String label = owner + "." + name;
+            add.append(newline).append(indent).append("case ").append(label).append(':')
+                    .append(newline).append(body).append("assert(false, \"not handled: ").append(label).append("\")");
+        }
+        // Insert after a trailing comment as well as the statement itself.
+        diagnostic.withEdit(Span.point(line, lines[line].codePointCount(0, lines[line].length())),
+                add.toString(), "Add all missing match cases");
     }
 
     /**
@@ -1591,7 +1617,7 @@ public final class TypeChecker {
     private Type checkMatchExpression(Expr.Match expr, Type expected) {
         BranchResults results = new BranchResults(expected, Codes.MATCH_RESULT, "match branch result",
                 (target, actual) -> null, false);
-        checkMatch(expr.cases, branch -> results.check(((Stmt.ExprStmt) branch.body.get(0)).expr));
+        checkMatch(expr.cases, false, branch -> results.check(((Stmt.ExprStmt) branch.body.get(0)).expr));
         Type result = results.established();
         if (result == null) {
             diagnostics.add(Diagnostic.error(Codes.MATCH_INFERENCE,Phase.TYPE,

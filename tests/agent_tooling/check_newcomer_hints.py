@@ -399,7 +399,22 @@ def main():
             after = "\n".join([lines[end["line"]][end["character"]:]] + lines[end["line"] + 1:])
             return before + edit["newText"] + after
 
+        colors = "enum C:\n    Red\n    Green\n    Blue\nlet c = C.Red\n"
         EDITS = [
+            ("match-enum", colors + 'match c:\n    case C.Red:\n        print("🌱")  # keep\nprint(2)\n',
+             "SPR-MATCH-NONEXHAUSTIVE",
+             '\n    case C.Green:\n        assert(false, "not handled: C.Green")'
+             '\n    case C.Blue:\n        assert(false, "not handled: C.Blue")', 0),
+            ("match-variant", 'variant Shape:\n    Dot\n    Line(width: Int)\n    Square(size: Int)\n'
+             'func draw(s: Shape) -> Unit:\n    match s:\n        case Shape.Dot:\n            pass',
+             "SPR-MATCH-NONEXHAUSTIVE",
+             '\n        case Shape.Line:\n            assert(false, "not handled: Shape.Line")'
+             '\n        case Shape.Square:\n            assert(false, "not handled: Shape.Square")', 0),
+            ("match-crlf", (colors + "match c:\n    case C.Green, C.Red:\n        pass\n").replace("\n", "\r\n"),
+             "SPR-MATCH-NONEXHAUSTIVE", '\r\n    case C.Blue:\r\n        assert(false, "not handled: C.Blue")', 0),
+            ("match-nested", colors + "if true:\n    match c:\n        case C.Green, C.Red:\n"
+             "            if true:\n                pass\n    print(1)\n",
+             "SPR-MATCH-NONEXHAUSTIVE", '\n        case C.Blue:\n            assert(false, "not handled: C.Blue")', 0),
             ("std-import", 'let text = files.read_utf8("x.txt")\nprint(text.length())\n', "SPR-NAME-UNRESOLVED",
              'import "@std/files.spr" as files\n', None),
             ("throws-on-header", 'import "@std/process.spr" as process\nfunc count() -> Int:\n'
@@ -415,10 +430,16 @@ def main():
              'let total = "😀😀".length() + P(1, 2).x\nprint(total)\n', "SPR-CALL-NAMED-REQUIRED", "x=1, y=2", 0),
             ("elif", "let x = 3\nif x > 5:\n    print(1)\nelse if x > 1:\n    print(2)\n", "SPR-SYNTAX-ERROR", "elif", 0),
         ]
+        (work / "case.spr").write_text(colors + "let value = match c:\n    case C.Red:\n        1\n", encoding="utf-8")
+        unmatched = json_output(run("check", "case.spr", "--json", cwd=work))["diagnostics"]
+        check("match-expression-no-edit", len(unmatched) == 2 and all(
+            d["code"] == "SPR-MATCH-NONEXHAUSTIVE" and not d["suggestedEdits"] for d in unmatched), unmatched)
         for name, source, code, new_text, expected_exit in EDITS:
             (work / "case.spr").write_text(source, encoding="utf-8")
             diagnostics = json_output(run("check", "case.spr", "--json", cwd=work))["diagnostics"]
             first = diagnostics[0] if diagnostics else {}
+            if name.startswith("match-"):
+                check("one-edit-" + name, sum(len(d.get("suggestedEdits", [])) for d in diagnostics) == 1, diagnostics)
             edits = first.get("suggestedEdits") or []
             ok = first.get("code") == code and len(edits) == 1 and edits[0]["newText"] == new_text \
                 and edits[0].get("description")

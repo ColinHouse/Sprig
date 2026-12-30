@@ -604,7 +604,7 @@ public final class ConformanceChecker {
         // A Sprig contract class: this module's, or alias.Contract from an imported module.
         Symbol sprigType = null;
         if (conform.targetModuleAlias != null) {
-            Symbol imported = module.scope.importAliases.get(conform.targetModuleAlias);
+            Symbol imported = module.scope.useImport(conform.targetModuleAlias);
             if (imported == null || imported.kind != Symbol.Kind.MODULE || imported.module == null) {
                 diagnostics.add(Diagnostic.error(Codes.CONFORM_TARGET, Phase.TYPE,
                         "conform target '" + conform.targetModuleAlias + "." + conform.targetAlias
@@ -640,7 +640,7 @@ public final class ConformanceChecker {
                             + "or to an imported Java interface."));
             return false;
         }
-        Symbol imported = module.scope.importAliases.get(conform.targetAlias);
+        Symbol imported = module.scope.useImport(conform.targetAlias);
         Class<?> target = null;
         if (imported != null && imported.kind == Symbol.Kind.JAVA_TYPE && imported.javaClass != null) {
             target = imported.javaClass;

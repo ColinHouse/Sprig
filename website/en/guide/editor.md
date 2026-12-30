@@ -59,7 +59,7 @@ The language server is new in v0.6.0-beta.1. With v0.6.0-beta.1 or newer, the ex
 | Find References (Shift+F12) | Uses of a declaration; warns when the 200-file analysis limit makes results incomplete | Not available |
 | Parameter hints | When provided by the compiler: `(` and `,` show Sprig functions, methods, named constructor parameters and Java overload candidates, with the active parameter; no closing parenthesis is required | Not available |
 | Semantic highlighting | When provided by the compiler: resolved types, functions, methods, fields, parameters and variables, using the current theme | Lexical highlighting only |
-| Rename (F2) | Local variables and parameters | Not available |
+| Rename (F2) | Local names and declarations within one project on `main` | Not available |
 | Formatting | **Format Document** (Shift+Alt+F) runs `sprig fmt`. To format on every save, turn on VS Code's `editor.formatOnSave` | The same |
 | Outline | The Outline view and the breadcrumbs list functions, classes, variants, enums, fields, methods and top-level variables | The same |
 
@@ -104,7 +104,7 @@ In a project with a `sprig.toml`, every `.spr` file under `tests/` shows up in V
 
 ## Limitations
 
-- Rename covers local variables and parameters only. There is no debugger.
+- The published SDK renames local variables and parameters. On `main` you can rename a field or function across a project. References outside that project are out of scope. There is no debugger.
 - Without the language server, the outline and Go to Definition find declarations by name, member completion doesn't cover local variables or parameters, and hover information follows the saved file.
 - Code with syntax errors can't be formatted.
 - In Restricted Mode (an untrusted workspace) you get highlighting, the outline, snippets and keyword completion only. The language server, checking, running, formatting, hover information and tests require a trusted workspace.

@@ -841,7 +841,7 @@ public final class Main {
                 if (sourcePrep.graph != null) {
                     compiler.setImportResolver(sourcePrep.graph);
                 }
-                compiler.compile(source);
+                sprig.compiler.sem.UnusedImports.report(compiler.compile(source), own);
             }
             for (Diagnostic diagnostic : own.all()) {
                 String key = diagnostic.code + "\u0000" + diagnostic.uri + "\u0000"

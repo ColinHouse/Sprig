@@ -171,6 +171,7 @@ public abstract class Decl extends Node {
         public Span parentAliasSpan;
         /** Module alias before the target name ({@code conform C to shapes.Drawable}), or null. */
         public String targetModuleAlias;
+        public Span targetNameSpan;
         public ClassDecl source;
         public Class<?> target;
         /** A Sprig contract class as the target; then {@link #target} is null. */

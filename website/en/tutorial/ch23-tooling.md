@@ -238,8 +238,8 @@ Rules:
   - diagnostics, hover, go to definition, references, document symbols, completion, formatting, rename and quick fixes come from the same parser, resolver and checker as sprig check
   - a file inside a sprig.toml project uses that project's locked dependencies and classpath, and nothing is resolved or downloaded
   - unsaved buffers of open files are read instead of the files on disk
-  - when the current text does not parse or resolve, requests return nothing rather than a guess, and the outline keeps the last version that parsed
-  - rename covers local variables and parameters only and is checked by compiling the renamed text
+  - on syntax errors hover, definition and references can use unchanged lines of the last checked version, and the outline keeps the last version that parsed
+  - rename checks local names and declarations within one project by reanalyzing the edits together
   - a quick fix is a code action that applies one of the suggestedEdits of a diagnostic under the cursor, computed from the current text, never from diagnostics the client sends
   - references search the open files and the files of the same project that mention the name
   - positions use UTF-16 code units, as LSP requires

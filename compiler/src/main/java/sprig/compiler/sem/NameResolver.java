@@ -87,7 +87,7 @@ public final class NameResolver {
 
     private void declareExports(Module module) {
         for (Module.Export exported : module.exports) {
-            Symbol alias = module.scope.importAliases.get(exported.alias);
+            Symbol alias = module.scope.useImport(exported.alias);
             if (alias == null || alias.kind != Symbol.Kind.MODULE || alias.module == null) {
                 diagnostics.add(Diagnostic.error(Codes.MODULE_EXPORT, Phase.NAME,
                     "Export requires a Sprig module alias: '" + exported.alias + "'", module.uri, exported.span));
@@ -871,6 +871,7 @@ public final class NameResolver {
             return;
         }
         name.symbol = symbol;
+        if (symbol.kind == Symbol.Kind.MODULE || symbol.kind == Symbol.Kind.JAVA_TYPE) module.scope.useImport(name.name);
         if (topStatementIndex >= 0 && lambdaNesting == 0 && symbol.kind == Symbol.Kind.TOP_VAR
                 && symbol.module == module) {
             Integer declared = topVarIndex.get(symbol);

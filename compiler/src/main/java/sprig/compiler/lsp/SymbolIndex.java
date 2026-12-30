@@ -281,6 +281,9 @@ final class SymbolIndex {
                     }
                 }
             }
+            for (Module.Export exported : module.exports) {
+                symbolReference(exported.nameSpan, exported.symbol);
+            }
             for (Decl decl : module.decls) {
                 if (decl instanceof Decl.Func func) {
                     walkFunction(func, func.name);
@@ -303,6 +306,14 @@ final class SymbolIndex {
                     }
                 } else if (decl instanceof Decl.Conform conform && conform.source != null) {
                     reference(conform.nameSpan, byNode.get(conform.source), null);
+                    if (conform.contractTarget != null)
+                        reference(conform.targetNameSpan, byNode.get(conform.contractTarget), null);
+                    for (int i = 0; i < conform.superArgumentSpans.size(); i++) {
+                        String name = conform.superArguments.get(i);
+                        for (Decl.Field field : conform.source.fields) {
+                            if (field.name.equals(name)) reference(conform.superArgumentSpans.get(i), byNode.get(field), null);
+                        }
+                    }
                 }
             }
             container = null;
@@ -583,6 +594,7 @@ final class SymbolIndex {
                     typeRef(arg);
                 }
                 typeRef(ref.functionResult);
+                typeRef(ref.functionThrows);
                 return;
             }
             if (ref.nameSpan != null && ref.resolved != null && !ref.resolved.isError()) {

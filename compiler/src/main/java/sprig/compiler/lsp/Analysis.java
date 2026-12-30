@@ -58,6 +58,8 @@ final class Analysis {
     /** The text the compiler read for a module, for position conversion. */
     TextLines text(Path path) {
         return texts.computeIfAbsent(path, p -> {
+            Module module = module(p);
+            if (module != null && module.source != null) return new TextLines(module.source);
             String overlay = overlays.get(p);
             if (overlay != null) {
                 return new TextLines(overlay);

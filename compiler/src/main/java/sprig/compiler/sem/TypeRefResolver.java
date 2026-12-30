@@ -105,13 +105,13 @@ public final class TypeRefResolver {
         if (ref.parts.size() == 1) {
             symbol = module.scope.types.get(ref.simpleName());
             if (symbol == null) {
-                Symbol alias = module.scope.importAliases.get(ref.simpleName());
+                Symbol alias = module.scope.useImport(ref.simpleName());
                 if (alias != null && alias.isType()) {
                     symbol = alias;
                 }
             }
         } else if (ref.parts.size() == 2) {
-            Symbol alias = module.scope.importAliases.get(ref.parts.get(0));
+            Symbol alias = module.scope.useImport(ref.parts.get(0));
             if (alias != null && alias.kind == Symbol.Kind.MODULE && alias.module != null) {
                 symbol = alias.module.scope.types.get(ref.simpleName());
             }
@@ -174,7 +174,7 @@ public final class TypeRefResolver {
         }
         if (ref.parts.size() == 2) {
             String qualifier = ref.parts.get(0);
-            Symbol alias = module.scope.importAliases.get(qualifier);
+            Symbol alias = module.scope.useImport(qualifier);
             if (alias != null && alias.kind == Symbol.Kind.MODULE && alias.module != null) {
                 Symbol symbol = alias.module.scope.types.get(last);
                 if (symbol == null) {
@@ -704,7 +704,7 @@ public final class TypeRefResolver {
             return type != null ? type : module.scope.functions.get(n.name);
         }
         if (base instanceof Expr.FieldAccess a && a.receiver instanceof Expr.Name n) {
-            Symbol alias = module.scope.importAliases.get(n.name);
+            Symbol alias = module.scope.useImport(n.name);
             if (alias != null && alias.kind == Symbol.Kind.MODULE) {
                 Symbol type = alias.module.scope.types.get(a.name);
                 return type != null ? type : alias.module.scope.functions.get(a.name);
@@ -768,7 +768,7 @@ public final class TypeRefResolver {
         if (symbol != null) {
             return symbol;
         }
-        Symbol alias = module.scope.importAliases.get(name);
+        Symbol alias = module.scope.useImport(name);
         if (alias != null && alias.isType()) {
             return alias;
         }

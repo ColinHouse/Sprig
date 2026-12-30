@@ -569,6 +569,14 @@ public final class Explanations {
                         "Compute a new let value instead of mutating."));
                 out.put("relatedCodes", List.of(Codes.TYPE_ASSIGN));
             }
+            case Codes.NAME_UNUSED_IMPORT -> {
+                out.put("whyMatters", "The import brings a name into scope that this module never uses.");
+                out.put("commonCauses", List.of("A call or type annotation was removed or replaced."));
+                out.put("safeFixes", List.of("Remove the unused import, or use the imported name."));
+                out.put("badExample", "import java.time.Instant\nprint(1)");
+                out.put("goodExample", "print(1)");
+                out.put("relatedCodes", List.of(Codes.NAME_IMPORT));
+            }
             case Codes.NAME_IMPORT -> {
                 out.put("whyMatters", "Every import resolves to a real file, bundled module, or class; nothing is implicit.");
                 out.put("commonCauses", List.of("The imported .spr file does not exist at the path relative to the importing file.",
@@ -820,7 +828,7 @@ public final class Explanations {
         if (code.startsWith("SPR-DEP-")) return "dependencies";
         if (code.startsWith("SPR-PROJECT-")) return "projects";
         if (code.startsWith("SPR-MODULE-") || code.equals(Codes.NAME_IMPORT)
-                || code.equals(Codes.NAME_IMPORT_CYCLE)) return "modules";
+                || code.equals(Codes.NAME_IMPORT_CYCLE) || code.equals(Codes.NAME_UNUSED_IMPORT)) return "modules";
         if (code.startsWith("SPR-BUNDLE-")) return "build";
         if (code.startsWith("SPR-API-") || code.startsWith("SPR-CLI-") || code.startsWith("SPR-WRAP-")) return "agents";
         if (code.startsWith("SPR-LEX-") || code.startsWith("SPR-SYNTAX-")) return "language";

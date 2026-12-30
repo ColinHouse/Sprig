@@ -26,7 +26,8 @@ final class SignatureHelp {
     private record Token(String text, int start, int end) {
     }
 
-    private record Site(int start, int end, int argument, String named, String callee) {
+    private record Site(int start, int end, int argument, String named, String callee,
+                        boolean fieldSlot, List<String> given) {
     }
 
     private record Signature(String label, List<String> parameters, List<String> names, boolean varargs) {
@@ -49,17 +50,8 @@ final class SignatureHelp {
     static Map<String, Object> help(Path path, TextLines lines, int cursor, Function<String, Analysis> checker) {
         Site site = site(lines.text, cursor);
         if (site == null) return null;
-        // Drop this call's arguments; the callee and its receiver retain their real lexical scope.
-        // Closing surrounding open delimiters permits e.g. print(add(1, <cursor> with no right parens.
-        String prefix = lines.text.substring(0, site.start) + site.callee + "()." + PLACEHOLDER;
-        String suffix = lines.text.substring(site.end);
-        String probe = prefix + (site.end == lines.text.length() || suffix.startsWith("\n") || suffix.startsWith("\r")
-                ? closers(prefix, suffix) : "") + suffix;
-        Analysis analysis = checker.apply(probe);
-        var module = analysis.module(path);
-        if (module == null) return null;
-        ScopeFinder finder = new ScopeFinder(PLACEHOLDER).find(module);
-        if (!(finder.found instanceof Expr.FieldAccess field) || !(field.receiver instanceof Expr.Call call)) return null;
+        Expr.Call call = resolve(path, lines, site, checker);
+        if (call == null) return null;
         List<Signature> signatures = signatures(call.callee);
         if (signatures.isEmpty()) return null;
         List<Map<String, Object>> items = signatures.stream().map(s -> s.json(site.argument, site.named)).toList();
@@ -74,6 +66,35 @@ final class SignatureHelp {
             result.put("activeParameter", items.get(active).get("activeParameter"));
         }
         return result;
+    }
+
+    private static Expr.Call resolve(Path path, TextLines lines, Site site, Function<String, Analysis> checker) {
+        // Drop this call's arguments; the callee and its receiver retain their real lexical scope.
+        // Closing surrounding open delimiters permits e.g. print(add(1, <cursor> with no right parens.
+        String prefix = lines.text.substring(0, site.start) + site.callee + "()." + PLACEHOLDER;
+        String suffix = lines.text.substring(site.end);
+        String probe = prefix + (site.end == lines.text.length() || suffix.startsWith("\n") || suffix.startsWith("\r")
+                ? closers(prefix, suffix) : "") + suffix;
+        Analysis analysis = checker.apply(probe);
+        var module = analysis.module(path);
+        if (module == null) return null;
+        ScopeFinder finder = new ScopeFinder(PLACEHOLDER).find(module);
+        if (!(finder.found instanceof Expr.FieldAccess field) || !(field.receiver instanceof Expr.Call call)) return null;
+        return call;
+    }
+
+    /** Share signature help's delimiter handling, scope and temporary call. */
+    static List<Decl.Field> missingFields(Path path, TextLines lines, int start, Function<String, Analysis> checker) {
+        Site site = site(lines.text, start);
+        if (site == null || !site.fieldSlot) return List.of();
+        Expr.Call call = resolve(path, lines, site, checker);
+        if (call == null || call.resolved == null) return List.of();
+        List<Decl.Field> fields;
+        if (call.resolved.variantCase != null) fields = call.resolved.variantCase.fields;
+        else if (call.resolved.classDecl != null && !call.resolved.classDecl.contract) fields = call.resolved.classDecl.fields;
+        else return List.of();
+        return fields.stream().filter(f -> !site.given.contains(f.name))
+                .sorted(Comparator.comparing(f -> f.defaultExpr != null)).toList();
     }
 
     private static List<Signature> signatures(Expr callee) {
@@ -204,8 +225,21 @@ final class SignatureHelp {
             Integer close = pairs.get(open);
             int end = close == null ? text.indexOf('\n', cursor) : tokens.get(close).end;
             if (end < 0) end = text.length();
+            boolean fieldSlot = argumentStart >= tokens.size() || tokens.get(argumentStart).start >= cursor;
+            List<String> given = new ArrayList<>();
+            if (fieldSlot) {
+                boolean first = true;
+                depth = 0;
+                for (int i = open + 1; i < tokens.size() && tokens.get(i).start < end; i++) {
+                    String token = tokens.get(i).text;
+                    if (first && i + 1 < tokens.size() && tokens.get(i + 1).text.equals("=")) given.add(token);
+                    if (token.equals("(") || token.equals("[") || token.equals("{")) depth++;
+                    else if (token.equals(")") || token.equals("]") || token.equals("}")) depth--;
+                    first = depth == 0 && token.equals(",");
+                }
+            }
             return new Site(tokens.get(start).start, end, argument, named,
-                    text.substring(tokens.get(start).start, tokens.get(open).start).strip());
+                    text.substring(tokens.get(start).start, tokens.get(open).start).strip(), fieldSlot, given);
         }
         return null;
     }

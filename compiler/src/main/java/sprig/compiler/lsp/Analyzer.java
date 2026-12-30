@@ -90,6 +90,7 @@ final class Analyzer {
         Compilation compilation = null;
         try {
             compilation = compiler.compile(root);
+            sprig.compiler.sem.UnusedImports.report(compilation, diagnostics);
         } catch (IOException e) {
             diagnostics.add(Diagnostic.error(Codes.JVM_INTERNAL, Phase.CLI,
                     "I/O error while reading sources: " + e.getMessage(), root.toUri().toString(), null));

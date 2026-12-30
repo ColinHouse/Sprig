@@ -156,6 +156,8 @@ The full approach is in [working with AI assistants](/en/guide/agent-workflow).
 
 It gives you errors as you type, hover, go to definition, references, an outline, completion, formatting, rename for local variables and parameters, and quick fixes: when an error's fix is one mechanical rewrite, your editor applies it in one click. All of it comes from the same compiler as `sprig check`, so your editor and the command line never disagree. Most semantic queries need parseable source; parameter hints can handle calls whose closing parenthesis is still missing. Quick fixes, parameter hints and semantic tokens are included in v0.8.0-beta.1. Parameter hints can handle unfinished calls, but other syntax errors may still disable semantic features.
 
+With a compiler built from `main`, type `Point(` to complete missing field names. A quick fix fills in missing `match` branches with failing assertions, so you can find each body you still need to write. You can rename declarations across one project and remove unused imports. If a line cannot parse, you can still navigate between unchanged lines from the last checked version.
+
 Editor setup and the details of each feature are in the [language server reference](/en/reference/tooling/lsp).
 
 ## Not there yet

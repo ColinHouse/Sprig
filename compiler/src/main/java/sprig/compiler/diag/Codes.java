@@ -32,6 +32,7 @@ public final class Codes {
     public static final String NAME_FORWARD_REFERENCE = "SPR-NAME-FORWARD-REFERENCE";
     public static final String NAME_NOT_A_VALUE = "SPR-NAME-NOT-A-VALUE";
     public static final String NAME_IMPORT = "SPR-NAME-IMPORT";
+    public static final String NAME_UNUSED_IMPORT = "SPR-NAME-UNUSED-IMPORT";
     public static final String NAME_IMPORT_CYCLE = "SPR-NAME-IMPORT-CYCLE";
 
     // TYPE

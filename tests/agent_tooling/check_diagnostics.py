@@ -50,7 +50,38 @@ def explain(code):
     return json.loads(result.stdout)
 
 
+def check_unused_imports():
+    with tempfile.TemporaryDirectory(prefix="sprig-import-lint-") as work:
+        root = Path(work)
+        entry = root / "main.spr"
+        (root / "lib.spr").write_text("class Point:\n    let x: Int\n", encoding="utf-8")
+        (root / "init.spr").write_text('print("initialized")\n', encoding="utf-8")
+        source = ('import "./lib.spr" as lib\nimport "@std/text.spr" as words\n'
+                  'import java.time.LocalDate as Date\nimport "./init.spr" as init\n'
+                  'func label(p: lib.Point) -> Int:\n    return p.x\nprint("words Date")\n')
+        entry.write_text(source, encoding="utf-8")
+        result = sprig("check", entry, "--json")
+        warnings = json.loads(result.stdout)["diagnostics"]
+        check("unused-imports-warning", result.returncode == 0 and len(warnings) == 2 and
+              all(w["code"] == "SPR-NAME-UNUSED-IMPORT" and w["severity"] == "warning" for w in warnings), warnings)
+        edits = [e for w in warnings for e in w["suggestedEdits"]]
+        check("unused-import-removes-whole-lines", len(edits) == 2 and all(
+            e["newText"] == "" and e["range"]["start"] == {"line": i, "character": 0}
+            and e["range"]["end"] == {"line": i + 1, "character": 0}
+            for i, e in enumerate(edits, 1)), edits)
+        ran = sprig("run", entry, "--json")
+        check("unused-imports-run-clean", ran.returncode == 0 and not json.loads(ran.stdout)["diagnostics"]
+              and "initialized" in ran.stdout, ran)
+        entry.write_text('import "./lib.spr" as lib\nimport java.lang.Runnable as Runnable\n'
+                         'export lib.Point\nclass Worker:\n    func run() -> Unit:\n        pass\n'
+                         'conform Worker to Runnable\n', encoding="utf-8")
+        result = sprig("check", entry, "--json")
+        check("conform-export-imports-used", result.returncode == 0 and
+              not json.loads(result.stdout)["diagnostics"], result.stdout)
+
+
 def main():
+    check_unused_imports()
     codes_text = CODES_JAVA.read_text(encoding="utf-8")
     constants = dict(re.findall(r'public static final String (\w+) = "([^"]+)";', codes_text))
     codes = sorted(constants.values())
