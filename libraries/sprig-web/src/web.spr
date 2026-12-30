@@ -14,3 +14,4 @@ export app.Route
 export app.App
 export app.text
 export app.json_response
+export app.json_error

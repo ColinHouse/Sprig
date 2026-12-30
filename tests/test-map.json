@@ -95,6 +95,7 @@
     "tests/upgrade/check_upgrade.py": {},
     "tests/cli_library/check_cli_library.py": {},
     "tests/json_codec/check_json_codec.py": {},
+    "tests/json_codec/check_generators.py": {},
     "tests/concurrent/check_concurrent.py": {},
     "tests/web/check_web.py": {},
     "tests/ui/check_ui.py": {},
@@ -281,6 +282,7 @@
         "tests/launcher/check_launcher_jit.py",
         "tests/upgrade/check_upgrade.py",
         "tests/wrap/check_wrap.py",
+        "tests/json_codec/check_generators.py",
         "tests/bundle/check_bundle.py",
         "goldens"
       ]
@@ -311,6 +313,7 @@
         "scripts/test-stdlib.py",
         "goldens",
         "tests/concurrent/check_concurrent.py",
+        "tests/json_codec/check_generators.py",
         "tests/json_codec/check_json_codec.py",
         "tests/release_hardening/check_hardening.py",
         "tests/agent_tooling/check_newcomer_hints.py",
@@ -377,6 +380,7 @@
         "libraries/sprig-json-codec/**"
       ],
       "gates": [
+        "tests/json_codec/check_generators.py",
         "tests/json_codec/check_json_codec.py",
         "tests/examples/check_task_tracker.py",
         "tests/agent_tooling/check_api_docs.py"
@@ -601,6 +605,7 @@
         "tests/json_codec/**"
       ],
       "gates": [
+        "tests/json_codec/check_generators.py",
         "tests/json_codec/check_json_codec.py"
       ]
     },

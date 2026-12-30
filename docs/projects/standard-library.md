@@ -39,7 +39,7 @@ directory, with or without a project.
 | `dates` | ISO dates as text: `today_utc`, `parse`, `is_valid`, `plus_days`, `days_between`, `day_of_week`, `year`, `month`, `day` |
 | `nulls` | `or_else[T](T?, T) -> T`, `or_else_with[T](T?, fn() -> T throws Error) -> T rethrows`, `require[T](T?, String) -> T throws Error`, `or_throw[T](T?, fn() -> Error) -> T throws Error` |
 | `time` | `epoch_millis() -> Int`, `utc_now() -> String`, `format_utc(Int) -> String`, `parse_utc(String) -> Int`; `sleep(Int)`, `monotonic_nanos() -> Int` |
-| `json_codec` | typed field access over `json`: `root`, `root_array`, `required_*`, `optional_*`, `field`, `reject_unknown_fields`; element readers `as_object`, `as_array`, `as_string`, `as_bool`, `as_int`, `as_decimal`, `as_number_text`, `as_value`; builders `object`, `member`, `array`, `string_array`, `text`, `int`, `bool`, `number` |
+| `json_codec` | typed field access over `json`: `root`, `root_array`, `required_*`, `optional_*`, `field`, `reject_unknown_fields`; element readers `as_object`, `as_array`, `as_string`, `as_bool`, `as_int`, `as_decimal`, `as_number_text`, `as_float`, `as_value`, `read_nullable`, `read_list`, `read_map`; builders `single`, `write_nullable`, `write_map`, `object`, `member`, `array`, `string_array`, `text`, `int`, `bool`, `number` |
 | `json` | `parse(String) -> Value`, `stringify(Value) -> String`, `quote(String)`, `find_member(Value, String) -> Lookup` |
 | `test` | `check(name, body)`, `check_error[T](name, body)`, `finish()`; `equal_int`, `equal_bool`, `equal_text`, `equal[T]`; `temp_dir() -> String throws Error`; `run_process` is `process.run` under its earlier name |
 
@@ -497,6 +497,13 @@ Unicode scalar validation or canonical JSON normalization. It loads whole input
 strings and is intended for small tooling/configuration data, not streaming data.
 
 ### Typed fields with `json_codec`
+
+Use `codec.single("error", codec.text(message))` for a one-member object.
+You can [generate the field readers and writers](../tooling/agent-guide.md#json-source)
+from a model module or examples. `as_float` asks for a finite machine number.
+Use `as_number_text` to retain the original digits. `required_reader` and
+`nullable_reader` keep the path as you enter a nested field. `has_field` is
+true for an explicit JSON null.
 
 `match` has no wildcard branch, so reading one integer out of a `json.Value`
 by hand lists all six cases. `@std/json_codec.spr` does that once: it checks

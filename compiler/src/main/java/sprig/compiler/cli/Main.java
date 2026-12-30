@@ -117,6 +117,7 @@ public final class Main {
             case "capabilities" -> capabilities(args);
             case "api" -> api(args);
             case "wrap" -> wrap(args);
+            case "codec", "from-json" -> CodecCommand.run(args);
             case "doctor" -> doctor(args);
             case "upgrade" -> ManagedSdkUpgrade.run(args);
             case "lsp" -> sprig.compiler.lsp.LanguageServer.run(args);
@@ -144,6 +145,8 @@ public final class Main {
         out.println("  capabilities [--json]                      implemented feature inventory");
         out.println("  api <Java.Class> [--member NAME] [--classpath PATH] [--json] inspect JVM signatures");
         out.println("  api <module.spr|@pkg/module.spr|.> [--member NAME] [--json]   inspect checked Sprig API");
+        out.println("  codec <module.spr> --out FILE.spr [--force] [--json] write checked JSON readers and writers");
+        out.println("  from-json <sample.json|->... --name Type --out FILE.spr [--force] [--json] infer classes and their codecs");
         out.println("  wrap <Java.Class> --out FILE.spr [--member NAME] [--force] [--json] generate a Sprig wrapper");
         out.println("  doctor [--classpath PATH] [--json]          inspect compiler environment");
         out.println("  init [dir]                                  create sprig.toml and src/main.spr");

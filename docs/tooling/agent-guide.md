@@ -93,6 +93,40 @@ Generate an editable wrapper for an ecosystem class with
 classpath as `api`, skips unsupported members with the shared reason codes and
 never writes a file that fails checking.
 
+## JSON source
+
+```sh
+sprig from-json a.json b.json --name Repo --out src/repo.spr
+sprig codec src/models.spr --out src/models_json.spr
+```
+
+Pick the first command for JSON objects (`-` reads one from stdin). You get
+`Data` classes, `decode_repo(reader: codec.Reader)` and `encode_repo(value: Repo)`.
+The reader accepts only listed keys and reports paths like `$.owner.id`.
+Names use snake case and a suffix for collisions or keywords. The code keeps
+the original wire keys. A missing or null member makes the field nullable.
+When a member is missing in some samples the extra `_present` field lets you
+write it back as missing, distinct from a present null.
+
+Integers in range become `Int`, fractional or exponent forms `Float`.
+The latter rounds to machine precision. For exact digits keep `json.Value` or
+choose `Decimal` in your own model. Mixed kinds, empty arrays, out-of-range
+numbers and null-only members leave a `json.Value` at the unsettled position.
+Check the reported paths (`unresolved` with `--json`).
+
+Pick the second command for existing, concrete, non-generic classes with
+`let` fields. Supported types are `String`, `Bool`, `Int`, `Float`,
+`Decimal`, `json.Value`, classes in that module, `List[T]`, `Map[String, T]`
+and nullable forms. A nullable field reads a missing member as null and
+writes an explicit null. A non-null field is required even if the class
+has a constructor default.
+
+Both commands format and check the source before writing. They leave existing
+files alone unless you pass `--force`. Review the file as ordinary Sprig code.
+Neither command executes the input module or attaches a regeneration step.
+
+## Project tests
+
 For package/application tests, run `sprig resolve` and then `sprig test --json`.
 The runner discovers ordinary `tests/**/*.spr` programs, each in a separate
 JVM. Negative fixtures under `tests/compile_fail/` have sibling

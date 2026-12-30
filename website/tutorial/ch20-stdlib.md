@@ -151,6 +151,21 @@ SPR-TYPE-NULLABLE [TYPE] main.spr:6:18: Nullable value is not assignable to Int 
 
 :::
 
+### 从样本开始
+
+```sh
+sprig from-json first.json second.json --name Repo --out src/repo.spr
+```
+
+手边有两份 JSON 对象，就可以生成类和 `decode_repo`、`encode_repo` 两个函数。
+打开生成的文件，按你的接口调整。字段在某份样本里缺失或为 `null`，生成的类型就可空。
+碰到空数组，命令会列出路径，把还猜不出的元素类型保留为 `json.Value`。
+如果要保留数字的原始写法，可以改用 `codec.as_number_text`。
+
+已经写好类了，就运行 `sprig codec src/models.spr --out src/models_json.spr`。
+生成的读取函数会拒绝未知字段，报错时保留字段路径。
+只想返回一个字段的话，直接写 `codec.single("error", codec.text(message))` 就行。
+
 ## 20.3 日期和时间：@std/dates 和 @std/time
 
 记录什么时候创建的、算还有几天到期、比较先后——都要日期。Sprig 不发明新的日期类型：**日期就是一个 ISO 文本**，例如 `2026-10-05`；时间戳是一个 `Int`，表示 1970-01-01T00:00:00Z 以来经过的毫秒数，也可以转成带时区的 ISO-8601 文本。

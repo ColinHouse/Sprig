@@ -26,7 +26,8 @@ def main():
         # A hand-built Request: query() looks up query_values and never decodes raw's query.
         assert evidence[15:19] == ["null", "sprig 你好", "true", "null"], evidence
         # A percent escape is two ASCII hex digits: "%" with two fullwidth digits is malformed.
-        assert evidence[19:] == ["A", "rejected"], evidence
+        assert evidence[19:22] == ["A", "rejected", "422"], evidence
+        assert len(evidence) == 23 and json.loads(evidence[22]) == {"error": 'bad "key"'}, evidence
         # Signatures say what can fail: Request.json and json_response throw Error,
         # and a handler may let such an Error escape to the server. Request.query
         # cannot fail: it reads query_values, which the server decodes once.

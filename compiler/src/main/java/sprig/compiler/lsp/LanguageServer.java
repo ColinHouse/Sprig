@@ -36,6 +36,7 @@ import sprig.compiler.lsp.SymbolIndex.Target;
 import sprig.compiler.project.Project;
 import sprig.compiler.sem.ImportNames;
 import sprig.compiler.tooling.Catalog;
+import sprig.compiler.tooling.JsonReader;
 import sprig.compiler.tooling.ToolJson;
 
 /**
@@ -185,8 +186,8 @@ public final class LanguageServer {
     private void dispatch(String body) {
         Map<String, Object> message;
         try {
-            message = Json.object(Json.parse(body));
-        } catch (Json.ParseException e) {
+            message = Json.object(JsonReader.parse(body));
+        } catch (JsonReader.ParseException e) {
             sendError(null, -32700, "Parse error: " + e.getMessage());
             return;
         }

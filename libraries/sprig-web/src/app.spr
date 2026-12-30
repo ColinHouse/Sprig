@@ -1,5 +1,6 @@
 # Sprig owns HTTP application policy; Java owns socket/UTF-8/lifetime mechanics.
 import "@std/json.spr" as jsonlib
+import "@std/json_codec.spr" as codec
 import "@std/text.spr" as strings
 import "request_helpers.spr" as request_helpers
 import "routing_helpers.spr" as routing
@@ -152,6 +153,10 @@ func json_response(value: jsonlib.Value, status: Int) -> Response throws Error:
         return Response(status=status, body=jsonlib.stringify(value), content_type="application/json; charset=utf-8")
     catch problem: Error:
         throw Error("cannot write the response as JSON: " + problem.message)
+
+# A JSON error envelope with an escaped message and the supplied status.
+func json_error(message: String, status: Int) -> Response throws Error:
+    return json_response(codec.single("error", codec.text(message)), status)
 
 # One route: a method, a path such as /items/{id} (one {name} per segment), a
 # handler and OpenAPI metadata (summary, schemas, response_status, query

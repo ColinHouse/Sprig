@@ -4,6 +4,7 @@
 # it validates JSON kinds, carries a deterministic path for diagnostics and
 # never coerces values. Missing and present-null are distinct in `Field`.
 import "@std/json.spr" as json
+import "@std/maps.spr" as maps
 
 # A value together with the JSON path it was reached through, e.g. "$",
 # "$.projects[1]", "$.projects[1].amount".
@@ -442,3 +443,77 @@ func string_array(values: List[String]) -> json.Value:
     for value in values:
         items.append(text(value))
     return array(items.toList())
+
+# A one-member envelope, for example single("message", text("saved")).
+func single(key: String, value: json.Value) -> json.Value:
+    return object([member(key, value)])
+
+# True even for an explicit JSON null.
+func has_field(reader: Reader, name: String) -> Bool throws Error:
+    match field(reader, name):
+        case Field.Missing:
+            return false
+        case Field.Null, Field.Value:
+            return true
+
+# Keep the field path when passing a nested value to another decoder.
+func required_reader(reader: Reader, name: String) -> Reader throws Error:
+    return Reader(path=child_path(reader.path, name), value=required_value(reader, name))
+
+# Missing fields read as JSON null for nullable decoders.
+func nullable_reader(reader: Reader, name: String) -> Reader throws Error:
+    let value = optional_value(reader, name)
+    if value == null:
+        return Reader(path=child_path(reader.path, name), value=json.Value.Null)
+    return Reader(path=child_path(reader.path, name), value=value)
+
+# An explicit conversion to a finite Float. Use as_number_text for exact digits.
+func as_float(reader: Reader) -> Float throws Error:
+    let parsed = as_number_text(reader).toFloatOrNull()
+    if parsed == null or not parsed.isFinite():
+        throw Error(reader.path + ": expected a finite Float")
+    return parsed
+
+# Decode a JSON null as null and pass other values to read.
+generic T:
+    func read_nullable(reader: Reader, read: fn(Reader) -> T throws Error) -> T? rethrows:
+        if reader.value == json.Value.Null:
+            return null
+        return read(reader)
+
+# Decode an array in order, keeping the index in each item's path.
+generic T:
+    func read_list(reader: Reader, read: fn(Reader) -> T throws Error) -> List[T] throws Error:
+        let items: MutableList[T] = []
+        for item in as_array(reader):
+            items.append(read(item))
+        return items.toList()
+
+# Decode a JSON object whose member names are map keys.
+generic T:
+    func read_map(reader: Reader, read: fn(Reader) -> T throws Error) -> Map[String, T] throws Error:
+        let result: MutableMap[String, T] = {}
+        match as_object(reader).value:
+            case json.Value.Object as node:
+                for item in node.members:
+                    if result.containsKey(item.key):
+                        throw Error(reader.path + ": duplicate object key: " + item.key)
+                    result[item.key] = read(Reader(path=child_path(reader.path, item.key), value=item.value))
+            case json.Value.Array, json.Value.Boolean, json.Value.Null, json.Value.Number, json.Value.Text:
+                throw Error(reader.path + ": expected object")
+        return result.toMap()
+
+# Encode null explicitly.
+generic T:
+    func write_nullable(value: T?, write: fn(T) -> json.Value) -> json.Value:
+        if value == null:
+            return json.Value.Null
+        return write(value)
+
+# Encode the entries in insertion order, including any stored nulls.
+generic T:
+    func write_map(values: Map[String, T], write: fn(T) -> json.Value) -> json.Value:
+        let members: MutableList[json.Member] = []
+        for item in maps.entries(values):
+            members.append(member(item.key, write(item.value)))
+        return object(members.toList())

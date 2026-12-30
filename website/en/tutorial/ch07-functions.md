@@ -333,7 +333,7 @@ Hint: the base case returns 0 when `n <= 0`; otherwise return `n + sum_to(n - 1)
 
 ::: tip Coming from another language?
 
-- Python: `def` becomes `func`, and colons and indentation are the same; but the types must be written in the signature, and there are no default arguments, no `*args` and no nested functions.
+- Python: `def` becomes `func`, and colons and indentation are the same; but the types must be written in the signature, and defaults go on trailing parameters. There is no `*args`.
 - Java / JavaScript: no `function` keyword; functions cannot share a name (no overloading); there is no "last line is the result", so every path needs an explicit `return`.
 - Parameters are immutable like `let`; for a mutable copy, declare a `var` inside the function.
 - When you need a "small local function", use the lambdas of chapter 15.

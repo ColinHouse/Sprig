@@ -151,6 +151,22 @@ The fix is the one from chapter 13: check for `null` first, or use `nulls.or_els
 
 :::
 
+### Start with samples
+
+```sh
+sprig from-json first.json second.json --name Repo --out src/repo.spr
+```
+
+If you have two JSON objects, this command writes the classes and the functions
+`decode_repo` and `encode_repo`. Read the file and adjust it to your API.
+A field that's missing or null in one sample becomes nullable. For an empty
+array the command reports the path and leaves the item type as `json.Value`.
+You can keep a string of digits exact with `codec.as_number_text`.
+
+Already have the classes? Run `sprig codec src/models.spr --out src/models_json.spr`.
+The generated reader rejects unknown fields and keeps the path on errors.
+For a one-field response you can simply write `codec.single("error", codec.text(message))`.
+
 ## 20.3 Dates and time: @std/dates and @std/time
 
 When something was created, how many days until it is due, which of two came first — that is dates. Sprig does not invent a date type: **a date is ISO text**, such as `2026-10-05`; a timestamp is an `Int` counting milliseconds since 1970-01-01T00:00:00Z, which can also be written as ISO-8601 text with an offset.

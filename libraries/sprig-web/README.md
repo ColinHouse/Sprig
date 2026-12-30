@@ -51,7 +51,9 @@ app.run(8080)
 
 Functions use positional calls. Classes/variants use named constructors. Response
 helpers are module functions: `web.text(body, status)` and
-`web.json_response(value, status)`. Ordinary functions do not have default arguments.
+`web.json_response(value, status)`. To send a one-field error, return
+`web.json_error("missing title", 400)`. It writes `{"error":"missing title"}`
+with the same content type and escaping rules as `json_response`.
 
 | Area | API / contract |
 |---|---|
