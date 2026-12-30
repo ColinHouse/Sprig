@@ -123,7 +123,7 @@ public final class NameResolver {
             Symbol symbol = target.types.get(exported.name);
             if (symbol == null) symbol = target.functions.get(exported.name);
             if (symbol == null) symbol = target.topVars.get(exported.name);
-            if (symbol == null || (symbol.decl == null && symbol.kind != Symbol.Kind.TOP_VAR)) {
+            if (symbol == null || symbol.modulePrivate() || (symbol.decl == null && symbol.kind != Symbol.Kind.TOP_VAR)) {
                 diagnostics.add(Diagnostic.error(Codes.MODULE_EXPORT, Phase.NAME,
                     "Module '" + exported.alias + "' has no exportable declaration '" + exported.name + "'",
                     module.uri, exported.span));
@@ -331,6 +331,7 @@ public final class NameResolver {
             }
             Symbol symbol = new Symbol(Symbol.Kind.TOP_VAR, varDecl.name, null);
             symbol.mutable = varDecl.mutable;
+            symbol.privateBinding = varDecl.modulePrivate;
             symbol.module = module;
             symbol.span = varDecl.span;
             varDecl.symbol = symbol;
@@ -376,6 +377,7 @@ public final class NameResolver {
                 }
                 Symbol symbol = new Symbol(Symbol.Kind.FIELD, field.name, NativeType.ERROR);
                 symbol.mutable = field.mutable;
+                symbol.privateBinding = field.modulePrivate;
                 symbol.owner = classDecl;
                 symbol.module = module;
                 symbol.span = field.span;

@@ -22,12 +22,12 @@ func run_process(command: List[String]) -> process.ProcessResult throws Error:
 # Cases run as they are declared, so a failing case does not stop the ones
 # after it. The two counters below are the program's tally; finish() reports it.
 
-# Internal: passed checks so far, counted by check and check_error for
+# passed checks so far, counted by check and check_error for
 # finish(); test code calls finish() rather than reading it.
-var passed_cases = 0
-# Internal: failed checks so far, counted by check and check_error for
+priv var passed_cases = 0
+# failed checks so far, counted by check and check_error for
 # finish(); test code calls finish() rather than reading it.
-var failed_cases = 0
+priv var failed_cases = 0
 
 # Runs one named check now. It passes when the body returns and fails when the
 # body throws Error, in which case the message is printed after the name.
@@ -93,9 +93,9 @@ generic T:
         if actual != expected:
             throw Error(what + ": expected " + shown[T](expected) + ", got " + shown[T](actual) + TestDifference.detail(actual, expected))
 
-# Internal: the text print shows for a value, for equal's failure message;
+# the text print shows for a value, for equal's failure message;
 # callers use value.toString(), which gives the same text.
-generic T:
+priv generic T:
     func shown(value: T) -> String:
         let text = SprigRuntime.str(value)
         if text != null:

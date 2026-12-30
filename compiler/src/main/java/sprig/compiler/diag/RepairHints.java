@@ -59,6 +59,7 @@ final class RepairHints {
             Map.entry(Codes.JVM_CLASS, new Hint("jvm", "check-class-name-classpath-and-package")),
             Map.entry(Codes.SYNTAX_ERROR, new Hint("language", "fix-the-first-syntax-error-then-recheck")),
             Map.entry(Codes.LEX_INDENT_INCONSISTENT, new Hint("language", "align-indentation-with-an-earlier-level")),
+            Map.entry(Codes.NAME_PRIVATE, new Hint("modules", "use-the-module-public-api")),
             Map.entry(Codes.NAME_DUPLICATE, new Hint("language", "rename-one-declaration")),
             Map.entry(Codes.NAME_LET_ASSIGN, new Hint("language", "declare-with-var-if-mutation-is-intended")),
             Map.entry(Codes.NAME_IMPORT, new Hint("modules", "check-import-path-alias-and-exports")),

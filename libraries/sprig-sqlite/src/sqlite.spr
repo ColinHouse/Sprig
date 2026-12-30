@@ -30,9 +30,9 @@ class Statement:
     let sql: String
     let parameters: List[Parameter]
 
-# Internal: copies parameters into the JDBC host's builder; Database.execute,
+# copies parameters into the JDBC host's builder; Database.execute,
 # query and batch bind them for you.
-func bind(values: List[Parameter]) -> HostParameters:
+priv func bind(values: List[Parameter]) -> HostParameters:
     let result = HostParameters()
     for value in values:
         match value:
@@ -49,7 +49,7 @@ func bind(values: List[Parameter]) -> HostParameters:
 # A query result copied into memory (at most 10,000 rows); it holds no
 # connection. Rows count from 0, and column labels match ignoring case.
 class Rows:
-    let host: HostRows
+    priv let host: HostRows
 
     # How many rows the query returned.
     func size() -> Int:
@@ -139,7 +139,7 @@ func open(path: String) -> Database throws Error:
 # Valid only on the callback thread and while transaction() is running. It has
 # no commit/rollback methods; a retained Transaction throws Error after scope.
 class Transaction:
-    let host: HostTransaction
+    priv let host: HostTransaction
 
     # Runs one prepared update on the scope connection and returns its changed
     # row count. Throws Error for invalid SQL/parameters or an inactive scope;
@@ -156,16 +156,16 @@ class Transaction:
             return Rows(host=value)
         throw Error("SQLite transaction query unexpectedly returned null")
 
-# Internal: holds the body's result, which may be null, in a value that is
+# holds the body's result, which may be null, in a value that is
 # never null on its way through Java; callers use transaction.
-generic T:
+priv generic T:
     class TransactionResult:
         let value: T
 
-# Internal: runs the body for the host. A Java callback cannot declare throws
+# runs the body for the host. A Java callback cannot declare throws
 # Error, so an Error is handed to the host, which rolls back and throws it
 # again; callers use transaction.
-generic T:
+priv generic T:
     func invoke_transaction(host: HostTransaction, body: fn(Transaction) -> T throws Error) -> TransactionResult[T]:
         try:
             return TransactionResult[T](value=body(Transaction(host=host)))
@@ -180,9 +180,9 @@ generic T:
         let result = HostDatabase(database.path).transaction[TransactionResult[T]](fn(host: HostTransaction) => invoke_transaction[T](host, body))
         return result.value
 
-# Internal: gives a body without a result one for transaction; callers use
+# gives a body without a result one for transaction; callers use
 # transaction_run.
-func run_body(scope: Transaction, body: fn(Transaction) -> Unit throws Error) -> Bool throws Error:
+priv func run_body(scope: Transaction, body: fn(Transaction) -> Unit throws Error) -> Bool throws Error:
     body(scope)
     return true
 

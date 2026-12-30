@@ -8,9 +8,9 @@ import java.time.ZoneOffset as ZoneOffset
 import java.time.format.DateTimeParseException as DateTimeParseException
 import java.time.temporal.ChronoUnit as ChronoUnit
 
-# Internal: the java.time.LocalDate the functions below work on, or the Error
+# the java.time.LocalDate the functions below work on, or the Error
 # "not a date: <text>"; callers use parse or is_valid.
-func parsed(text: String) -> LocalDate throws Error:
+priv func parsed(text: String) -> LocalDate throws Error:
     try:
         let value = LocalDate.parse(text)
         if value != null:
@@ -19,9 +19,9 @@ func parsed(text: String) -> LocalDate throws Error:
         throw Error("not a date: " + text)
     throw Error("host returned no date")
 
-# Internal: the ISO text of a LocalDate, which is how the functions below
+# the ISO text of a LocalDate, which is how the functions below
 # return a date; callers use parse, plus_days or today_utc.
-func text_of(value: LocalDate?) -> String throws Error:
+priv func text_of(value: LocalDate?) -> String throws Error:
     if value != null:
         let text = value.toString()
         if text != null:

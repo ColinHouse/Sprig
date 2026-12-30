@@ -63,12 +63,12 @@ class Parameter:
     let name: String
     let value: String
 
-# Internal: the host's value, or an IllegalStateException when the host gave
+# the host's value, or an IllegalStateException when the host gave
 # null; respond() uses it. Handlers read the Request fields instead.
-func required(value: String?) -> String:
+priv func required(value: String?) -> String:
     return request_helpers.required(value)
 
-# Internal: percent-decodes URI text as UTF-8 ("+" becomes a space when plus
+# percent-decodes URI text as UTF-8 ("+" becomes a space when plus
 # is true); malformed input throws BadRequest. Request.path, path_param and
 # query are already decoded.
 func decode(value: String, plus: Bool) -> String:
@@ -172,7 +172,7 @@ class Route:
     let response_status: Int = 200
     let query_parameters: List[QueryParameter] = []
 
-# Internal: a Method as request text ("GET") for respond()'s matching;
+# a Method as request text ("GET") for respond()'s matching;
 # handlers compare Request.method with such text directly.
 func method_name(method: Method) -> String:
     return match method:
@@ -187,7 +187,7 @@ func method_name(method: Method) -> String:
         case Method.DELETE:
             "DELETE"
 
-# Internal: a Method as its lowercase OpenAPI operation key ("get"); call
+# a Method as its lowercase OpenAPI operation key ("get"); call
 # App.openapi() for the document.
 func operation_name(method: Method) -> String:
     return match method:
@@ -202,26 +202,26 @@ func operation_name(method: Method) -> String:
         case Method.DELETE:
             "delete"
 
-# Internal: match_path()'s answer, Missing or Matched with the path parameters;
+# match_path()'s answer, Missing or Matched with the path parameters;
 # handlers read them with Request.path_param.
-variant MatchResult:
+priv variant MatchResult:
     Missing
     Matched(parameters: List[Parameter])
 
-# Internal: the name in a whole-segment template such as {id}, else null;
+# the name in a whole-segment template such as {id}, else null;
 # App.route() and match_path() use it.
-func parameter_name(segment: String) -> String?:
+priv func parameter_name(segment: String) -> String?:
     return routing.parameter_name(segment)
 
-# Internal: the path with each {name} segment replaced by {}, so App.route()
+# the path with each {name} segment replaced by {}, so App.route()
 # can find equivalent templates.
-func template_shape(path: String) -> String throws Error:
+priv func template_shape(path: String) -> String throws Error:
     return routing.template_shape(path)
 
-# Internal: matches a raw request path against a route template, segment by
+# matches a raw request path against a route template, segment by
 # decoded segment; App routes requests itself, and handlers use
 # Request.path_param.
-func match_path(pattern: String, raw_path: String) -> MatchResult throws Error:
+priv func match_path(pattern: String, raw_path: String) -> MatchResult throws Error:
     let expected = strings.split(pattern, "/")
     let actual = strings.split(raw_path, "/")
     if expected.size() != actual.size():
@@ -241,7 +241,7 @@ func match_path(pattern: String, raw_path: String) -> MatchResult throws Error:
         index += 1
     return MatchResult.Matched(parameters=parameters.toList())
 
-# Internal: a Schema as an OpenAPI schema object, throwing Error for an ARRAY
+# a Schema as an OpenAPI schema object, throwing Error for an ARRAY
 # without items; App.openapi() returns the whole document.
 func schema_json(schema: Schema) -> jsonlib.Value throws Error:
     match schema.kind:
@@ -265,9 +265,9 @@ func schema_json(schema: Schema) -> jsonlib.Value throws Error:
                     required_fields.append(field.name)
             return openapi_helpers.object_schema(jsonlib.Value.Object(members=properties.toList()), required_fields.toList())
 
-# Internal: one route's OpenAPI operation object, throwing Error as
+# one route's OpenAPI operation object, throwing Error as
 # schema_json() does; App.openapi() returns the whole document.
-func operation_json(route: Route) -> jsonlib.Value throws Error:
+priv func operation_json(route: Route) -> jsonlib.Value throws Error:
     let parameters: MutableList[jsonlib.Value] = []
     for segment in strings.split(route.path, "/"):
         let name = parameter_name(segment)
@@ -371,10 +371,10 @@ class App:
                 paths.append(jsonlib.Member(key=route.path, value=jsonlib.Value.Object(members=operations.toList())))
         return openapi_helpers.document(title, version, jsonlib.Value.Object(members=paths.toList()))
 
-    # Internal: answers one host request (CORS preflight, the built-in paths,
+# answers one host request (CORS preflight, the built-in paths,
     # then the routes in order, else 404) and lets failures escape; dispatch()
     # wraps it for the server that run(port) starts.
-    func respond(raw: HostRequest) -> Response throws Error:
+    priv func respond(raw: HostRequest) -> Response throws Error:
         # The server did not keep a body over the limit. The refusal comes before
         # routing, so no handler meets a request without its body.
         if raw.bodyTooLarge():
@@ -401,10 +401,10 @@ class App:
                         return route.handler(request)
         return text("Not found", 404)
 
-    # Internal: the server's request callback: respond(), with BadRequest as 400
+# the server's request callback: respond(), with BadRequest as 400
     # and other failures as 500, plus the CORS headers. Start serving with
     # run(port) or run_on(host, port).
-    func dispatch(raw: HostRequest) -> HostResponse:
+    priv func dispatch(raw: HostRequest) -> HostResponse:
         var response = text("Internal server error", 500)
         try:
             response = respond(raw)

@@ -112,6 +112,10 @@ public final class TypeRefResolver {
             diagnostics.add(unknownType(module, ref));
             return NativeType.ERROR;
         }
+        if (symbol.hiddenFrom(module)) {
+            diagnostics.add(symbol.privateAccess(module, ref.span, ref.display()));
+            return NativeType.ERROR;
+        }
         return symbol.type;
     }
 
@@ -169,6 +173,10 @@ public final class TypeRefResolver {
             Symbol alias = module.scope.useImport(qualifier);
             if (alias != null && alias.kind == Symbol.Kind.MODULE && alias.module != null) {
                 Symbol symbol = alias.module.scope.types.get(last);
+                if (symbol != null && symbol.hiddenFrom(module)) {
+                    diagnostics.add(symbol.privateAccess(module, ref.span, ref.display()));
+                    return NativeType.ERROR;
+                }
                 if (symbol == null) {
                     diagnostics.add(Diagnostic.error(Codes.NAME_UNRESOLVED, Phase.NAME,
                             "Module '" + qualifier + "' has no type '" + last + "'",

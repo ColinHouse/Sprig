@@ -459,11 +459,11 @@ public final class JavaGenerator {
         String enumName = simpleName(typeNames.get(decl));
         boolean renamed = decl.cases.stream().anyMatch(name -> !mangle(name).equals(name));
         if (!renamed) {
-            w.line("public enum " + enumName + " { " + String.join(", ", decl.cases) + " }");
+            w.line(visibility(decl) + "enum " + enumName + " { " + String.join(", ", decl.cases) + " }");
         } else {
             // A case spelled like a Java keyword gets a legal constant name; the
             // constant still prints with its Sprig spelling.
-            w.open("public enum " + enumName);
+            w.open(visibility(decl) + "enum " + enumName);
             List<String> constants = new ArrayList<>();
             for (String name : decl.cases) {
                 constants.add(mangle(name) + "(\"" + name + "\")");
@@ -488,7 +488,7 @@ public final class JavaGenerator {
         w.map(decl.span);
         // Nested final case classes are the implicitly permitted subclasses, so
         // Java code cannot add cases that exhaustive Sprig matches never saw.
-        w.open("public sealed interface " + simpleName(typeNames.get(decl)));
+        w.open(visibility(decl) + "sealed interface " + simpleName(typeNames.get(decl)));
         for (Decl.VariantCase variantCase : decl.cases) {
             generateVariantCase(w, decl, variantCase);
         }
@@ -621,7 +621,7 @@ public final class JavaGenerator {
         w.blank();
         w.line("// Sprig contract " + commentText(currentModule.name) + ":" + classDecl.span.display());
         w.map(classDecl.span);
-        w.open("public interface " + simpleName(typeNames.get(decl)));
+        w.open(visibility(decl) + "interface " + simpleName(typeNames.get(decl)));
         for (Decl.Func method : classDecl.methods) {
             resetLocals();
             currentClassDecl = classDecl;
@@ -652,6 +652,10 @@ public final class JavaGenerator {
         emitFile(pkgDir + "/" + simpleName(typeNames.get(decl)) + ".java", w);
     }
 
+    private static String visibility(Decl decl) {
+        return decl.modulePrivate ? "" : "public ";
+    }
+
     private void generateClass(Decl decl, Decl.ClassDecl classDecl) {
         if (classDecl.contract) {
             generateContract(decl, classDecl);
@@ -662,7 +666,7 @@ public final class JavaGenerator {
         w.blank();
         w.line("// Sprig class " + commentText(currentModule.name) + ":" + classDecl.span.display());
         w.map(classDecl.span);
-        StringBuilder header = new StringBuilder("public final class ")
+        StringBuilder header = new StringBuilder(visibility(decl) + "final class ")
                 .append(simpleName(typeNames.get(decl)));
         if (classDecl.superclass != null) {
             header.append(" extends ").append(sourceName(classDecl.superclass));
@@ -680,7 +684,7 @@ public final class JavaGenerator {
         w.open(header.toString());
         for (Decl.Field field : classDecl.fields) {
             w.map(field.span);
-            String prefix = "public " + (field.mutable ? "" : "final ");
+            String prefix = (field.modulePrivate ? "" : "public ") + (field.mutable ? "" : "final ");
             w.line(prefix + javaType(field.type) + " " + mangle(field.name) + ";");
         }
         emitConstructor(w, classDecl);
@@ -704,19 +708,20 @@ public final class JavaGenerator {
             // (or the Sprig override of it); a plain class prints its fields.
             w.blank();
             w.open("@Override public java.lang.String toString()");
-            boolean classGuard = classDecl.fields.stream().anyMatch(field -> mayLeadBack(field.type));
+            List<Decl.Field> visible = classDecl.fields.stream().filter(f -> !f.modulePrivate).toList();
+            boolean classGuard = visible.stream().anyMatch(field -> mayLeadBack(field.type));
             if (classGuard) {
                 openTextGuard(w, classDecl.name);
             }
             StringBuilder text = new StringBuilder("return \"").append(classDecl.name);
-            if (!classDecl.fields.isEmpty()) {
+            if (!visible.isEmpty()) {
                 text.append('(');
-                for (int i = 0; i < classDecl.fields.size(); i++) {
+                for (int i = 0; i < visible.size(); i++) {
                     if (i > 0) {
                         text.append(", ");
                     }
-                    text.append(classDecl.fields.get(i).name).append("=\" + " + runtime + ".SprigRuntime.str(")
-                        .append(mangle(classDecl.fields.get(i).name)).append(") + \"");
+                    text.append(visible.get(i).name).append("=\" + " + runtime + ".SprigRuntime.str(")
+                        .append(mangle(visible.get(i).name)).append(") + \"");
                 }
                 text.append(')');
             }
@@ -761,7 +766,8 @@ public final class JavaGenerator {
     }
 
     private void emitConstructor(JavaWriter w, Decl.ClassDecl classDecl) {
-        StringBuilder ctor = new StringBuilder("public ").append(simpleName(typeNames.get(classDecl))).append('(');
+        StringBuilder ctor = new StringBuilder(classDecl.privateConstructor() ? "" : "public ")
+                .append(simpleName(typeNames.get(classDecl))).append('(');
         for (int i = 0; i < classDecl.fields.size(); i++) {
             if (i > 0) {
                 ctor.append(", ");
@@ -823,7 +829,7 @@ public final class JavaGenerator {
             if (stmt instanceof Stmt.VarDecl varDecl) {
                 w.blank();
                 w.map(varDecl.span);
-                w.line("public static " + javaType(varDecl.symbol.type) + " " + mangle(varDecl.name) + ";");
+                w.line((varDecl.modulePrivate ? "static " : "public static ") + javaType(varDecl.symbol.type) + " " + mangle(varDecl.name) + ";");
                 if (guardedBindings.contains(varDecl.symbol)) {
                     w.line("static boolean " + readyFlagName(varDecl.symbol) + ";");
                 }
@@ -1123,11 +1129,8 @@ public final class JavaGenerator {
 
     private String signature(Decl.Func func, Decl.ClassDecl owner, int arity, boolean shaped) {
         StringBuilder sig = new StringBuilder();
-        if (owner == null) {
-            sig.append("public static ");
-        } else {
-            sig.append("public ");
-        }
+        if (!func.modulePrivate) sig.append("public ");
+        if (owner == null) sig.append("static ");
         sig.append(func.returnType == NativeType.UNIT ? "void" : javaType(func.returnType));
         sig.append(' ').append(owner == null ? fnName(func) : methodName(func)).append(shaped ? "$data(" : "(");
         if (shaped) sig.append(shapes(true, false)).append(arity > 0 ? ", " : "");

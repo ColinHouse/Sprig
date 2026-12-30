@@ -7,7 +7,7 @@ import java.util.UUID as UUID
 # A pseudo-random source: seeded(seed) repeats its sequence on every run,
 # fresh() does not. Not for secrets.
 class Random:
-    let source: JavaRandom
+    priv let source: JavaRandom
 
     # 0 <= result < bound; the bound must be positive.
     # Each of those values is equally likely; a bound of 0 or less is an Error.

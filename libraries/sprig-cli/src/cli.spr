@@ -57,25 +57,25 @@ class Parsed:
                     throw Error("option --" + name + " is a flag")
         return null
 
-# Internal: the spec with that long name, or null; parse() looks options up
+# the spec with that long name, or null; parse() looks options up
 # with it.
-func long_option(specs: List[OptionSpec], name: String) -> OptionSpec?:
+priv func long_option(specs: List[OptionSpec], name: String) -> OptionSpec?:
     for spec in specs:
         if spec.name == name:
             return spec
     return null
 
-# Internal: the spec with that short name, or null; parse() looks options up
+# the spec with that short name, or null; parse() looks options up
 # with it.
-func short_option(specs: List[OptionSpec], name: String) -> OptionSpec?:
+priv func short_option(specs: List[OptionSpec], name: String) -> OptionSpec?:
     for spec in specs:
         if spec.short_name == name:
             return spec
     return null
 
-# Internal: whether a name is non-empty and only ASCII letters, digits and "-";
+# whether a name is non-empty and only ASCII letters, digits and "-";
 # parse() checks every spec with it.
-func valid_long_name(name: String) -> Bool:
+priv func valid_long_name(name: String) -> Bool:
     if name.length() == 0:
         return false
     var index = 0
@@ -86,9 +86,9 @@ func valid_long_name(name: String) -> Bool:
         index += 1
     return true
 
-# Internal: the spec checks parse() runs first (valid names, unique long and
+# the spec checks parse() runs first (valid names, unique long and
 # short names), throwing Error on the first problem; call parse.
-func validate(specs: List[OptionSpec]) -> Unit throws Error:
+priv func validate(specs: List[OptionSpec]) -> Unit throws Error:
     let long_names: MutableMap[String, Bool] = {}
     let short_names: MutableMap[String, Bool] = {}
     for spec in specs:
@@ -105,9 +105,9 @@ func validate(specs: List[OptionSpec]) -> Unit throws Error:
                 throw Error("duplicate short option specification: -" + short)
             short_names.set(short, true)
 
-# Internal: Levenshtein distance up to 2. A path outside the five diagonals
+# Levenshtein distance up to 2. A path outside the five diagonals
 # already costs at least 3, so a long misspelling still takes linear work.
-func distance(a: String, b: String) -> Int:
+priv func distance(a: String, b: String) -> Int:
     let m = a.length()
     let n = b.length()
     if m > n + 2 or n > m + 2:
@@ -136,8 +136,8 @@ func distance(a: String, b: String) -> Int:
         current = swap
     return math.min(previous[n], 3)
 
-# Internal: a unique closest option, appended to the original message.
-func suggestion(name: String, specs: List[OptionSpec]) -> String:
+# a unique closest option, appended to the original message.
+priv func suggestion(name: String, specs: List[OptionSpec]) -> String:
     var best = 3
     var found = ""
     for spec in specs:
@@ -149,9 +149,9 @@ func suggestion(name: String, specs: List[OptionSpec]) -> String:
             found = ""
     return found
 
-# Internal: records one option for parse(), throwing Error when it was already
+# records one option for parse(), throwing Error when it was already
 # given; read results through Parsed.
-func put(values: MutableMap[String, OptionValue], spec: OptionSpec, value: OptionValue) -> Unit throws Error:
+priv func put(values: MutableMap[String, OptionValue], spec: OptionSpec, value: OptionValue) -> Unit throws Error:
     if values.containsKey(spec.name):
         throw Error("duplicate option: --" + spec.name)
     values.set(spec.name, value)

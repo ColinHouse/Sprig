@@ -5,19 +5,19 @@ import "@web/web.spr" as web
 import "@std/concurrent.spr" as concurrent
 import "@std/random.spr" as random
 
-generic Model, Message:
+priv generic Model, Message:
     class Page:
         let state: Model
         let html: String
         let actions: List[fn(ui.Fields) -> Message]
         let revision: String
 
-generic Model, Message:
+priv generic Model, Message:
     class Session:
         let id: String
         var page: Page[Model, Message]
 
-func cookie(request: web.Request, key: String) -> String:
+priv func cookie(request: web.Request, key: String) -> String:
     let header = request.header("Cookie")
     if header != null:
         for part in header.split(";"):
@@ -26,18 +26,18 @@ func cookie(request: web.Request, key: String) -> String:
                 return pair[1]
     return ""
 
-func refused() -> web.Response:
+priv func refused() -> web.Response:
     return web.text("Only this local page can submit an action.", 403)
 
-func origin_ok(request: web.Request, port: Int) -> Bool:
+priv func origin_ok(request: web.Request, port: Int) -> Bool:
     let host = "127.0.0.1:" + port
     let origin = request.header("Origin")
     return request.header("Host") == host and (origin == null or origin == "http://" + host)
 
-func stylesheet(css: String) -> web.Response:
+priv func stylesheet(css: String) -> web.Response:
     return web.Response(status=200, content_type="text/css; charset=utf-8", body=assets.styles + "\n" + css)
 
-func script() -> web.Response:
+priv func script() -> web.Response:
     return web.Response(status=200, content_type="text/javascript; charset=utf-8", body=assets.client)
 
 # A loopback application. Each browser starts with its own model. The latest
@@ -50,25 +50,25 @@ generic Model, Message:
         let view: fn(Model, ui.View[Message]) -> ui.Node
         let css: String = ""
         let max_body_bytes: Int = 1048576
-        let clients: MutableList[Session[Model, Message]] = []
-        let guard: concurrent.Lock = concurrent.lock()
-        var listener: web.App? = null
+        priv let clients: MutableList[Session[Model, Message]] = []
+        priv let guard: concurrent.Lock = concurrent.lock()
+        priv var listener: web.App? = null
 
-        # Internal: bind callback indexes to one immutable rendering.
-        func page(state: Model, revision: String) -> Page[Model, Message]:
+# bind callback indexes to one immutable rendering.
+        priv func page(state: Model, revision: String) -> Page[Model, Message]:
             let events = ui.View[Message]()
             let tree = view(state, events)
             return Page(state=state, html=render.document(title, tree, revision), actions=events.actions.toList(), revision=revision)
 
-        # Internal: find a session without treating a client value as a new id.
-        func session(id: String) -> Session[Model, Message]?:
+# find a session without treating a client value as a new id.
+        priv func session(id: String) -> Session[Model, Message]?:
             for item in clients:
                 if item.id == id:
                     return item
             return null
 
-        # Internal: keep at most eight browser sessions in memory.
-        func show(key: String, id: String, fresh: String, revision: String) -> web.Response:
+# keep at most eight browser sessions in memory.
+        priv func show(key: String, id: String, fresh: String, revision: String) -> web.Response:
             let known = session(id)
             let active = if known != null:
                 known
@@ -84,8 +84,8 @@ generic Model, Message:
                 return response
             return response.with_header("Set-Cookie", key + "=" + fresh + "; HttpOnly; SameSite=Strict; Path=/")
 
-        # Internal: validate the page before invoking any application callback.
-        func dispatch(id: String, revision: String, action: Int, fields: ui.Fields, next: String) -> web.Response:
+# validate the page before invoking any application callback.
+        priv func dispatch(id: String, revision: String, action: Int, fields: ui.Fields, next: String) -> web.Response:
             let client = session(id)
             if client == null:
                 return refused()
@@ -99,8 +99,8 @@ generic Model, Message:
             client.page = page(model, next)
             return web.text("", 303).with_header("Location", "/").with_header("Cache-Control", "no-store")
 
-        # Internal: only loopback requests for this instance enter the view.
-        func receive(app: web.App, request: web.Request) -> web.Response throws Error:
+# only loopback requests for this instance enter the view.
+        priv func receive(app: web.App, request: web.Request) -> web.Response throws Error:
             let port = app.port()
             if not origin_ok(request, port):
                 return refused()
@@ -141,3 +141,8 @@ generic Model, Message:
                 current.stop()
                 listener = null
                 clients.clear()
+
+# Build a local application. Each browser gets a fresh initial model.
+generic Model, Message:
+    func app(title: String, initial: fn() -> Model, update: fn(Model, Message) -> Model, view: fn(Model, ui.View[Message]) -> ui.Node, css: String = "", max_body_bytes: Int = 1048576) -> App[Model, Message]:
+        return App[Model, Message](title=title, initial=initial, update=update, view=view, css=css, max_body_bytes=max_body_bytes)

@@ -4107,6 +4107,11 @@ public final class TypeChecker {
     /** With {@code inference}, the class's type arguments were inferred; see {@link #checkArgument}. */
     private void checkClassConstructor(ClassType classType, Expr.Call call, Inference inference) {
         Decl.ClassDecl decl = classType.decl;
+        if (decl.symbol.module != module && (decl.modulePrivate || decl.privateConstructor())) {
+            diagnostics.add(decl.symbol.privateAccess(module, call.span, "The constructor of " + decl.name));
+            checkArgsUnchecked(call);
+            return;
+        }
         if (decl.contract) {
             diagnostics.add(Diagnostic.error(Codes.CLASS_ABSTRACT, Phase.TYPE,
                     "Contract class '" + decl.name + "' has methods without a body and cannot be constructed",
@@ -4576,6 +4581,12 @@ public final class TypeChecker {
 
     private ResolvedField moduleMember(Module target, Expr.FieldAccess access) {
         Symbol function = target.scope.functions.get(access.name);
+        Symbol member = function != null ? function : target.scope.topVars.get(access.name);
+        if (member == null) member = target.scope.types.get(access.name);
+        if (member != null && member.hiddenFrom(module)) {
+            diagnostics.add(member.privateAccess(module, access.span, access.name));
+            return errorField(access);
+        }
         if (function != null) {
             ResolvedField field = new ResolvedField();
             field.kind = ResolvedField.Kind.MODULE_FUNCTION;
@@ -4613,6 +4624,7 @@ public final class TypeChecker {
                 module.uri, access.span);
         List<String> members = new ArrayList<>();
         for (Decl decl : target.decls) {
+            if (decl.modulePrivate || decl instanceof Decl.Conform) continue;
             if (!(decl instanceof Decl.Func func) || !func.isMethod()) {
                 members.add(decl.name);
             }
@@ -4690,6 +4702,10 @@ public final class TypeChecker {
                 ? Map.of() : Substitution.forClass(classType);
         for (Decl.Field field : classType.decl.fields) {
             if (field.name.equals(access.name)) {
+                if (field.symbol.hiddenFrom(module)) {
+                    diagnostics.add(field.symbol.privateAccess(module, access.span, classType.display() + "." + field.name));
+                    return errorField(access);
+                }
                 ResolvedField resolved = new ResolvedField();
                 resolved.kind = ResolvedField.Kind.CLASS_FIELD;
                 resolved.fieldDecl = field;
@@ -4702,6 +4718,10 @@ public final class TypeChecker {
         }
         for (Decl.Func method : classType.decl.methods) {
             if (method.name.equals(access.name)) {
+                if (method.symbol.hiddenFrom(module)) {
+                    diagnostics.add(method.symbol.privateAccess(module, access.span, classType.display() + "." + method.name));
+                    return errorField(access);
+                }
                 ResolvedField resolved = new ResolvedField();
                 resolved.kind = ResolvedField.Kind.METHOD;
                 resolved.methodDecl = method;

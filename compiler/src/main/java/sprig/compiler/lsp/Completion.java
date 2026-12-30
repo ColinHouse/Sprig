@@ -58,7 +58,7 @@ final class Completion {
     private static final List<String> COLLECTION_TYPES = List.of("List", "MutableList", "Map", "MutableMap");
     private static final List<String> BUILTIN_FUNCTIONS = List.of("print", "range", "assert");
     private static final Set<String> DECLARING_KEYWORDS = Set.of("let", "var", "func", "class", "enum", "variant",
-            "for", "catch", "generic", "as", "conform", "import");
+            "for", "catch", "priv", "generic", "as", "conform", "import");
     /**
      * Where an unfinished line puts a type: after {@code ->}, after the colon
      * of a let/var/catch binding or a parameter, or inside {@code Type[...]}.
@@ -198,7 +198,7 @@ final class Completion {
                 default -> {
                     Type type = receiver.type != null ? receiver.type : symbol.type;
                     if (type != null && !type.isError()) {
-                        valueMembers(type.nonNull());
+                        valueMembers(type.nonNull(), module);
                     }
                     return;
                 }
@@ -214,7 +214,7 @@ final class Completion {
             return;
         }
         if (receiver.type != null && !receiver.type.isError()) {
-            valueMembers(receiver.type.nonNull());
+            valueMembers(receiver.type.nonNull(), module);
         }
     }
 
@@ -223,6 +223,7 @@ final class Completion {
             return;
         }
         for (Symbol symbol : target.scope.types.values()) {
+            if (symbol.modulePrivate()) continue;
             if (symbol.decl != null) {
                 typeItem(symbol.decl, "1");
             }
@@ -231,11 +232,13 @@ final class Completion {
             return;
         }
         for (Symbol symbol : target.scope.functions.values()) {
+            if (symbol.modulePrivate()) continue;
             if (symbol.decl instanceof Decl.Func func) {
                 add(func.name, FUNCTION, Describe.functionLine(func), "1");
             }
         }
         for (Symbol symbol : target.scope.topVars.values()) {
+            if (symbol.modulePrivate()) continue;
             add(symbol.name, symbol.mutable ? VARIABLE : CONSTANT,
                     (symbol.mutable ? "var " : "let ") + symbol.name
                             + (symbol.type == null || symbol.type.isError() ? "" : ": " + symbol.type.display()), "1");
@@ -261,12 +264,14 @@ final class Completion {
         }
     }
 
-    private void valueMembers(Type type) {
+    private void valueMembers(Type type, Module module) {
         if (type instanceof ClassType classType) {
             for (Decl.Field field : classType.decl.fields) {
+                if (field.modulePrivate && classType.decl.symbol.module != module) continue;
                 add(field.name, FIELD, Describe.field(field), "1");
             }
             for (Decl.Func method : classType.decl.methods) {
+                if (method.modulePrivate && classType.decl.symbol.module != module) continue;
                 add(method.name, METHOD, Describe.functionLine(method), "1");
             }
             add("toString", METHOD, "func toString() -> String", "2");

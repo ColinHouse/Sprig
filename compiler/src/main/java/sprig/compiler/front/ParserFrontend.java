@@ -733,6 +733,10 @@ public final class ParserFrontend {
         int previous = index > 0 ? stream.get(index - 1).getType() : Token.INVALID_TYPE;
         int beforePrevious = index > 1 ? stream.get(index - 2).getType() : Token.INVALID_TYPE;
         int type = token.getType();
+        if (type == SprigLexer.PRIV && raw.contains("IDENT")) {
+            return "'priv' is reserved for file-private declarations\n"
+                    + "Please rename this identifier, for example to 'is_private'.";
+        }
         String declaration = previous == SprigLexer.IDENT ? Newcomer.declarationHint(stream.get(index - 1).getText()) : null;
         if (declaration == null && type == SprigLexer.IDENT && lineStart(stream, index) == index) {
             declaration = Newcomer.declarationHint(token.getText());

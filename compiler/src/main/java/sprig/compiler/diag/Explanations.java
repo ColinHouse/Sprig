@@ -575,6 +575,13 @@ public final class Explanations {
                         "Compute a new let value instead of mutating."));
                 out.put("relatedCodes", List.of(Codes.TYPE_ASSIGN));
             }
+            case Codes.NAME_PRIVATE -> {
+                out.put("whyMatters", "Only the declaring module may use a priv declaration or member.");
+                out.put("commonCauses", List.of("Calling a module helper or reading a private field.",
+                        "A class with a private field can be constructed only in its declaring file."));
+                out.put("safeFixes", List.of("Query the module with sprig api and use a public function or factory."));
+                out.put("relatedCodes", List.of(Codes.MODULE_EXPORT, Codes.NAME_UNRESOLVED));
+            }
             case Codes.NAME_UNUSED_IMPORT -> {
                 out.put("whyMatters", "The import brings a name into scope that this module never uses.");
                 out.put("commonCauses", List.of("A call or type annotation was removed or replaced."));
@@ -842,7 +849,7 @@ public final class Explanations {
         if (code.startsWith("SPR-DEP-")) return "dependencies";
         if (code.startsWith("SPR-PROJECT-")) return "projects";
         if (code.startsWith("SPR-MODULE-") || code.equals(Codes.NAME_IMPORT)
-                || code.equals(Codes.NAME_IMPORT_CYCLE) || code.equals(Codes.NAME_UNUSED_IMPORT)) return "modules";
+                || code.equals(Codes.NAME_IMPORT_CYCLE) || code.equals(Codes.NAME_PRIVATE) || code.equals(Codes.NAME_UNUSED_IMPORT)) return "modules";
         if (code.startsWith("SPR-BUNDLE-")) return "build";
         if (code.startsWith("SPR-API-") || code.startsWith("SPR-CLI-") || code.startsWith("SPR-WRAP-")) return "agents";
         if (code.startsWith("SPR-LEX-") || code.startsWith("SPR-SYNTAX-")) return "language";

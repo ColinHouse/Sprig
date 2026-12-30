@@ -50,18 +50,22 @@ public final class AstBuilder {
                 module.exports.add(exported);
                 sawExport = true;
             } else if (child instanceof org.antlr.v4.runtime.ParserRuleContext) sawBody = true;
-            if (child instanceof SprigParser.GenericDefinitionContext ctx) {
-                module.decls.add(buildGeneric(ctx));
-            } else if (child instanceof SprigParser.ClassDefinitionContext ctx) {
-                module.decls.add(buildClass(ctx));
-            } else if (child instanceof SprigParser.EnumDefinitionContext ctx) {
-                module.decls.add(buildEnum(ctx));
-            } else if (child instanceof SprigParser.VariantDefinitionContext ctx) {
-                module.decls.add(buildVariant(ctx));
+            if (child instanceof SprigParser.ModuleDeclarationContext ctx) {
+                Decl decl;
+                if (ctx.genericDefinition() != null) decl = buildGeneric(ctx.genericDefinition());
+                else if (ctx.classDefinition() != null) decl = buildClass(ctx.classDefinition());
+                else if (ctx.enumDefinition() != null) decl = buildEnum(ctx.enumDefinition());
+                else if (ctx.variantDefinition() != null) decl = buildVariant(ctx.variantDefinition());
+                else decl = requireBody(buildFunction(ctx.functionDefinition()));
+                decl.modulePrivate = ctx.PRIV() != null;
+                module.decls.add(decl);
+            } else if (child instanceof SprigParser.PrivateBindingContext ctx) {
+                Stmt.VarDecl binding = buildVariable(ctx.variableDeclaration());
+                binding.span = span(ctx);
+                binding.modulePrivate = true;
+                module.topStatements.add(binding);
             } else if (child instanceof SprigParser.ConformDefinitionContext ctx) {
                 module.decls.add(buildConform(ctx));
-            } else if (child instanceof SprigParser.FunctionDefinitionContext ctx) {
-                module.decls.add(requireBody(buildFunction(ctx)));
             } else if (child instanceof SprigParser.StatementContext ctx) {
                 module.topStatements.add(buildStatement(ctx));
             }
@@ -124,11 +128,14 @@ public final class AstBuilder {
             fields.add(new Decl.Field(field.IDENT().getText(), field.VAR() != null,
                     buildTypeRef(field.typeRef()),
                     field.expression() == null ? null : buildExpression(field.expression())));
+            fields.get(fields.size() - 1).modulePrivate = field.PRIV() != null;
             fields.get(fields.size() - 1).span = span(field);
             fields.get(fields.size() - 1).nameSpan = span(field.IDENT());
         }
-        for (SprigParser.FunctionDefinitionContext method : ctx.classSuite().functionDefinition()) {
-            methods.add(buildFunction(method));
+        for (SprigParser.ClassMethodContext method : ctx.classSuite().classMethod()) {
+            Decl.Func built = buildFunction(method.functionDefinition());
+            built.modulePrivate = method.PRIV() != null;
+            methods.add(built);
         }
         Decl.ClassDecl decl = new Decl.ClassDecl(ctx.IDENT().getText(), fields, methods);
         decl.span = span(ctx);
@@ -326,16 +333,17 @@ public final class AstBuilder {
         return buildMatch(ctx.matchStatement());
     }
 
+    private Stmt.VarDecl buildVariable(SprigParser.VariableDeclarationContext decl) {
+        Stmt.VarDecl binding = new Stmt.VarDecl(decl.VAR() != null, decl.IDENT().getText(),
+                decl.typeAnnotation() == null ? null : buildTypeRef(decl.typeAnnotation().typeRef()),
+                buildExpression(decl.expression()));
+        binding.span = span(decl);
+        binding.nameSpan = span(decl.IDENT());
+        return binding;
+    }
+
     private Stmt buildSimple(SprigParser.SimpleStatementContext ctx) {
-        if (ctx.variableDeclaration() != null) {
-            SprigParser.VariableDeclarationContext decl = ctx.variableDeclaration();
-            Stmt.VarDecl stmt = new Stmt.VarDecl(decl.VAR() != null, decl.IDENT().getText(),
-                    decl.typeAnnotation() == null ? null : buildTypeRef(decl.typeAnnotation().typeRef()),
-                    buildExpression(decl.expression()));
-            stmt.span = span(ctx);
-            stmt.nameSpan = span(decl.IDENT());
-            return stmt;
-        }
+        if (ctx.variableDeclaration() != null) return buildVariable(ctx.variableDeclaration());
         if (ctx.assignment() != null) {
             SprigParser.AssignmentContext assign = ctx.assignment();
             Stmt.Assign stmt = new Stmt.Assign(buildAssignTarget(assign.assignmentTarget()),

@@ -26,6 +26,7 @@ public final class CodeDocs {
             Map.entry(Codes.NAME_FORWARD_REFERENCE, "Top-level code uses a top-level binding before its declaration runs."),
             Map.entry(Codes.NAME_NOT_A_VALUE, "A type or module name was used as a value."),
             Map.entry(Codes.NAME_IMPORT, "An imported file or class cannot be resolved."),
+            Map.entry(Codes.NAME_PRIVATE, "The name belongs to another module. Use its public function or factory to access it."),
             Map.entry(Codes.NAME_UNUSED_IMPORT, "The imported name is unused in this module."),
             Map.entry(Codes.NAME_IMPORT_CYCLE, "Sprig modules form an import cycle."),
             Map.entry(Codes.TYPE_MISMATCH, "Expected and actual types are not compatible."),

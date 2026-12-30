@@ -9,6 +9,8 @@ import sprig.compiler.types.Type;
 public abstract class Decl extends Node {
     public final String name;
     public Symbol symbol;
+    /** Visible only to the declaring Sprig module. */
+    public boolean modulePrivate;
     /** The declared name's identifier token; editor tooling navigates to it. */
     public Span nameSpan;
     /**
@@ -129,6 +131,9 @@ public abstract class Decl extends Node {
          * conform to it with {@code conform C to Contract}.
          */
         public boolean contract;
+        public boolean privateConstructor() {
+            return fields.stream().anyMatch(field -> field.modulePrivate);
+        }
         /** An explicit, local conform declaration enables structural equality. */
         public Conform data;
         /** Verified Sprig contracts this class conforms to; emitted in its interface list. */

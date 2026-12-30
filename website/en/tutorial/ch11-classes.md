@@ -69,7 +69,7 @@ true
 
 One detail: **method arguments are positional**, like plain functions. Construction writes field names (`Expense(item=..., cents=...)`) — only object construction does that, and chapter 12's variant construction too. Calling a method writes `coffee.describe()` or `c.add(4)`, never `c.add(amount=4)`; the latter gives `SPR-CALL-POSITIONAL-REQUIRED`.
 
-There are no custom constructors, no static members and no visibility modifiers: everything in a class is public. The tool for hiding internals is the module (chapter 18).
+Fields and methods are public by default. Write `priv let token: String` or `priv func reset() -> Unit:` to keep one inside this file. With even one private field, callers in other files need a factory function to make an instance. Private fields stay out of the printed text. You cannot define custom constructors or static members.
 
 ## 11.3 Objects that change: methods that write fields
 

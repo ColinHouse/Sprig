@@ -52,7 +52,7 @@ final class SignatureHelp {
         if (site == null) return null;
         Expr.Call call = resolve(path, lines, site, checker);
         if (call == null) return null;
-        List<Signature> signatures = signatures(call.callee);
+        List<Signature> signatures = signatures(call.callee, path);
         if (signatures.isEmpty()) return null;
         List<Map<String, Object>> items = signatures.stream().map(s -> s.json(site.argument, site.named)).toList();
         int active = 0;
@@ -90,6 +90,7 @@ final class SignatureHelp {
         Expr.Call call = resolve(path, lines, site, checker);
         if (call == null || call.resolved == null) return List.of();
         List<Decl.Field> fields;
+        if (call.resolved.classDecl != null && !constructible(call.resolved.classDecl, path)) return List.of();
         if (call.resolved.variantCase != null) fields = call.resolved.variantCase.fields;
         else if (call.resolved.classDecl != null && !call.resolved.classDecl.contract) fields = call.resolved.classDecl.fields;
         else return List.of();
@@ -97,8 +98,12 @@ final class SignatureHelp {
                 .sorted(Comparator.comparing(f -> f.defaultExpr != null)).toList();
     }
 
-    private static List<Signature> signatures(Expr callee) {
-        if (callee instanceof Expr.Subscript subscript) return signatures(subscript.base);
+    private static boolean constructible(Decl.ClassDecl owner, Path path) {
+        return !owner.privateConstructor() || owner.symbol != null && owner.symbol.module.path.equals(path);
+    }
+
+    private static List<Signature> signatures(Expr callee, Path path) {
+        if (callee instanceof Expr.Subscript subscript) return signatures(subscript.base, path);
         if (callee instanceof Expr.Name name && name.symbol != null) {
             Symbol symbol = name.symbol;
             if (symbol.decl instanceof Decl.Func function) return List.of(function(function));
@@ -111,6 +116,7 @@ final class SignatureHelp {
                 var resolved = access.resolved;
                 if (resolved.methodDecl != null) return List.of(function(resolved.methodDecl));
                 if (resolved.symbol != null && resolved.symbol.decl instanceof Decl.Func function) return List.of(function(function));
+                if (resolved.classDecl != null && !constructible(resolved.classDecl, path)) return List.of();
                 if (resolved.classDecl != null) return List.of(constructor(resolved.classDecl.name, resolved.classDecl.fields));
                 if (resolved.variantCase != null) return List.of(constructor(access.name, resolved.variantCase.fields));
                 if (resolved.symbol != null && resolved.symbol.kind == Symbol.Kind.JAVA_TYPE && resolved.symbol.javaClass != null) {
@@ -129,6 +135,7 @@ final class SignatureHelp {
             if (type != null && type.nonNull() instanceof JavaType javaType) return javaSignatures(javaType.clazz, access.name, statics);
             if (type != null && type.nonNull() instanceof ClassType classType) {
                 for (Decl.Func method : classType.decl.methods) {
+                    if (method.modulePrivate && !classType.decl.symbol.module.path.equals(path)) continue;
                     if (method.name.equals(access.name)) return List.of(function(method));
                 }
             }

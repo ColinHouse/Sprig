@@ -9,7 +9,7 @@ import "@ui/ui.spr" as ui
 func view(count: Int, events: ui.View[Int]) -> ui.Node:
     return ui.row([events.button("Subtract", -1), ui.heading("Count " + count), events.button("Add", 1)])
 
-let counter = ui.App[Int, Int](title="Counter", initial=fn() => 0, update=fn(n: Int, delta: Int) => n + delta, view=view)
+let counter = ui.app[Int, Int]("Counter", fn() => 0, fn(n: Int, delta: Int) => n + delta, view)
 print("http://127.0.0.1:" + counter.start() + "/")
 ```
 

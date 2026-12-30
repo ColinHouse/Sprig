@@ -4,6 +4,7 @@ lexer grammar SprigLexer;
 
 tokens { INDENT, DEDENT, UNCLOSED_TEXT_BLOCK }
 
+PRIV: 'priv';
 GENERIC: 'generic';
 CLASS: 'class';
 ENUM: 'enum';

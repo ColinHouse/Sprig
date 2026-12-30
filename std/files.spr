@@ -9,9 +9,9 @@ import sprig.runtime.host.HostFiles as HostFiles
 import java.io.IOException as IOException
 import "@std/text.spr" as text
 
-# Internal: turns a host IOException into the "cannot <action>: <reason>"
+# turns a host IOException into the "cannot <action>: <reason>"
 # Error the IO functions below throw; callers use read_utf8 and the others.
-func failure(action: String, problem: IOException) -> Error:
+priv func failure(action: String, problem: IOException) -> Error:
     let reason = HostFiles.reason(problem)
     if reason != null:
         return Error("cannot " + action + ": " + reason)
@@ -62,8 +62,8 @@ func modified_millis(path: String) -> Int throws Error:
     catch problem: IOException:
         throw failure("read the modification time of " + path, problem)
 
-# Internal: where the last suffix starts. A leading dot belongs to the stem.
-func suffix_start(name: String) -> Int:
+# where the last suffix starts. A leading dot belongs to the stem.
+priv func suffix_start(name: String) -> Int:
     var index = name.length() - 1
     while index > 0:
         if name.charAt(index) == ".":

@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Every declaration that @std and the bundled packages show through `sprig api`
 has a doc: the comment written directly above it, which is all an agent sees
-when it queries one symbol. A helper that callers should not use says so with a
-doc that starts with "Internal:", since Sprig has no private declarations."""
+when it queries one symbol. Private declarations are outside the public API."""
 import json
 import os
 import shutil

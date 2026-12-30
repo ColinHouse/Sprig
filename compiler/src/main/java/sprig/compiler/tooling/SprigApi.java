@@ -62,6 +62,7 @@ public final class SprigApi {
         List<Map<String, Object>> out = new ArrayList<>();
         if (module.scope == null) return out;
         for (Symbol symbol : module.scope.topVars.values()) {
+            if (symbol.modulePrivate()) continue;
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("name", symbol.name);
             item.put("type", display(symbol.type));
@@ -111,15 +112,17 @@ public final class SprigApi {
     }
 
     private static Map<String, Object> declaration(String source, Decl decl) {
+        if (decl.modulePrivate) return null;
         Map<String, Object> item = null;
         if (decl instanceof Decl.Func func && !func.isMethod()) {
             item = function(source, func);
         } else if (decl instanceof Decl.ClassDecl clazz) {
             item = head("class", clazz.name, clazz.typeParams);
             List<Map<String, Object>> fields = new ArrayList<>();
-            for (Decl.Field field : clazz.fields) fields.add(field(source, field));
+            for (Decl.Field field : clazz.fields) if (!field.modulePrivate) fields.add(field(source, field));
             List<Map<String, Object>> methods = new ArrayList<>();
-            for (Decl.Func method : clazz.methods) methods.add(function(source, method));
+            for (Decl.Func method : clazz.methods) if (!method.modulePrivate) methods.add(function(source, method));
+            if (clazz.privateConstructor()) item.put("privateConstructor", true);
             if (clazz.contract) item.put("contract", true);
             if (clazz.data != null) item.put("data", true);
             item.put("fields", fields);

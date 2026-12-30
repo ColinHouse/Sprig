@@ -63,6 +63,7 @@ new behavior gets a new code. See also `sprig explain <code>`.
 | SPR-NAME-FIELD-SHADOW | A parameter/local cannot shadow a current-class field. |
 | SPR-NAME-IMPORT | An imported file or class cannot be resolved. |
 | SPR-NAME-IMPORT-CYCLE | Sprig modules form an import cycle. |
+| SPR-NAME-PRIVATE | The name belongs to another module. Use its public function or factory to access it. |
 | SPR-NAME-UNUSED-IMPORT | Warning from `sprig check` and `sprig lsp` for an unused alias in the checked file. The edit removes the import. A module with top-level work, including in its imports, is kept. |
 | SPR-NAME-LET-ASSIGN | let bindings and let fields cannot be reassigned. |
 | SPR-NAME-FORWARD-REFERENCE | Top-level code uses a top-level binding before its declaration runs, or a local is read in its own initializer. |

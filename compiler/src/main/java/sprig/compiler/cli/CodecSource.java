@@ -42,9 +42,9 @@ final class CodecSource {
 
     void declarations(Module source) {
         for (Decl decl : source.decls) {
-            if (!(decl instanceof Decl.ClassDecl c) || c.contract) continue;
-            if (c.isGeneric() || c.superclass != null) {
-                throw new IllegalArgumentException(c.name + " needs a concrete class without a Java parent");
+            if (!(decl instanceof Decl.ClassDecl c) || c.contract || c.modulePrivate) continue;
+            if (c.isGeneric() || c.superclass != null || c.privateConstructor()) {
+                throw new IllegalArgumentException(c.name + " needs a public constructor, no type parameters and no Java parent");
             }
             List<Field> fields = new ArrayList<>();
             for (Decl.Field f : c.fields) {

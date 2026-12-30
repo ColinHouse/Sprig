@@ -18,3 +18,4 @@ export pieces.submit
 export pieces.Fields
 export pieces.View
 export local.App
+export local.app

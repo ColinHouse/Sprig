@@ -145,13 +145,14 @@ final class Describe {
         out.append(indent).append("class ").append(decl.name).append(':');
         int shown = 0;
         for (Decl.Field field : decl.fields) {
+            if (field.modulePrivate) continue;
             if (shown++ == MAX_MEMBERS) {
                 out.append('\n').append(indent).append("    # ...");
                 break;
             }
             out.append('\n').append(indent).append("    ").append(field(field));
         }
-        if (decl.fields.isEmpty()) {
+        if (shown == 0) {
             out.append('\n').append(indent).append("    pass");
         }
         return out.toString();

@@ -704,6 +704,37 @@ def check_line_endings(directory):
         stop_quietly(client)
 
 
+def check_public_completions(directory):
+    path = directory / "use_priv.spr"
+    library = directory / "private_module.spr"
+    library.write_text("priv let hidden = 1\npriv class Internal(value: Int)\n"
+                       "priv func helper() -> Int:\n    return hidden\n"
+                       "class Box:\n    priv let secret: Int\n    let name: String\n"
+                       "    priv func reset() -> Unit:\n        pass\n"
+                       "    func count() -> Int:\n        return secret\n"
+                       "func make() -> Box:\n    return Box(secret=helper(), name=\"sample\")\n",
+                       encoding="utf-8")
+    client = Client(directory)
+    try:
+        initialize(client, directory)
+        header = 'import "./private_module.spr" as m\nlet b = m.make()\n'
+        client.open(path, header + "print(b.name)\n")
+        check("private-module-clean", client.wait_diagnostics(path) == [])
+        for version, receiver, public, hidden in [
+                (2, "m.", {"Box", "make"}, {"Internal", "hidden", "helper"}),
+                (3, "b.", {"name", "count"}, {"secret", "reset"})]:
+            client.change(path, header + receiver, version)
+            labels = set(completion_labels(client, path, 2, len(receiver)))
+            check("private-completion-" + receiver, public <= labels and not hidden & labels, labels)
+        client.change(path, header + "let x = m.Box(", 4)
+        names = completion_labels(client, path, 2, len("let x = m.Box("))
+        check("private-constructor-no-completion", "secret=" not in names and "name=" not in names, names)
+        help_ = client.at("textDocument/signatureHelp", path, 2, len("let x = m.Box("))["result"]
+        check("private-constructor-no-signature", not help_, help_)
+    finally:
+        stop_quietly(client)
+
+
 def check_constructor_completion(directory):
     path = directory / "complete.spr"
     library = directory / "records.spr"
@@ -1337,6 +1368,7 @@ def main():
         check_line_endings(line_endings)
         quick_fixes = Path(temp).resolve() / "quick fixes"
         quick_fixes.mkdir()
+        check_public_completions(quick_fixes)
         check_constructor_completion(quick_fixes)
         check_quick_fixes(quick_fixes)
         inferred = Path(temp).resolve() / "inferred"

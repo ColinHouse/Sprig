@@ -1,4 +1,7 @@
 {
+  "feature.privateDeclarations": [
+    "tests/semantics/check_visibility.py"
+  ],
   "feature.dataClasses": [
     "tests/runtime/76_data.spr",
     "tests/runtime/77_data_factories.spr"

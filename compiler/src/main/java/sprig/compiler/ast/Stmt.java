@@ -11,6 +11,7 @@ public abstract class Stmt extends Node {
 
     /** {@code let x = e} / {@code var x: T = e}. */
     public static final class VarDecl extends Stmt {
+        public boolean modulePrivate;
         public final boolean mutable;
         public final String name;
         public final TypeRef typeRef; // may be null (inferred)

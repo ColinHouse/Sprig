@@ -202,11 +202,10 @@ code. Query `sprig api module.spr --json` for exported signatures, origins and
 `doc`, the `#` comment written directly above a declaration or member.
 No wildcard, renaming or implicit reexport exists. See docs/language/module-reexports.md.
 
-Every declaration and method of `@std` and the bundled packages has a `doc`
-that states its result, what throws `Error`, when it returns `null` and its
-edge cases; `tests/agent_tooling/check_api_docs.py` keeps it that way. A `doc`
-that starts with `Internal:` marks a helper the module needs but callers should
-not use: Sprig has no private declarations, so that label is the boundary.
+Public declarations and methods in `@std` and bundled packages carry a `doc`
+comment. The API docs gate checks these comments. Mark helpers `priv` to
+keep them inside one file. `api` and completion in importing modules omit
+them. If `privateConstructor` is true, use a public factory function.
 `sprig help api --json` summarizes what `api` reports for modules and Java
 classes; behaviour that spans several declarations stays in the topic guides,
 `docs/projects/standard-library.md` and each package README.

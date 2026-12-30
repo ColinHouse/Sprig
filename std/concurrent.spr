@@ -21,7 +21,7 @@ import sprig.runtime.concurrent.HostTask as HostTask
 # await() report it.
 generic T:
     class Task:
-        let inner: HostTask[T]
+        priv let inner: HostTask[T]
 
         # Waits for the result. A failure inside the task is an Error here.
         func await() -> T throws Error:
@@ -58,7 +58,7 @@ generic T:
 # a value, so it is not a Task[Unit]: await() waits and reports a failure as
 # an Error, and returns nothing.
 class Job:
-    let inner: HostTask[Bool]
+    priv let inner: HostTask[Bool]
 
     # Waits for the job. A failure inside it is an Error here.
     func await() -> Unit throws Error:
@@ -89,7 +89,7 @@ class Job:
 # The scope that owns a group of tasks. scope(body) creates one, hands it to
 # the body, and waits for every task before it returns.
 class Scope:
-    let inner: HostScope
+    priv let inner: HostScope
 
     # Asks every task of the scope to stop.
     func cancel_all() -> Unit:
@@ -164,7 +164,7 @@ func run(scope: Scope, work: fn() -> Unit) -> Job throws Error:
 # A fixed number of platform worker threads for CPU-bound work. Tasks beyond
 # that many run as earlier ones finish, in submission order.
 class Pool:
-    let inner: HostPool
+    priv let inner: HostPool
 
     # How many worker threads the pool was made with; it never changes.
     func threads() -> Int:
@@ -247,7 +247,7 @@ generic T, R:
 # still received, then receive() returns null.
 generic T:
     class Channel:
-        let inner: HostChannel[T]
+        priv let inner: HostChannel[T]
 
         # Blocks while the channel is full. Sending to a closed channel fails
         # at run time with an Error; it has no throws clause so a task body can
@@ -292,7 +292,7 @@ generic T:
 # An Int that several threads change atomically. add, increment and decrement
 # are checked like Int arithmetic: a result past the Int range fails.
 class Counter:
-    let inner: AtomicLong
+    priv let inner: AtomicLong
 
     # The current value.
     func get() -> Int:
@@ -338,7 +338,7 @@ func counter(start: Int) -> Counter:
 # thread holding it may take it again. It is a java.util.concurrent lock, so a
 # task holding it never pins its virtual thread's carrier.
 class Lock:
-    let inner: HostLock
+    priv let inner: HostLock
 
     # Runs the action while holding the lock.
     func run(action: fn() -> Unit) -> Unit:
@@ -367,7 +367,7 @@ generic T:
 
 # A count that tasks lower; whoever waits continues when it reaches zero.
 class Latch:
-    let inner: HostLatch
+    priv let inner: HostLatch
 
     # Lowers the count by one without blocking; when it reaches zero every
     # waiter continues. At zero it does nothing.

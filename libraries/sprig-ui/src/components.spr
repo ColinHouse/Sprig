@@ -77,8 +77,8 @@ generic Message:
     class View:
         let actions: MutableList[fn(Fields) -> Message] = []
 
-        # Internal: store a decoder and return its index on this page.
-        func bind(decode: fn(Fields) -> Message) -> Int:
+# store a decoder and return its index on this page.
+        priv func bind(decode: fn(Fields) -> Message) -> Int:
             let index = actions.size()
             actions.append(decode)
             return index

@@ -7,9 +7,12 @@ options { tokenVocab=SprigLexer; }
 // Imports have one canonical location: at the start of a module.
 program
     : NEWLINE* ((importStatement | exportStatement) NEWLINE NEWLINE*)*
-      (NEWLINE | exportStatement NEWLINE | genericDefinition | classDefinition | enumDefinition
-      | variantDefinition | conformDefinition NEWLINE | functionDefinition | statement)* EOF
+      (NEWLINE | exportStatement NEWLINE | moduleDeclaration | privateBinding
+      | conformDefinition NEWLINE | statement)* EOF
     ;
+
+moduleDeclaration: PRIV? (genericDefinition | classDefinition | enumDefinition | variantDefinition | functionDefinition);
+privateBinding: PRIV variableDeclaration statementEnd;
 
 // Declares a foreign JVM nominal contract: the Sprig class already specified
 // by the left name satisfies the imported Java interface named on the right.
@@ -46,9 +49,10 @@ classDefinition
 inlineFields: inlineField (COMMA inlineField)* COMMA?;
 inlineField: IDENT COLON typeRef;
 classSuite
-    : NEWLINE INDENT (NEWLINE | fieldDeclaration statementEnd | functionDefinition | PASS NEWLINE)+ DEDENT
+    : NEWLINE INDENT (NEWLINE | fieldDeclaration statementEnd | classMethod | PASS NEWLINE)+ DEDENT
     ;
-fieldDeclaration: (VAR | LET) IDENT COLON typeRef (ASSIGN expression)?;
+classMethod: PRIV? functionDefinition;
+fieldDeclaration: PRIV? (VAR | LET) IDENT COLON typeRef (ASSIGN expression)?;
 
 enumDefinition: ENUM IDENT COLON enumSuite;
 enumSuite: NEWLINE INDENT (NEWLINE | IDENT NEWLINE)+ DEDENT;

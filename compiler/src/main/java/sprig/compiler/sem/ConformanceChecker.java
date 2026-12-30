@@ -65,6 +65,17 @@ public final class ConformanceChecker {
             if (decl instanceof Decl.Conform edge && edge.dataTarget() && source(module, edge)) {
                 checkData(module, edge);
             }
+            if (decl instanceof Decl.ClassDecl c) {
+                for (Decl.Func method : c.methods) {
+                    if (!method.modulePrivate) continue;
+                    if (c.contract || method.foreignBoundary || c.conformedContracts.stream()
+                            .flatMap(contract -> contract.methods.stream()).anyMatch(m -> m.name.equals(method.name))) {
+                        diagnostics.add(Diagnostic.error(Codes.NAME_PRIVATE, Phase.NAME,
+                                "A contract or override method must be public: " + method.name + " in "
+                                        + module.path.getFileName(), module.uri, method.span));
+                    }
+                }
+            }
         }
     }
 
@@ -83,7 +94,7 @@ public final class ConformanceChecker {
             return;
         }
         for (Decl.Field field : owner.fields) {
-            String path = field.mutable ? "a var field" : field.name.equals("with") ? "the reserved copy method name"
+            String path = field.modulePrivate ? "a private field" : field.mutable ? "a var field" : field.name.equals("with") ? "the reserved copy method name"
                     : StructuralTypes.nonDataPart(field.type);
             if (path != null) {
                 diagnostics.add(Diagnostic.error(Codes.CONFORM_DATA, Phase.TYPE,
@@ -644,6 +655,10 @@ public final class ConformanceChecker {
                 return false;
             }
             sprigType = imported.module.scope.types.get(conform.targetAlias);
+            if (sprigType != null && sprigType.hiddenFrom(module)) {
+                diagnostics.add(sprigType.privateAccess(module, conform.span, conform.targetAlias));
+                return false;
+            }
             if (sprigType == null) {
                 diagnostics.add(Diagnostic.error(Codes.CONFORM_TARGET, Phase.TYPE,
                         "Module '" + conform.targetModuleAlias + "' declares no type '" + conform.targetAlias + "'",

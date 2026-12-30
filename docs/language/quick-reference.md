@@ -195,6 +195,12 @@ Normal `build` additionally compiles classes; `run --keep` retains temporary
 Java for execution debugging and `run --stacktrace` restores the raw JVM stack
 of an uncaught runtime failure. No extra transpile command is introduced.
 
+`priv var count = 0` limits the name to the declaring file. You can put
+`priv` before a top-level `let`, `var`, `func`, `class`, `enum`, `variant` or
+`generic`, or before an individual field or method. Other files cannot use
+or re-export the name. Private fields restrict construction to the file
+and stay out of the printed text. Use a factory to expose construction.
+
 Explicit facades: `import "./internal.spr" as internal`, then
 `export internal.Widget`. Imports, exports, ordinary declarations/statements
 appear in that order. See [module reexports](../language/module-reexports.md).
