@@ -1,0 +1,4 @@
+import java.lang.Comparable as JComparable
+class DataPoint:
+    let x: Int
+let point: JComparable = DataPoint(x=1)

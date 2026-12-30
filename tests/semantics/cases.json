@@ -264,7 +264,7 @@
     "file": "generic_inference.spr",
     "expected_diagnostic": "SPR-TYPE-GENERIC-ARGS-REQUIRED",
     "status": "implemented",
-    "source": "type argument inference: null and the expected type say nothing about T"
+    "source": "type argument inference: null without an expected type says nothing about T"
   },
   {
     "file": "generic_inference_conflict.spr",
@@ -795,10 +795,10 @@
     "source": "function references: a generic function writes its type arguments"
   },
   {
-    "file": "fnref_four_params.spr",
+    "file": "fnref_nine_params.spr",
     "expected_diagnostic": "SPR-TYPE-FUNCTION-ARITY",
     "status": "implemented",
-    "source": "function references: at most three parameters, like lambdas"
+    "source": "function references: at most eight parameters, like lambdas"
   },
   {
     "file": "fnref_jvm_method.spr",
@@ -994,5 +994,16 @@
   {"file": "match_generic_map.spr", "expected_diagnostic": "SPR-NUM-CONVERSION", "status": "implemented", "source": "#294: validate written type arguments"},
   {"file": "java_method_nullable.spr", "expected_diagnostic": "SPR-TYPE-GENERIC-NULLABLE", "status": "implemented", "source": "#294: validate written type arguments"},
   {"file": "java_method_not_generic.spr", "expected_diagnostic": "SPR-JVM-MEMBER", "status": "implemented", "source": "#294: validate written type arguments"},
-  {"file": "java_method_nullable_forwarded.spr", "expected_diagnostic": "SPR-TYPE-GENERIC-NULLABLE", "status": "implemented", "source": "#294: a Java method type argument supplied through another generic function"}
+  {"file": "java_method_nullable_forwarded.spr", "expected_diagnostic": "SPR-TYPE-GENERIC-NULLABLE", "status": "implemented", "source": "#294: a Java method type argument supplied through another generic function"},
+  {"file": "duplicate_builtin.spr", "expected_diagnostic": "SPR-NAME-DUPLICATE", "status": "implemented", "source": "#294: duplicate builtin"},
+  {"file": "duplicate_import_type.spr", "expected_diagnostic": "SPR-NAME-DUPLICATE", "status": "implemented", "source": "#294: duplicate import type"},
+  {"file": "duplicate_import_func.spr", "expected_diagnostic": "SPR-NAME-DUPLICATE", "status": "implemented", "source": "#294: duplicate import func"},
+  {"file": "duplicate_import_var.spr", "expected_diagnostic": "SPR-NAME-DUPLICATE", "status": "implemented", "source": "#294: duplicate import var"},
+  {"file": "generic_recursive_permute.spr", "expected_diagnostic": "SPR-NUM-CONVERSION", "status": "implemented", "source": "#294: generic recursive permute"},
+  {"file": "generic_recursive_written.spr", "expected_diagnostic": "SPR-NUM-CONVERSION", "status": "implemented", "source": "#294: generic recursive written"},
+  {"file": "java_serializable_list.spr", "expected_diagnostic": "SPR-TYPE-ASSIGN", "status": "implemented", "source": "#294: java serializable list"},
+  {"file": "java_comparable_class.spr", "expected_diagnostic": "SPR-TYPE-ASSIGN", "status": "implemented", "source": "#294: java comparable class"},
+  {"file": "java_wildcard_wrong_width.spr", "expected_diagnostic": "SPR-JVM-MEMBER", "status": "implemented", "source": "#294: java wildcard wrong width"},
+  {"file": "nonascii_escape.spr", "expected_diagnostic": "SPR-LEX-STRING", "status": "implemented", "source": "#294: nonascii escape"},
+  {"file": "expected_argument_wins.spr", "expected_diagnostic": "SPR-TYPE-RETURN", "status": "implemented", "source": "#258: an argument fixes T even if the return type disagrees"}
 ]

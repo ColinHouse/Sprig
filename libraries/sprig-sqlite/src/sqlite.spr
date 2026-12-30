@@ -89,6 +89,11 @@ class Rows:
 class Database:
     let path: String
 
+    # Checks one statement against the current schema without running it. Returns
+    # its bind count. Invalid SQL, a script or a PRAGMA throws Error.
+    func check(sql: String) -> Int throws Error:
+        return HostDatabase(path).check(sql)
+
     # Runs sql, one statement (a second one throws Error, and so does a text
     # with none), and returns how many rows it changed. A statement that
     # returns rows, such as SELECT or INSERT ... RETURNING, throws Error; use

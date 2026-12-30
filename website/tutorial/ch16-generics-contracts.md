@@ -38,7 +38,7 @@ age:18
 - `generic K, V:` 可以有两个或更多参数；`Entry` 的键是 `K`、值是 `V`，想表达"键值对"就很自然。
 - `Box(value=42)` 没有写 `[Int]`。编译器**从参数推断**：`42` 是 `Int`，所以 `T = Int`，`box` 是 `Box[Int]`。调用泛型函数 `identity` 也一样。
 - `Box[String](value="x")` 把类型参数写了出来，以写的为准。**要么全写、要么全不写**：`generic K, V` 的 `Entry` 不能只写一半。
-- 推断**只看调用的参数**，从不看"这个值要去哪里"。赋值目标、`return` 类型、外层调用的期望都不参与。类型位置上（比如 `let box: Box[Int]`）则必须写出来。
+- Sprig 先看实参。缺了类型信息，再看这里需要什么结果。比如 `let first: Int? = lists.first([])`，把返回类型 `T?` 和 `Int?` 对上，就知道 `T` 是 `Int`。
 
 | 调用 | 推断出的类型参数 | 结果类型 |
 |---|---|---|
@@ -54,7 +54,7 @@ age:18
 
 ```text
 SPR-TYPE-GENERIC-ARGS-REQUIRED [TYPE] main.spr:5:7: Cannot infer type argument T of 'pair': argument 1 is an empty list, which says nothing about T
-  hint: Write pair[Type](...) with T spelled out; type arguments are inferred only from a call's arguments, never from where its result goes.
+  hint: Write pair[Type](...) with T spelled out, or give the result a type.
 ```
 
 两个参数都是 `[]`，谁也说不出 `T`。报错名字直译就是"泛型参数必须写出来"，提示给出修法：`pair[Int]([], [])`（`Int` 换成你想要的类型）。如果旁边有一个 `List[Int]` 的值，普通列表字面量会跟着它变成 `List[Int]`，那种情况不用写。
@@ -70,7 +70,7 @@ SPR-TYPE-GENERIC-ARITY [TYPE] main.spr:5:10: Type 'Box' requires exactly 1 type 
 `Box` 只声明了一个 `T`，却给了 `[String, Int]`。读报错时先看"requires exactly N"这个数字，再去 `generic` 那一行数参数。
 
 ::: tip 学过其他语言？
-`generic T: class Box` 类似 Java 的 `class Box<T>`、C# 的 `class Box<T>`；用法上也像，但 Sprig 的推断更克制：从不看期望类型（没有 Java 8 的 target typing），而且泛型是**不变**的——`Box[MutableList[Int]]` 不能当 `Box[List[Int]]` 用，`List[Int]` 和 `List[String]` 之间没有子类型关系。
+Sprig 泛型是**不变**的。需要 `Box[List[Int]]` 的地方，不能传 `Box[MutableList[Int]]`。
 :::
 
 ## 16.2 裸 `T` 能做什么
@@ -145,7 +145,7 @@ kiwi
 
 - `generic T:` 里的 variant 可以引用 `T`。这里用展开写法：`Some:` 下一行缩进写 `value: T`；`None:` 没有字段。第 12 章的紧凑写法（`Some(value: T)`）在这里同样能用，展开写法在字段多的时候更好读。
 - 构造和普通 variant 一样：`Option.Some(value=42)`。`T` 从 `42` 推断成 `Int`。
-- `Option[Int].None` **没有负载可推断**，所以类型参数必须写出来。`read` 的返回类型是具体类型，`match` 按第 12 章的方式穷尽两个情况。
+- 你可以写 `let n: Option[Int] = Option.None`。去掉左边的类型，就得写 `let n = Option[Int].None`。
 - `Option.Some(value="kiwi")` 推断出 `Option[String]`，`kiwi.value` 就是 `String`。
 
 泛型 variant 和泛型类一样，每次使用都会用具体类型检查一遍；`match` 仍然必须穷尽所有情况。
@@ -219,7 +219,7 @@ SPR-GENERIC-CONSTRAINT [TYPE] main.spr:6:9: 'Sink' is a contract, not a capabili
 ## 16.5 本章小结
 
 - `generic T:`（或 `generic K, V:`）里的一个类、variant 或函数可以引用类型参数。
-- 调用时通常从参数推断 `[T]`；类型位置和 `None` 这类无负载的情况必须写；推断从不看期望类型，`[]`/`{}`/`null` 不给信息。
+- 先从实参推断，再用绑定、返回值或参数上写明的类型补齐。两边都看不出来时，就自己写上类型参数。
 - 裸 `T` 没有操作；`requires T: Comparable` / `Equatable` 作为函数体第一条语句声明能力，调用时逐个检查。
 - 泛型 variant 用展开或紧凑写法都可以；无负载的情况要写 `[T]`。
 - 契约类只有方法签名；`conform C to Contract` 声明遵循；不写就没有关系；契约不能构造、不能当能力、不能是泛型。
@@ -268,7 +268,7 @@ Good day, Bo
 
 **练习 4（难）** 仿照 `Option` 写泛型 variant，配一个 `unwrap_or(option: Option[Int], fallback: Int) -> Int`：`Some` 返回值，`None` 返回 `fallback`。用 `Some(value=7)` 和 `Option[Int].None` 各调用一次。
 
-提示：构造 `Some` 时 `T` 能从 `7` 推断；`None` 没有负载，要写 `Option[Int].None`；`match` 两个情况都要处理。
+提示：试试 `unwrap_or(Option.None, 5)`。第一个参数已经写了 `Option[Int]`。记得用 `match` 处理两种情况。
 
 ::: details 参考答案
 <<< @/snippets/book/ch16_ex4.spr

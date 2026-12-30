@@ -16,10 +16,11 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import sprig.runtime.NonNull;
 import sprig.runtime.SprigError;
 import sprig.runtime.SprigList;
 
-/** JDK HTTP transport mechanics. Public application semantics live in std/http.spr. */
+/** JDK HTTP transport mechanics. Public application semantics live in sprig-http. */
 public final class HostHttp {
     private static final HttpClient CLIENT = HttpClient.newBuilder()
             .followRedirects(HttpClient.Redirect.NEVER)
@@ -33,13 +34,88 @@ public final class HostHttp {
      */
     public static HttpResponseData send(String method, String url, SprigList<String> headerPairs,
                                         boolean hasBody, String body, long timeoutMillis) {
+        return send(method, url, headerPairs, hasBody, body, timeoutMillis, 0);
+    }
+
+    public static boolean sameHeaderName(String a, String b) {
+        return a.equalsIgnoreCase(b);
+    }
+
+    @NonNull public static String encodeComponent(String value) {
+        String hex = "0123456789ABCDEF";
+        StringBuilder out = new StringBuilder();
+        for (byte octet : value.getBytes(StandardCharsets.UTF_8)) {
+            int c = Byte.toUnsignedInt(octet);
+            if (c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9'
+                    || c == '-' || c == '.' || c == '_' || c == '~') out.append((char) c);
+            else out.append('%').append(hex.charAt(c >> 4)).append(hex.charAt(c & 15));
+        }
+        return out.toString();
+    }
+
+    public static HttpResponseData send(String method, String url, SprigList<String> headerPairs,
+                                        boolean hasBody, String body, long timeoutMillis, long maxRedirects) {
+        if (maxRedirects < 0) throw new SprigError("HTTP max_redirects must be nonnegative");
         if (timeoutMillis <= 0) throw new SprigError("HTTP timeout_ms must be greater than zero");
         if (headerPairs == null || headerPairs.size() % 2 != 0)
             throw new SprigError("Invalid HTTP request header list");
         URI uri = parseUri(url);
+        long start = System.nanoTime();
+        boolean keepHeaders = true;
+        boolean dropEntity = false;
+        for (long hop = 0; ; hop++) {
+            long left = timeoutMillis - (System.nanoTime() - start) / 1_000_000;
+            if (left <= 0) throw new SprigError("HTTP request timed out");
+            HttpResponse<byte[]> response = exchange(uri, method, keepHeaders ? headerPairs : null,
+                    hasBody, body, dropEntity, left);
+            int code = response.statusCode();
+            String location = response.headers().firstValue("location").orElse(null);
+            if (maxRedirects == 0 || location == null
+                    || !(code == 301 || code == 302 || code == 303 || code == 307 || code == 308)) {
+                return new HttpResponseData(code, decodeUtf8(response.body()),
+                        responseHeaderPairs(response.headers().map()));
+            }
+            if (hop == maxRedirects) throw new SprigError("HTTP redirect limit exceeded");
+            URI next = redirectUri(uri, location);
+            if (code == 303 && !method.equals("HEAD") || (code == 301 || code == 302) && method.equals("POST")) {
+                method = "GET";
+                hasBody = false;
+                dropEntity = true;
+            }
+            if (!uri.getScheme().equalsIgnoreCase(next.getScheme()) || !uri.getHost().equalsIgnoreCase(next.getHost())
+                    || port(uri) != port(next)) {
+                if (hasBody) throw new SprigError("HTTP redirect cannot resend a body to another origin");
+                keepHeaders = false;
+            }
+            uri = next;
+        }
+    }
+
+    private static int port(URI uri) {
+        if (uri.getPort() >= 0) return uri.getPort();
+        return uri.getScheme().equalsIgnoreCase("https") ? 443 : 80;
+    }
+
+    static URI redirectUri(URI from, String location) {
+        try {
+            // URI.resolve("?new") would otherwise discard the final path segment.
+            URI next = location.startsWith("?")
+                    ? parseUri(from.toString().split("[?#]", 2)[0] + location)
+                    : parseUri(from.resolve(location).toString());
+            if (from.getScheme().equalsIgnoreCase("https") && next.getScheme().equalsIgnoreCase("http"))
+                throw new SprigError("HTTP redirect from https to http is refused");
+            return next;
+        } catch (IllegalArgumentException failure) {
+            throw new SprigError("Invalid HTTP redirect location", failure);
+        }
+    }
+
+    private static HttpResponse<byte[]> exchange(URI uri, String method, SprigList<String> headerPairs,
+            boolean hasBody, String body, boolean dropEntity, long timeoutMillis) {
         HttpRequest.Builder request = HttpRequest.newBuilder(uri).timeout(Duration.ofMillis(timeoutMillis));
         try {
-            for (long i = 0; i < headerPairs.size(); i += 2) {
+            for (long i = 0; headerPairs != null && i < headerPairs.size(); i += 2) {
+                if (dropEntity && headerPairs.get(i).regionMatches(true, 0, "content-", 0, 8)) continue;
                 request.header(headerPairs.get(i), headerPairs.get(i + 1));
             }
             HttpRequest.BodyPublisher publisher = hasBody
@@ -51,10 +127,7 @@ public final class HostHttp {
         }
 
         try {
-            HttpResponse<byte[]> response = CLIENT.send(request.build(), HttpResponse.BodyHandlers.ofByteArray());
-            String responseBody = decodeUtf8(response.body());
-            return new HttpResponseData(response.statusCode(), responseBody,
-                    responseHeaderPairs(response.headers().map()));
+            return CLIENT.send(request.build(), HttpResponse.BodyHandlers.ofByteArray());
         } catch (HttpTimeoutException failure) {
             throw new SprigError("HTTP request timed out", failure);
         } catch (InterruptedException failure) {

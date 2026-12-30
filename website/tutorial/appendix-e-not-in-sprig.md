@@ -87,7 +87,7 @@ A
 
 ## E.6 块状 lambda
 
-lambda 的右边只能是一个表达式，不能是缩进的多行块。函数式接口的 `fn` 最多三个参数。
+lambda 的右边只能是一个表达式，不能是缩进的多行块。函数式接口的 `fn` 最多八个参数。
 
 替代写法：
 
@@ -153,7 +153,7 @@ SPR-MATCH-UNKNOWN-CASE [TYPE] main.spr:11:14: Match case must be written as Type
 
 - **Sprig 源码里没有数组**。日常用 `List[T]`；需要给 Java 传数组时，Java 数组作为不透明值通过（`byte[]` 有 `HostBytes` 辅助），或者用 `@std/jvm` 的适配器。数组的细节见[附录 F](/tutorial/appendix-f-advanced-java)。
 - **Sprig 不能声明 varargs**（`func f(xs: Int...)` 不存在），但调用 Java 的 varargs 可以：末尾参数会打包成数组，也可以显式传一个数组。
-- **Java 函数式接口最多支持三个参数**；遇到超过三个参数或类型变量的 varargs（`T...`），要走具名包装或换一个 Java API。
+- **Java 函数式接口最多支持八个参数**；遇到超过八个参数或类型变量的 varargs（`T...`），要走具名包装或换一个 Java API。
 
 ## E.11 泛型变型
 

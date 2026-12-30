@@ -64,17 +64,20 @@ def main():
         assert 'lock-version = 5\n' in lock_text
         assert 'stdlib-version' not in lock_text and 'stdlib-sha256' not in lock_text
 
-        # Compiler identity is a project-lock contract; SDK std bytes are not.
-        mismatched_lock, compiler_fields = re.subn(
-            r'^compiler = "[^"]*"$', 'compiler = "0.0.0-test-mismatch"',
-            lock_text, count=1, flags=re.M)
-        assert compiler_fields == 1
-        lockpath.write_text(mismatched_lock, encoding='utf-8')
-        compiler_mismatch = run('check', '--offline', '--json', cwd=project)
-        assert compiler_mismatch.returncode == 1 \
-            and 'SPR-PROJECT-LOCK-STALE' in compiler_mismatch.stdout \
-            and 'Compiler version in sprig.lock does not match this SDK' in compiler_mismatch.stdout \
-            and 'sprig resolve' in compiler_mismatch.stdout
+        # Schema 5 is the compatibility boundary. Older writers are accepted
+        # offline, without replacing the lock. Never guess at a malformed writer.
+        for writer in ("0.9.0-beta.1", "0.9.9", "0.10.0-alpha.2", "9999.0.0", "broken", ""):
+            versioned, count = re.subn(r'^compiler = "[^"]*"$', f'compiler = "{writer}"',
+                                       lock_text, count=1, flags=re.M)
+            assert count == 1
+            lockpath.write_bytes(versioned.encode("utf-8"))
+            result = run('check', '--offline', '--json', cwd=project)
+            if writer.startswith("0."):
+                assert result.returncode == 0, (writer, result.stdout, result.stderr)
+            else:
+                assert result.returncode == 1 and 'SPR-PROJECT-LOCK-STALE' in result.stdout \
+                    and 'sprig resolve' in result.stdout, (writer, result.stdout, result.stderr)
+            assert lockpath.read_bytes() == versioned.encode("utf-8")
         assert run('resolve', '--offline', '--json', cwd=project).returncode == 0
         original_lock = lockpath.read_bytes()
 

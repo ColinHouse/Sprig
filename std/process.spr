@@ -67,16 +67,39 @@ class ProcessResult:
     let stdout: String
     let stderr: String
 
+# Settings for run_with. The child inherits the current directory and environment
+# unless you supply a directory or override individual environment variables.
+class Options:
+    let directory: String? = null
+    let environment: Map[String, String] = {}
+    let input: String? = null
+    let timeout_ms: Int = 30000
+
 # Runs an argv vector directly, with no shell, and waits for it: the first
 # element is the executable. Standard input is closed; standard output and
 # standard error are captured as UTF-8 and must decode. A child that runs
 # longer than 30 seconds is stopped and reported as an Error.
 func run(command: List[String]) -> ProcessResult throws Error:
+    return run_with(command, Options())
+
+# Runs command directly with the given settings. Input is UTF-8, with no
+# added newline. Throws Error on host failure or a nonpositive or elapsed timeout.
+func run_with(command: List[String], options: Options) -> ProcessResult throws Error:
     let host = HostProcess.command()
     if host != null:
         for argument in command:
             host.add(argument)
-        let result = host.run()
+        let directory = options.directory
+        if directory != null:
+            host.directory(directory)
+        let input = options.input
+        if input != null:
+            host.input(input)
+        for key in options.environment.keys():
+            let value = options.environment[key]
+            if value != null:
+                host.variable(key, value)
+        let result = host.runWithin(options.timeout_ms)
         if result != null:
             let output = result.stdout
             let errors = result.stderr

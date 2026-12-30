@@ -9,6 +9,37 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 
+def check_automation(launcher):
+    """Only touch the sandbox, including when checking links out of the tree."""
+    import sys
+    with tempfile.TemporaryDirectory(prefix="sprig automation ") as temp:
+        base = Path(temp).resolve()
+        tree = base / "tree"
+        target = base / "outside"
+        target.mkdir()
+        tree.mkdir()
+        (tree / "nested").mkdir()
+        (target / "keep").write_text("keep", encoding="utf-8")
+        try:
+            (tree / "link").symlink_to(target, target_is_directory=True)
+        except (NotImplementedError, OSError):
+            if os.name != "nt":
+                raise
+        # Exercise the root guard through its *non-mutating* entry point.
+        classes = ROOT / "build/classes"
+        subprocess.run(["javac", "-cp", classes, "-d", base, ROOT / "tests/stdlib/RemovalGuard.java"], check=True)
+        subprocess.run(["java", "-cp", os.pathsep.join(map(str, (base, classes))),
+                        "sprig.runtime.host.RemovalGuard"], cwd=base, check=True)
+        result = subprocess.run(
+            [launcher, "run", str(ROOT / "tests/stdlib/automation.spr"), "--",
+             str(base), sys.executable], cwd=base,
+            env=dict(os.environ, SPRIG_PARENT_TEST="inherited", SPRIG_TEST_TMPDIR=str(base)),
+            text=True, encoding="utf-8", capture_output=True, timeout=40)
+        assert result.returncode == 0, (result.stdout, result.stderr)
+        assert not tree.exists() and (target / "keep").read_text(encoding="utf-8") == "keep"
+        assert not list(base.glob("sprig-process-*")), list(base.iterdir())
+
+
 def check_process_io(launcher):
     """Standard input, standard error and exit status of @std/process.spr, through real pipes."""
     import json
@@ -452,6 +483,7 @@ def main():
         r'body: expected "a\nb", got "a\r\nb\t\"q\"\\"',
     ], repr(helpers_result.stdout)
     check_process_io(launcher)
+    check_automation(launcher)
     with tempfile.TemporaryDirectory(prefix='sprig std batteries ') as scratch:
         batteries = subprocess.run([launcher, 'run', str(ROOT / 'tests/stdlib/batteries.spr'), '--', scratch],
                                    cwd=ROOT, text=True, encoding='utf-8', capture_output=True)

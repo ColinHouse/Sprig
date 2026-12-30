@@ -34,7 +34,7 @@ public final class TypeRefResolver {
     private Diagnostics diagnostics;
     private final java.util.Map<Decl, List<Expr.Subscript>> applications = new java.util.HashMap<>();
     private Decl collecting;
-    private final java.util.Set<Decl> validating = new java.util.HashSet<>();
+    private final java.util.Set<GenericUses.Validation> validating = new java.util.HashSet<>();
     /**
      * Above zero while a declaration's written types are resolved again with
      * type arguments: an instantiation they contain reports where the
@@ -125,9 +125,9 @@ public final class TypeRefResolver {
 
     private Type resolveBase(Module module, TypeRef ref, Map<String, Type> typeParams) {
         if (ref.functionResult != null) {
-            if (ref.args.size() > 3) {
+            if (ref.args.size() > JavaTypes.MAX_CALLABLE_ARITY) {
                 diagnostics.add(Diagnostic.error(Codes.TYPE_FUNCTION_ARITY, Phase.TYPE,
-                        "Function types support zero to three parameters", module.uri, ref.span));
+                        "Function types support zero to eight parameters", module.uri, ref.span));
                 return NativeType.ERROR;
             }
             List<Type> params = new ArrayList<>();
@@ -319,8 +319,7 @@ public final class TypeRefResolver {
                         module.uri, span));
                 return false;
             }
-            Class<?> erased = JavaTypes.boxedFor(arg);
-            if (erased == null || erased == Object.class || !boundClass.isAssignableFrom(erased)) {
+            if (!JavaTypes.referenceAssignable(boundClass, arg)) {
                 diagnostics.add(Diagnostic.error(Codes.TYPE_MISMATCH, Phase.TYPE,
                         "Type argument '" + arg.display() + "' does not satisfy Java bound '"
                                 + boundClass.getName() + "' required by '" + clazz.getName() + "'",
@@ -348,6 +347,8 @@ public final class TypeRefResolver {
     }
 
     private boolean representableJavaArgument(Type arg) {
+        if (arg instanceof ClassType owner && !owner.decl.isGeneric()
+                && (owner.decl.superclass != null || !owner.decl.conformedInterfaces.isEmpty())) return true;
         if (arg instanceof JavaType || arg instanceof ListType || arg instanceof MapType
                 || arg instanceof sprig.compiler.types.TypeParameterType
                 || arg instanceof sprig.compiler.types.FunctionType) {
@@ -457,7 +458,8 @@ public final class TypeRefResolver {
         }
         // Validate substituted written annotations, including forward declarations
         // and function locals. Never mutate template TypeRefs with an instantiation.
-        if (validating.add(decl)) {
+        GenericUses.Validation step = GenericUses.Validation.of(decl, args);
+        if (validating.add(step)) {
             try {
                 List<Diagnostic> found = substitutedErrors(module, decl, bindings(decl, args));
                 if (found.isEmpty()) {
@@ -482,7 +484,7 @@ public final class TypeRefResolver {
                 }
                 if (rejected) return null;
             } finally {
-                validating.remove(decl);
+                validating.remove(step);
             }
         }
         return args;

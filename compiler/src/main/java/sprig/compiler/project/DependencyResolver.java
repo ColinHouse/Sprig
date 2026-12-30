@@ -240,9 +240,11 @@ public final class DependencyResolver {
 
     /** Build mode: uses the existing lockfile and never queries a moving ref. */
     public static Result load(Project project, Lockfile lock, boolean offline) {
-        if (!sprig.compiler.tooling.Catalog.COMPILER_VERSION.equals(lock.compiler))
+        String installed = sprig.compiler.tooling.Catalog.COMPILER_VERSION;
+        if (!Registry.isSemVer(lock.compiler) || Registry.compareVersions(lock.compiler, installed) > 0) {
             throw new DepError(Codes.PROJECT_LOCK_STALE,
-                    "Compiler version in sprig.lock does not match this SDK; run `sprig resolve`", null);
+                    "Compiler version in sprig.lock is invalid or newer than this SDK; run `sprig resolve`", null);
+        }
         String digest;
         try {
             digest = Lockfile.manifestDigest(project.manifest);

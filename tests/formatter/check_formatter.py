@@ -7,6 +7,10 @@ def invoke(*args):
 def main():
     with tempfile.TemporaryDirectory(prefix='sprig-fmt-') as directory:
         path = pathlib.Path(directory) / 'main.spr'
+        grouped = "enum Kind:\n    A\nmatch (Kind.A):\n    case Kind.A:\n        print(1)\n"
+        path.write_text(grouped)
+        result = invoke('fmt', path)
+        assert result.returncode == 0 and 'match (Kind.A):' in path.read_text(), (result, path.read_text())
         source = '# 模块 # ()\r\n\r\nfunc add(a:Int,b:Int)->Int: # signature\r\n  # body\r\n  return a+b # sum\r\n\r\nprint(add(1,2)) # EOF'
         expected = '# 模块 # ()\n\nfunc add(a: Int, b: Int) -> Int:  # signature\n    # body\n    return a + b  # sum\n\nprint(add(1, 2))  # EOF\n'
         path.write_bytes(source.encode())

@@ -59,7 +59,10 @@ final class ClassFileAnnotations {
     Boolean parameter(Executable executable, int index) {
         String name = executable instanceof Constructor<?> ? "<init>" : executable.getName();
         Map<Integer, Boolean> byIndex = parameters.get(name + " " + descriptor(executable));
-        return byIndex == null ? null : byIndex.get(index);
+        // Both parameter and formal-parameter type annotations in javac
+        // class files refer to declared parameters, excluding the outer this.
+        int declared = JvmMetadata.hasEnclosingParameter(executable) ? index - 1 : index;
+        return byIndex == null ? null : byIndex.get(declared);
     }
 
     // ------------------------------------------------------------------

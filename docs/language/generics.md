@@ -33,21 +33,23 @@ let same = identity(42)               # identity[Int]
 let kiwi = Option.Some(value="kiwi")  # Option[String].Some
 ```
 
-- A call of a generic Sprig function (local or from an imported module, such
-  as `lists.sort_by`), a constructor of a generic class (named arguments) and
-  a constructor of a generic variant case that has payload fields may leave
-  out the `[Type]` arguments. They are then inferred from the argument
-  expressions of that call **only**: never from the expected type, the
-  assignment target, the enclosing call or the result. There is no
-  bidirectional inference.
+- Pass the arguments first. They fix every type parameter they can. If a
+  parameter is still unknown, Sprig matches the return shape against the
+  type expected at that expression. For example, `let n: Int? = lists.first([])`
+  matches `T?` with `Int?` and checks the empty list as a `List[Int]`.
+  In a function returning `Result[Int, String]`, `return Result.Ok(value=7)`
+  gets the first type from `7` and the second from the return type.
+  A conflicting argument keeps its type and you get a return type error.
+- You can supply that immediate type through an annotation, a field default,
+  an assignment, a return or an already typed parameter. An `if` or `match`
+  expression passes it to its branches. Later statements do not participate.
 - Written arguments still work and are used as written. They are all or
   nothing: `Entry[String]` for a two-parameter declaration reports
   `SPR-TYPE-GENERIC-ARITY`, as does a bare `Box` in a type position or
   arguments on a non-generic type. Partial arguments are never inferred.
-- Type positions (`let box: Box[Int]`), payloadless cases
-  (`Option[Int].None`) and Java generic types (`ArrayList[String]`) always
-  write their arguments. A Java method's own type parameters follow the same
-  rule as Sprig calls: inferred when the arguments fix every one exactly
+- Type positions (`let box: Box[Int]`) and Java generic types (`ArrayList[String]`)
+  still take written type arguments. Java method type parameters are
+  inferred only when the arguments fix every one exactly
   (`Collections.sort(names)`, `List.of(1, 2, 3)`), written otherwise
   (`Collectors.toList[Int]()`); see [JVM interop](../jvm/interop.md).
 - Nested applications are ordinary:
@@ -244,7 +246,8 @@ generic T:
 
 `Option[Int].Some(value=42)` builds a value, and so does `Option.Some(value=42)`,
 which infers `T` from the payload; `Option[Int].None` is a value, not a call,
-and has no payload to infer from. A match writes the unapplied case owner; do
+and has no payload to infer from. You can write `let n: Option[Int] = Option.None`
+when the surrounding type supplies the missing argument. A match writes the unapplied case owner; do
 not put `[Int]` in a case:
 
 ```sprig
@@ -300,7 +303,7 @@ Java reference results remain conservatively nullable. See
 
 ## Not implemented
 
-Inference of type arguments from the expected type, inference of Java method
+Inference across statements, inference of Java method
 type variables through a lambda, `null`, a Sprig collection or the result,
 variance, any user-defined capability, and generic constraints on JVM types. The
 manifest and entry-discovery model (`sprig.toml`, `init`, `project`, `deps`,

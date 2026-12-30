@@ -100,7 +100,7 @@ public final class ConformanceChecker {
         List<String> overloaded = new ArrayList<>();
         Map<String, Integer> byName = new LinkedHashMap<>();
         for (Requirement requirement : requirements.values()) {
-            byName.merge(requirement.name(), 1, Integer::sum);
+            if (requirement.isAbstract()) byName.merge(requirement.name(), 1, Integer::sum);
         }
         for (Map.Entry<String, Integer> entry : byName.entrySet()) {
             if (entry.getValue() > 1) {
@@ -118,8 +118,12 @@ public final class ConformanceChecker {
         }
         boolean ok = true;
         for (Requirement requirement : requirements.values()) {
-            if (satisfiedByObject(requirement)) {
-                continue; // inherited public Object method; boundary marking below
+            Decl.Func supplied = methodNamed(classDecl, requirement.name());
+            if (supplied == null && (!requirement.isAbstract() || satisfiedByObject(requirement))) {
+                continue; // inherit the implementation
+            }
+            if (!requirement.isAbstract() && supplied.params.size() != requirement.params().length) {
+                continue; // an unrelated overload
             }
             ok &= witness(module.uri, classDecl, target, requirement);
         }
@@ -484,6 +488,10 @@ public final class ConformanceChecker {
         for (String key : keys) {
             List<Method> maximal = maximal(declarations.get(key));
             if (maximal.stream().noneMatch(ConformanceChecker::isAbstract)) {
+                Method inherited = maximal.get(0);
+                out.put(key, new Requirement(inherited.getName(), inherited.getParameterTypes(),
+                        inherited.getReturnType(), new LinkedHashSet<>(List.of(inherited.getExceptionTypes())),
+                        false, false));
                 continue;
             }
             List<Method> abstractMaximal = new ArrayList<>();

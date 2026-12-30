@@ -68,10 +68,13 @@ public final class Semantics {
                 // same hierarchy as Java values.
                 return JavaTypes.javaArgumentCompatible(javaTarget, source);
             }
-            if (javaTarget.clazz == Object.class || javaTarget.clazz == java.io.Serializable.class
-                    || javaTarget.clazz == Comparable.class) {
-                return isReference(source) || source == NativeType.INT
-                        || source == NativeType.FLOAT || source == NativeType.BOOL;
+            if (javaTarget.clazz == Object.class) {
+                return isReference(source) || source == NativeType.INT || source == NativeType.INT32
+                        || source == NativeType.FLOAT || source == NativeType.FLOAT32 || source == NativeType.BOOL;
+            }
+            if (javaTarget.clazz == java.io.Serializable.class || javaTarget.clazz == Comparable.class) {
+                return JavaTypes.rawAssignable(javaTarget.clazz, source)
+                        || source instanceof sprig.compiler.types.EnumType;
             }
             if (source instanceof JavaType javaSource) {
                 return javaTarget.clazz.isAssignableFrom(javaSource.clazz);
@@ -177,6 +180,9 @@ public final class Semantics {
             return Throwable.class.isAssignableFrom(javaType.clazz)
                     && !RuntimeException.class.isAssignableFrom(javaType.clazz)
                     && !Error.class.isAssignableFrom(javaType.clazz);
+        }
+        if (isErrorClass(type)) {
+            return isJvmChecked(new JavaType(((sprig.compiler.types.ClassType) type).decl.superclass));
         }
         if (type instanceof NullableType nullable) {
             return isJvmChecked(nullable.inner);

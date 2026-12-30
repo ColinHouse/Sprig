@@ -99,7 +99,7 @@ public final class Explanations {
                 out.put("relatedCodes", List.of(Codes.MATCH_DUPLICATE, Codes.MATCH_WRONG_TYPE));
             }
             case Codes.GENERIC_ARGS_REQUIRED -> {
-                out.put("whyMatters", "Type arguments come only from a call's arguments, so a call means the same wherever its result goes; when the arguments cannot say, the call writes them.");
+                out.put("whyMatters", "Sprig uses the arguments first. If the immediate result type still leaves a parameter unknown, write the type arguments.");
                 out.put("confusedWith", List.of("Java diamond inference from the assignment target", "TypeScript contextual typing"));
                 out.put("commonCauses", List.of("No argument mentions a type parameter, as in a make() -> List[T] call.",
                         "The only argument for a parameter is null, [] or {}, which say nothing about it.",
@@ -220,7 +220,7 @@ public final class Explanations {
             case Codes.TYPE_FUNCTION_ARITY -> {
                 out.put("whyMatters", "The callable ABI is explicit and bounded; no variadic or untyped signatures exist.");
                 out.put("confusedWith", List.of("JavaScript variadic lambdas", "Java functional interfaces"));
-                out.put("commonCauses", List.of("A lambda or fn type has more than three parameters."));
+                out.put("commonCauses", List.of("A lambda or fn type has more than eight parameters."));
                 out.put("safeFixes", List.of("Group parameters into a class or variant, then pass one value."));
             }
             case Codes.TYPE_CAPTURE -> {

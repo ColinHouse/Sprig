@@ -229,7 +229,7 @@ public final class Catalog {
                         "a function value with throws Error cannot cross into Java")));
         out.put("genericTypeInference", Map.of("supported", true, "helpTopic", "generics",
                 "rules", List.of("type arguments of a generic Sprig function call, class constructor or variant case with a payload are inferred from the call's arguments when they are left out",
-                        "never from the expected type, the assignment target or the result; a type position still writes Type[Arg]",
+                        "an immediate expected result supplies only missing type arguments, including payloadless cases; a type position still writes Type[Arg]",
                         "written [Type] arguments still work and win; write all of them or none",
                         "an unannotated numeric literal, or a list or map literal passed for a bare T, counts only when no other argument says what the parameter is; null, [] and {} say nothing",
                         "Java generic types write their type arguments, as in ArrayList[Int](), and without them the value is a raw type whose elements are Object?; a Java method's own type parameters are inferred when the plain arguments fix every one of them exactly, and written otherwise")));

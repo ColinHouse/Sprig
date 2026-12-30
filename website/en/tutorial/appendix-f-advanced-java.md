@@ -279,7 +279,7 @@ The rules (`sprig help conform` and `docs/jvm/conformance.md`):
 
 The rules:
 
-- one abstract method, no method-level type parameters, at most three parameters;
+- one abstract method, no method-level type parameters, at most eight parameters;
 - parameter types must map exactly to the interface method (chapter 21's `SPR-SYNTAX-ERROR` was a missing type);
 - a `void` result accepts any lambda result; an `int` result also accepts a lambda returning `Int` (with a runtime range check);
 - a wildcard in the interface's type arguments reads as its bound, so a lambda implementing `Consumer<String>` satisfies `Consumer<? super String>`;

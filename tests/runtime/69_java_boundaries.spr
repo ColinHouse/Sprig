@@ -1,0 +1,50 @@
+import java.lang.Object
+import java.io.Serializable
+import java.io.IOException
+import java.security.Principal
+
+let low: Object = -9223372036854775808
+let narrow: Int32 = 2
+let obj: Object = narrow
+let encoded: Serializable = narrow
+print(low)
+print(obj)
+print(encoded)
+
+enum Mode:
+    default
+    sprigName
+print(Mode.default)
+print(Mode.sprigName)
+
+class MyIO:
+    let message: String
+conform MyIO to IOException(message)
+
+func fail() -> Unit throws MyIO:
+    throw MyIO(message="fail")
+
+try:
+    fail()
+catch problem: MyIO:
+    print("caught")
+
+class Guest:
+    let name: String
+    func getName() -> String:
+        return name
+    func toString() -> String:
+        return name
+conform Guest to Principal
+print(Guest(name="a"))
+
+class Display:
+    func toString() -> String
+class Fault:
+    let message: String
+    func toString() -> String:
+        return "fault"
+conform Fault to Error(message)
+conform Fault to Display
+let d: Display = Fault(message="msg")
+print(d.toString())

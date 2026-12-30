@@ -27,7 +27,7 @@ Line by line:
 - It is assigned to `double`. From then on `double` is an ordinary variable: store it, pass it.
 - `double(21)` calls it like any function and prints `42`.
 
-A lambda takes zero to three parameters:
+A lambda takes zero to eight parameters:
 
 ```sprig
 let greet = fn() => "hi"
@@ -135,7 +135,7 @@ The right-hand side of `let p = print` has no "place to go", so the compiler doe
 Two related limits should not surprise you: Java methods and built-in methods (`names.add`, `text.length`) cannot be detached either — write a lambda. The error is `SPR-TYPE-NOT-CALLABLE`; its hint says `Built-in method 'length' is not a value`.
 
 ::: tip Coming from another language?
-`fn(n: Int) => n * 2` is Python's `lambda n: n * 2` or JS's `n => n * 2`, but Sprig requires parameter types; there is no multi-line lambda (the compiler calls it a block lambda and does not support it). A function type like `fn(Int) -> Int` resembles Java's `Function<Integer, Integer>`, but takes at most three parameters and writes its types in the signature instead of in type-argument plumbing.
+`fn(n: Int) => n * 2` is Python's `lambda n: n * 2` or JS's `n => n * 2`, but Sprig requires parameter types; there is no multi-line lambda (the compiler calls it a block lambda and does not support it). A function type like `fn(Int) -> Int` resembles Java's `Function<Integer, Integer>`, but takes at most eight parameters and writes its types in the signature instead of in type-argument plumbing.
 :::
 
 ## 15.4 if expressions inside a lambda body
@@ -293,7 +293,7 @@ The key/step/accept parameters of these functions are typed `throws Error`, and 
 
 ## 15.9 Summary
 
-- `fn(parameter: Type) => expression` builds a function value; its type is `fn(T) -> R`, with zero to three parameters.
+- `fn(parameter: Type) => expression` builds a function value; its type is `fn(T) -> R`, with zero to eight parameters.
 - Function values go into `let`s, parameters and results; a named function, module function or method without a call is a value; `print` is a value only where the parameter type is known; function values cannot be compared with `==`.
 - The body after `=>` is one expression; a multi-line if expression is bound to a `let` first.
 - Capture: outer `let`s and parameters are readable, a function's local `var` is not; a top-level `var` is module state read at call time.

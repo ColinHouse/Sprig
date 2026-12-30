@@ -153,8 +153,8 @@ change touches, as applicable:
 ## Release support
 
 Linux/macOS × JDK21/26 and Docs are required. Windows is an experimental
-preview: its CI job runs the build, test, grammar, SDK archive, docs and editor
-gates and fails when one fails, but it is not a required check. `@std` is a
+preview. Release tags and manual dispatch run its build, test, grammar, SDK
+archive, docs and editor gates. A failure fails the job without blocking PRs. `@std` is a
 reserved bundled package; never add a manifest dependency named std.
 `build --emit-java-only` performs the static pipeline and writes Java without
 javac. Do not claim a development catalog is a published SDK. The SDK and

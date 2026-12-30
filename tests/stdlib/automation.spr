@@ -1,0 +1,54 @@
+import "@std/files.spr" as files
+import "@std/process.spr" as process
+
+func refuse(path: String) -> Unit:
+    try:
+        files.remove_tree(path)
+        assert(false)
+    catch problem: Error:
+        assert(problem.message.contains("cannot remove"))
+
+func main() -> Unit throws Error:
+    let base = process.argument(0)
+    let python = process.argument(1)
+    let tree = files.join(base, "tree")
+    let target = files.join(tree, "nested/log.txt")
+    files.append_utf8(target, "雪")
+    files.append_utf8(target, "ok")
+    assert(files.read_utf8(target) == "雪ok")
+    assert(files.size(target) == 5)
+    assert(files.modified_millis(target) > 0)
+    assert(files.extension("a.tar.gz") == "gz" and files.stem("a.tar.gz") == "a.tar")
+    assert(files.extension(".gitignore") == "" and files.stem(".gitignore") == ".gitignore")
+    assert(files.extension("a.b/noext") == "" and files.stem("a.b/noext") == "noext")
+    assert(files.extension("trailing.") == "" and files.stem("trailing.") == "trailing")
+    let temp = files.temp_directory()
+    assert(files.is_directory(temp))
+    files.remove_tree(temp)
+    assert(not files.exists(temp))
+    let code = "import os,sys;assert os.path.samefile('.',sys.argv[1]);assert os.environ['SPRIG_PARENT_TEST']=='inherited';sys.stdout.buffer.write(os.environ['SPRIG_OVERRIDE'].encode()+sys.stdin.buffer.read())"
+    let options = process.Options(directory=tree, environment={"SPRIG_OVERRIDE": "ok"}, input="你好\n")
+    let result = process.run_with([python, "-c", code, tree], options)
+    assert(result.exit_code == 0 and result.stdout == "ok你好\n", result.stderr)
+    try:
+        process.run_with([python, "-c", "import time;time.sleep(20)"], process.Options(timeout_ms=80))
+        assert(false)
+    catch problem: Error:
+        assert(problem.message.contains("timed out"))
+    try:
+        process.run_with([python, "--version"], process.Options(timeout_ms=0))
+        assert(false)
+    catch problem: Error:
+        assert(problem.message.contains("timeout_ms"))
+    try:
+        process.run_with([python, "--version"], process.Options(environment={"bad=name": "value"}))
+        assert(false)
+    catch problem: Error:
+        assert(problem.message.contains("run"))
+    refuse("")
+    refuse(".")
+    refuse(files.join(tree, ".."))
+    files.remove_tree(tree)
+    assert(not files.exists(tree))
+
+main()

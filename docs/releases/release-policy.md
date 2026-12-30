@@ -11,6 +11,12 @@ changes, and the steps of a release. It applies from v0.7.1-beta.1 on.
 | Shown in | `sprig version`, `compilerVersion` in `sprig capabilities --json`, the tag `v0.7.1-beta.1` and the archive name | `languageVersion` in `sprig capabilities --json`; a project declares `language = "0.8"` in `sprig.toml` |
 | Changes | with every release | only as described below |
 
+## Project locks
+
+A compiler may read a lock written by an older SDK with the current schema.
+Bump `Lockfile.VERSION` whenever the lock format **or what `sprig resolve`
+computes** changes. Test resolution and offline consumption together.
+
 ## SDK version
 
 The SDK version is `MAJOR.MINOR.PATCH-STAGE.N`, a SemVer 2.0 pre-release.

@@ -52,6 +52,11 @@ def diagnostic(process):
 
 
 JAVA = {
+    "WithDefault.java": """package audit;
+public interface WithDefault {
+    default long record() { return 1; }
+}
+""",
     "Interop.java": '''package audit;
 import java.util.List;
 import java.util.Map;
@@ -60,6 +65,21 @@ import sprig.runtime.SprigMap;
 
 public final class Interop {
     private Interop() {}
+    public static int record;
+    public static long org;
+    public static short narrow;
+    public static byte octet;
+    public class Inner {
+        public Inner(@Nullable String text, List<String> names) {}
+    }
+    public static long read(WithDefault instance) { return instance.record(); }
+    public static <V,T extends V> T register(List<V> entries, T item) {
+        entries.add(item);
+        return item;
+    }
+    public static <T extends Runnable> T submit(T value) { value.run(); return value; }
+    public static <V,T extends V> T narrow(V base, T entry) { return entry; }
+
 
     public static byte[] payload() { return new byte[] {1, 2, 3}; }
     public static byte[] echo(byte[] value) { return value; }
@@ -412,6 +432,70 @@ def main():
             path.write_text(source, encoding="utf-8")
             return path, call("check", path, "--classpath", cp, *extra)
 
+        # Physical constructor slots include the enclosing instance, even when
+        # generic signatures and parameter annotations omit it.
+        for inner_name in ("audit.Interop$Inner", "javax.swing.JList$AccessibleJList$AccessibleJListChild"):
+            inner = call("api", inner_name, "--classpath", cp, "--json")
+            data = body(inner) or {}
+            ctors = data.get("constructors", [])
+            verify("inner-api-" + inner_name, inner.returncode == 0 and ctors and all(
+                len(c["genericParameterTypes"]) == len(c["sprigParameterTypes"]) for c in ctors), inner.stdout[:800])
+            if inner_name.startswith("audit.") and ctors:
+                slots = ctors[0]["sprigParameterTypes"]
+                verify("inner-parameter-annotations", len(slots) == 3 and slots[0] == "Interop"
+                       and slots[1] == "String?" and not slots[2].endswith("?"), str(slots))
+        _, reserved = run_file("reserved.spr", """import audit.Interop as Host
+import audit.WithDefault
+class Entry:
+    func record() -> Int:
+        return 42
+conform Entry to WithDefault
+Host.record = 3
+Host.org = 7
+Host.org += 1
+print(Host.record)
+print(Host.org)
+print(Host.read(Entry()))
+""")
+        verify("reserved-foreign-names", reserved.returncode == 0 and reserved.stdout == "3\n8\n42\n",
+               reserved.stdout + reserved.stderr)
+        for field in ("narrow", "octet"):
+            _, bad = check_file(field + ".spr", f"import audit.Interop as Host\nHost.{field} = 1\n", "--json")
+            verify("reject-narrow-" + field, bad.returncode == 1 and (diagnostic(bad) or {}).get("code") == "SPR-JVM-MEMBER", bad.stdout)
+        _, collision = run_file("main.spr", """class m_main:
+    let x: Int
+class M_main:
+    let y: Int
+print(m_main(x=1).x + M_main(y=2).y)
+""")
+        verify("case-folded-holder-names", collision.returncode == 0 and collision.stdout == "3\n",
+               collision.stdout + collision.stderr)
+        _, generic = run_file("dependent.spr", """import audit.Interop as Host
+import java.lang.Runnable
+import java.util.ArrayList
+class Work:
+    let name: String
+    func run() -> Unit:
+        print(name)
+conform Work to Runnable
+
+let work = Work(name="ok")
+let registered = Host.register[Runnable, Work](ArrayList[Runnable](), work)
+if registered != null:
+    print(registered.name)
+Host.register(ArrayList[Runnable](), work)
+Host.narrow[Runnable, Work](work, work)
+Host.submit[Work](work)
+Host.submit(work)
+""")
+        verify("dependent-bounds", generic.returncode == 0 and generic.stdout == "ok\nok\nok\n",
+               generic.stdout + generic.stderr)
+        _, wrong = check_file("wrong_bound.spr", """import audit.Interop as Host
+let x: Int32 = 1
+Host.narrow[Int, Int32](1, x)
+""", "--json")
+        verify("reject-widened-bound", wrong.returncode == 1 and (diagnostic(wrong) or {}).get("code") == "SPR-JVM-MEMBER", wrong.stdout)
+
         # ---------------------------------------------------------- capabilities
         catalog = body(call("capabilities", "--json"))
         expected = {"sourceArrays": False, "jvmArrayPassThrough": True,
@@ -426,6 +510,8 @@ def main():
         interop = body(call("api", "audit.Interop", "--classpath", cp, "--json")) or {}
         members = {m["name"]: m for m in interop.get("staticMethods", [])}
 
+        verify("api-variable-bound", "generic-bound-type-variable" in members["register"]["interopReasonCodes"],
+               str(members["register"]))
         def levels(names):
             return {name: (members.get(name, {}).get("interopLevel"),
                            members.get(name, {}).get("interopReasonCodes", []),

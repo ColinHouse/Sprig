@@ -108,7 +108,7 @@ public final class SourceFormatter {
     }
     private static boolean opening(Token t) { return List.of(SprigLexer.LPAREN,SprigLexer.LBRACK,SprigLexer.LBRACE).contains(t.getType()); }
     private static boolean closing(Token t) { return List.of(SprigLexer.RPAREN,SprigLexer.RBRACK,SprigLexer.RBRACE).contains(t.getType()); }
-    private static boolean keywordPrefix(Token t) { return List.of(SprigLexer.RETURN,SprigLexer.THROW,SprigLexer.NOT,SprigLexer.IN,SprigLexer.IF,SprigLexer.ELIF,SprigLexer.WHILE).contains(t.getType()); }
+    private static boolean keywordPrefix(Token t) { return List.of(SprigLexer.RETURN,SprigLexer.THROW,SprigLexer.NOT,SprigLexer.IN,SprigLexer.MATCH,SprigLexer.IF,SprigLexer.ELIF,SprigLexer.WHILE).contains(t.getType()); }
     private static boolean operator(Token t) {
         return List.of(SprigLexer.ASSIGN,SprigLexer.PLUS_ASSIGN,SprigLexer.MINUS_ASSIGN,SprigLexer.STAR_ASSIGN,SprigLexer.SLASH_ASSIGN,SprigLexer.PERCENT_ASSIGN,
             SprigLexer.PLUS,SprigLexer.MINUS,SprigLexer.STAR,SprigLexer.SLASH,SprigLexer.PERCENT,SprigLexer.EQEQ,SprigLexer.NEQ,

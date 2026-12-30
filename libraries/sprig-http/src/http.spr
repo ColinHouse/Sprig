@@ -1,11 +1,41 @@
 # Synchronous HTTP/HTTPS transport with explicit request and response values.
 import sprig.runtime.http.HostHttp as HostHttp
+import "@std/text.spr" as text
 
 # One HTTP header. In a Response the name is lowercase, and a header with
 # several values appears as several rows.
 class Header:
     let name: String
     let value: String
+
+# A query parameter before encoding. A list can repeat the same name.
+class Query:
+    let name: String
+    let value: String
+
+# Percent-encodes a single name or value as UTF-8. A space becomes %20.
+func encode_component(value: String) -> String:
+    return HostHttp.encodeComponent(value)
+
+# Appends the parameters in order, before any fragment. Keeps the existing query.
+func with_query(url: String, parameters: List[Query]) -> String:
+    if parameters.size() == 0:
+        return url
+    let hash = url.indexOf("#")
+    var prefix = url
+    var fragment = ""
+    if hash >= 0:
+        prefix = url.substring(0, hash)
+        fragment = url.substring(hash, url.length())
+    var separator = "?"
+    if prefix.contains("?"):
+        separator = "&"
+        if prefix.endsWith("?") or prefix.endsWith("&"):
+            separator = ""
+    let pairs: MutableList[String] = []
+    for parameter in parameters:
+        pairs.append(encode_component(parameter.name) + "=" + encode_component(parameter.value))
+    return prefix + separator + text.join(pairs.toList(), "&") + fragment
 
 # What send() sends: any valid method name, an absolute http or https URL,
 # headers in list order (the JDK refuses ones it reserves, such as Host), an
@@ -16,6 +46,7 @@ class Request:
     let headers: List[Header]
     let body: String?
     let timeout_ms: Int
+    let max_redirects: Int = 0
 
 # The server's answer. Every status, 3xx, 4xx and 5xx included, is a Response
 # rather than an Error; headers are sorted by name and body is the UTF-8 text.
@@ -24,9 +55,16 @@ class Response:
     let headers: List[Header]
     let body: String
 
-# Blocks until the response arrives; redirects are not followed and nothing is
-# retried. Throws Error for a bad URL, method, header or timeout_ms, a network
-# failure or timeout, or a response body that is not valid UTF-8.
+    # The first value under this name in any case, or null if absent.
+    func header(name: String) -> String?:
+        for item in headers:
+            if HostHttp.sameHeaderName(name, item.name):
+                return item.value
+        return null
+
+# Blocks until a response arrives. Set max_redirects to follow up to that many
+# hops. Throws Error for an invalid request, a refused redirect, too many hops,
+# a transport failure or timeout, or a response body that is not valid UTF-8.
 func send(request: Request) -> Response throws Error:
     let header_pairs: MutableList[String] = []
     for header in request.headers:
@@ -38,7 +76,7 @@ func send(request: Request) -> Response throws Error:
     if optional_body != null:
         body = optional_body
         has_body = true
-    let result = HostHttp.send(request.method, request.url, header_pairs.toList(), has_body, body, request.timeout_ms)
+    let result = HostHttp.send(request.method, request.url, header_pairs.toList(), has_body, body, request.timeout_ms, request.max_redirects)
     if result == null:
         throw Error("HTTP host returned no response")
     let response_body = result.body()

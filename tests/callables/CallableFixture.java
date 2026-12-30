@@ -1,6 +1,11 @@
 package fixture;
 import sprig.runtime.*;
 public final class CallableFixture {
+ public interface Quad { long sum(long a, long b, long c, long d); }
+ public static long quad(Quad fn) { return fn.sum(1, 2, 3, 4); }
+ public static long eight(Fn8<Long,Long,Long,Long,Long,Long,Long,Long,Long> fn) {
+     return fn.apply(1L, 2L, 3L, 4L, 5L, 6L, 7L, 8L);
+ }
  private final Fn0<Long> callback;
  public CallableFixture(Fn0<Long> callback) {this.callback=callback;}
  public long invoke() {return callback.apply();}

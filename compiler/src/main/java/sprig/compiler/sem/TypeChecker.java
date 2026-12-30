@@ -1504,7 +1504,7 @@ public final class TypeChecker {
         } else if (expr instanceof Expr.Name name) {
             type = checkName(name);
         } else if (expr instanceof Expr.FieldAccess access) {
-            type = checkFieldAccessExpr(access);
+            type = checkFieldAccessExpr(access, expected);
         } else if (expr instanceof Expr.Call call) {
             type = checkCall(call, expected);
         } else if (expr instanceof Expr.Index index) {
@@ -1789,7 +1789,18 @@ public final class TypeChecker {
         }
     }
 
-    private Type checkFieldAccessExpr(Expr.FieldAccess access) {
+    private Type checkFieldAccessExpr(Expr.FieldAccess access, Type expected) {
+        if (expected != null && expected.nonNull() instanceof VariantType variant
+                && variant.decl.isGeneric() && !TypeArgumentInference.containsUnknown(variant)
+                && unappliedGenericVariant(access.receiver) == variant.decl) {
+            Decl.VariantCase item = findVariantCase(variant.decl, access.name);
+            if (item != null && item.payloadless()) {
+                if (access.receiver instanceof Expr.FieldAccess qualifier) resolveFieldAccess(qualifier, false);
+                access.resolved = variantCaseValue(variant, access);
+                recordGenericUse(variant.decl, variant.args, access.span);
+                return access.resolved.type;
+            }
+        }
         ResolvedField field = resolveFieldAccess(access, false);
         if (field.kind == ResolvedField.Kind.VARIANT_CASE_VALUE && !field.payloadless) {
             diagnostics.add(Diagnostic.error(Codes.TYPE_NOT_CALLABLE, Phase.TYPE,
@@ -2042,6 +2053,8 @@ public final class TypeChecker {
             checkArgsUnchecked(call);
             return NativeType.ERROR;
         }
+        diagnostics.add(Diagnostic.error(Codes.TYPE_NOT_CALLABLE, Phase.TYPE,
+                "This expression does not accept type arguments", module.uri, subscript.span));
         checkArgsUnchecked(call);
         return NativeType.ERROR;
     }
@@ -2260,6 +2273,9 @@ public final class TypeChecker {
             return NativeType.BOOL;
         }
         Type target = expected == null ? NativeType.INT : expected.nonNull();
+        if (target instanceof JavaType javaType && JavaTypes.rawAssignable(javaType.clazz, NativeType.INT)) {
+            target = NativeType.INT;
+        }
         if (unary.op.equals("-") && unary.operand instanceof Expr.IntLit literal
                 && (target == NativeType.INT || target == NativeType.INT32)) {
             BigInteger magnitude = target == NativeType.INT32
@@ -2923,6 +2939,8 @@ public final class TypeChecker {
             forward.span = name.span;
             callee = forward;
         } else if (expr instanceof Expr.FieldAccess access) {
+            // An unapplied variant is resolved with the expected type below.
+            if (unappliedGenericVariant(access.receiver) != null) return null;
             ResolvedField field = resolveFieldAccess(access, false);
             if (field.kind == ResolvedField.Kind.MODULE_FUNCTION && field.symbol != null
                     && field.symbol.decl instanceof Decl.Func moduleFunc) {
@@ -2987,10 +3005,10 @@ public final class TypeChecker {
                                 + "are never inferred from where a value goes."));
                 return NativeType.ERROR;
             }
-            if (func.params.size() > 3) {
+            if (func.params.size() > JavaTypes.MAX_CALLABLE_ARITY) {
                 diagnostics.add(Diagnostic.error(Codes.TYPE_FUNCTION_ARITY, Phase.TYPE,
                         "Function '" + display + "' takes " + func.params.size()
-                                + " parameters; a function value takes zero to three", module.uri, expr.span));
+                                + " parameters; a function value takes zero to eight", module.uri, expr.span));
                 return NativeType.ERROR;
             }
             for (Decl.Param param : func.params) {
@@ -3061,9 +3079,9 @@ public final class TypeChecker {
     }
 
     private Type checkLambda(Expr.Lambda lambda, Type expected) {
-        if (lambda.params.size() > 3) {
+        if (lambda.params.size() > JavaTypes.MAX_CALLABLE_ARITY) {
             diagnostics.add(Diagnostic.error(Codes.TYPE_FUNCTION_ARITY, Phase.TYPE,
-                    "Lambdas support zero to three parameters", module.uri, lambda.span));
+                    "Lambdas support zero to eight parameters", module.uri, lambda.span));
         }
         List<Type> params = new ArrayList<>();
         for (Decl.Param param : lambda.params) {
@@ -3094,7 +3112,8 @@ public final class TypeChecker {
         // catch would no longer see it.
         List<Type> thrown = new ArrayList<>();
         for (Type effect : effects) {
-            if (Semantics.isSprigError(effect) || Semantics.isErrorClass(effect)) {
+            if (Semantics.isSprigError(effect) || (Semantics.isErrorClass(effect)
+                    && Semantics.isAssignable(new JavaType(SprigError.class), effect))) {
                 // An error class is an Error at the boundary: a function type
                 // declares throws Error and nothing more specific.
                 Type asError = Semantics.isSprigError(effect) ? effect : new JavaType(SprigError.class);
@@ -3198,7 +3217,7 @@ public final class TypeChecker {
                     }
                     Decl.Func func = (Decl.Func) symbol.decl;
                     if (!func.typeParams.isEmpty()) {
-                        return inferFunctionCall(func, symbol, call, ResolvedCall.Kind.FUNCTION);
+                        return inferFunctionCall(func, symbol, call, ResolvedCall.Kind.FUNCTION, expected);
                     }
                     ResolvedCall resolved = resolvedCall(call, ResolvedCall.Kind.FUNCTION, func.returnType);
                     resolved.symbol = symbol;
@@ -3209,7 +3228,7 @@ public final class TypeChecker {
                 case METHOD -> {
                     Decl.Func func = (Decl.Func) symbol.decl;
                     if (!func.typeParams.isEmpty()) {
-                        return inferFunctionCall(func, symbol, call, ResolvedCall.Kind.METHOD);
+                        return inferFunctionCall(func, symbol, call, ResolvedCall.Kind.METHOD, expected);
                     }
                     checkComparableArguments(func, Map.of(), call.span);
                     checkEquatableArguments(func, Map.of(), call.span);
@@ -3238,7 +3257,7 @@ public final class TypeChecker {
                 case CLASS -> {
                     ClassType classType = (ClassType) symbol.type;
                     if (classType.decl.isGeneric()) {
-                        return inferClassConstruction(classType.decl, symbol, call);
+                        return inferClassConstruction(classType.decl, symbol, call, expected);
                     }
                     ResolvedCall resolved = resolvedCall(call, ResolvedCall.Kind.CLASS_CTOR, classType);
                     resolved.classDecl = classType.decl;
@@ -3301,7 +3320,7 @@ public final class TypeChecker {
             if (generic != null) {
                 Decl.VariantCase variantCase = findVariantCase(generic, access.name);
                 if (variantCase != null && !variantCase.payloadless()) {
-                    return inferVariantConstruction(generic, variantCase, access, call);
+                    return inferVariantConstruction(generic, variantCase, access, call, expected);
                 }
             }
             ResolvedField field = resolveFieldAccess(access, true);
@@ -3328,7 +3347,7 @@ public final class TypeChecker {
                 case MODULE_FUNCTION -> {
                     Decl.Func func = field.methodDecl;
                     if (!func.typeParams.isEmpty()) {
-                        return inferFunctionCall(func, field.symbol, call, ResolvedCall.Kind.MODULE_FUNCTION);
+                        return inferFunctionCall(func, field.symbol, call, ResolvedCall.Kind.MODULE_FUNCTION, expected);
                     }
                     ResolvedCall resolved = resolvedCall(call, ResolvedCall.Kind.MODULE_FUNCTION,
                             func.returnType);
@@ -3339,7 +3358,7 @@ public final class TypeChecker {
                 }
                 case MODULE_TYPE -> {
                     if (field.type instanceof ClassType classType && classType.decl.isGeneric()) {
-                        return inferClassConstruction(classType.decl, field.symbol, call);
+                        return inferClassConstruction(classType.decl, field.symbol, call, expected);
                     }
                     if (field.type instanceof ClassType classType) {
                         ResolvedCall resolved = resolvedCall(call, ResolvedCall.Kind.CLASS_CTOR, classType);
@@ -3478,7 +3497,7 @@ public final class TypeChecker {
      * whose check reports an error, or whose type holds an error, is no
      * evidence, and is checked again for real so its error is reported.
      */
-    private Inference inferTypeArguments(Decl decl, List<GenericSlot> slots, Span span) {
+    private Inference inferTypeArguments(Decl decl, List<GenericSlot> slots, Span span, Type expected) {
         Inference inference = new Inference();
         Expr[] current = new Expr[1];
         TypeArgumentInference engine = new TypeArgumentInference(decl, new TypeArgumentInference.Arguments() {
@@ -3514,7 +3533,10 @@ public final class TypeChecker {
             current[0] = slot.value();
             engine.argument(slot.declared(), slot.value(), slot.source());
         }
-        TypeArgumentInference.Solution solution = engine.solve();
+        Type result = decl instanceof Decl.Func func ? func.returnType
+                : decl instanceof Decl.ClassDecl cls ? new ClassType(cls, TypeRefResolver.ownArguments(cls))
+                : new VariantType((Decl.VariantDecl) decl, TypeRefResolver.ownArguments(decl));
+        TypeArgumentInference.Solution solution = engine.solve(result, expected);
         inference.solution = solution;
         for (GenericSlot slot : slots) {
             String note = inferredFrom(decl, slot, solution);
@@ -3611,14 +3633,14 @@ public final class TypeChecker {
     }
 
     /** A generic function called without type arguments: lists.sorted(names). */
-    private Type inferFunctionCall(Decl.Func func, Symbol symbol, Expr.Call call, ResolvedCall.Kind kind) {
+    private Type inferFunctionCall(Decl.Func func, Symbol symbol, Expr.Call call, ResolvedCall.Kind kind, Type expected) {
         int errors = diagnostics.errorReportCount();
         List<GenericSlot> slots = new ArrayList<>();
         int count = Math.min(call.args.size(), func.params.size());
         for (int i = 0; i < count; i++) {
             slots.add(new GenericSlot(call.args.get(i).value, func.params.get(i).type, "argument " + (i + 1)));
         }
-        Inference inference = inferTypeArguments(func, slots, call.span);
+        Inference inference = inferTypeArguments(func, slots, call.span, expected);
         Map<TypeParameterType, Type> map = Substitution.forFunction(func, inference.arguments);
         String callee = calleeText(call.callee, func.name);
         Type returnType = inference.valid ? Substitution.apply(func.returnType, map) : NativeType.ERROR;
@@ -3646,7 +3668,7 @@ public final class TypeChecker {
     }
 
     /** A generic class constructed without type arguments: Box(value=42). */
-    private Type inferClassConstruction(Decl.ClassDecl decl, Symbol symbol, Expr.Call call) {
+    private Type inferClassConstruction(Decl.ClassDecl decl, Symbol symbol, Expr.Call call, Type expected) {
         int errors = diagnostics.errorReportCount();
         List<GenericSlot> slots = new ArrayList<>();
         Set<String> given = new HashSet<>();
@@ -3666,7 +3688,7 @@ public final class TypeChecker {
         for (Decl.Field field : decl.fields) {
             structural |= field.defaultExpr == null && !given.contains(field.name);
         }
-        Inference inference = inferTypeArguments(decl, slots, call.span);
+        Inference inference = inferTypeArguments(decl, slots, call.span, expected);
         ClassType classType = new ClassType(decl, inference.arguments);
         String name = calleeText(call.callee, decl.name);
         ResolvedCall resolved = resolvedCall(call, ResolvedCall.Kind.CLASS_CTOR,
@@ -3696,7 +3718,7 @@ public final class TypeChecker {
 
     /** A case of a generic variant constructed without type arguments: Option.Some(value=1). */
     private Type inferVariantConstruction(Decl.VariantDecl decl, Decl.VariantCase variantCase,
-                                          Expr.FieldAccess access, Expr.Call call) {
+                                          Expr.FieldAccess access, Expr.Call call, Type expected) {
         int errors = diagnostics.errorReportCount();
         if (access.receiver instanceof Expr.FieldAccess qualifier) {
             resolveFieldAccess(qualifier, false); // module.Variant: recorded for tooling, like any member
@@ -3724,7 +3746,7 @@ public final class TypeChecker {
         for (Decl.Field payload : variantCase.fields) {
             structural |= !given.contains(payload.name);
         }
-        Inference inference = inferTypeArguments(decl, slots, call.span);
+        Inference inference = inferTypeArguments(decl, slots, call.span, expected);
         ResolvedField field = variantCaseValue(new VariantType(decl, inference.arguments), access);
         access.resolved = field;
         String owner = calleeText(access.receiver, decl.name);
@@ -3798,8 +3820,7 @@ public final class TypeChecker {
         String parameters = String.join(" and ", unknown);
         String hint = solution.conflicts.containsAll(unknown)
                 ? "Write " + form + " with the type you mean for " + parameters + "."
-                : "Write " + form + " with " + parameters + " spelled out; type arguments are inferred only "
-                        + "from a call's arguments, never from where its result goes.";
+                : "Write " + form + " with " + parameters + " spelled out, or give the result a type.";
         diagnostics.add(Diagnostic.error(Codes.GENERIC_ARGS_REQUIRED, Phase.TYPE,
                 "Cannot infer type argument" + (unknown.size() > 1 ? "s " : " ") + String.join(", ", unknown)
                         + " of '" + name + "': " + String.join("; ", solution.failures.values()),
@@ -4356,10 +4377,10 @@ public final class TypeChecker {
                     yield variantCaseValue(variantType, access);
                 }
                 case ENUM -> enumCaseValue((EnumType) symbol.type, access);
-                case BUILTIN_TYPE -> builtinStatic(symbol.type, access);
+                case BUILTIN_TYPE -> builtinStatic(symbol.type, access, forCall);
                 case PARENT_VIEW -> parentMember(symbol, access, forCall);
                 case JAVA_TYPE -> javaMember(symbol.javaClass != null
-                        ? new JavaType(symbol.javaClass) : (JavaType) symbol.type, access, true);
+                        ? new JavaType(symbol.javaClass) : (JavaType) symbol.type, access, true, forCall, false);
                 case CLASS -> {
                     diagnostics.add(Diagnostic.error(Codes.NAME_UNRESOLVED, Phase.NAME,
                             "Class " + name.name + " has no static members", module.uri, access.span));
@@ -4386,7 +4407,7 @@ public final class TypeChecker {
                 } else if (namespace.type instanceof EnumType enumType) {
                     resolved = enumCaseValue(enumType, access);
                 } else if (namespace.type instanceof JavaType javaType) {
-                    resolved = javaMember(javaType, access, true);
+                    resolved = javaMember(javaType, access, true, forCall, false);
                 }
                 if (resolved != null) {
                     access.resolved = resolved;
@@ -4417,17 +4438,17 @@ public final class TypeChecker {
                             : "Bind the receiver to a let and check it with 'if value != null:' before using '"
                                     + access.name + "'."));
             receiver = receiver.nonNull();
-            resolved = memberOf(receiver, access);
+            resolved = memberOf(receiver, access, forCall);
         } else {
-            resolved = memberOf(receiver, access);
+            resolved = memberOf(receiver, access, forCall);
         }
         access.resolved = resolved;
         return resolved;
     }
 
-    private ResolvedField memberOf(Type receiver, Expr.FieldAccess access) {
+    private ResolvedField memberOf(Type receiver, Expr.FieldAccess access, boolean forCall) {
         if (receiver instanceof ClassType classType) {
-            return classMember(classType, access);
+            return classMember(classType, access, forCall);
         }
         if (receiver instanceof VariantCaseType caseType) {
             return variantPayload(caseType, access);
@@ -4443,7 +4464,7 @@ public final class TypeChecker {
             if (access.name.equals("toString") && !hasToStringWithArguments(javaType.clazz)) {
                 return builtin(access, "toString", NativeType.STRING, javaType);
             }
-            return javaMember(javaType, access, false);
+            return javaMember(javaType, access, false, forCall, false);
         }
         if (receiver instanceof EnumType enumType) {
             if (access.name.equals("toString")) {
@@ -4553,9 +4574,9 @@ public final class TypeChecker {
         return field;
     }
 
-    private ResolvedField builtinStatic(Type receiver, Expr.FieldAccess access) {
+    private ResolvedField builtinStatic(Type receiver, Expr.FieldAccess access, boolean forCall) {
         if (receiver instanceof JavaType javaType) {
-            return javaMember(javaType, access, true);
+            return javaMember(javaType, access, true, forCall, false);
         }
         String id = BuiltinMembers.staticId(receiver, access.name);
         if (id == null) {
@@ -4572,7 +4593,7 @@ public final class TypeChecker {
         return builtin(access, id, NativeType.ERROR, receiver);
     }
 
-    private ResolvedField classMember(ClassType classType, Expr.FieldAccess access) {
+    private ResolvedField classMember(ClassType classType, Expr.FieldAccess access, boolean forCall) {
         Map<TypeParameterType, Type> map = classType.args.isEmpty()
                 ? Map.of() : Substitution.forClass(classType);
         for (Decl.Field field : classType.decl.fields) {
@@ -4604,7 +4625,7 @@ public final class TypeChecker {
         if (classType.decl.superclass != null) {
             // A class that extends a Java class: inherited public members are
             // reached through the Java view, as on any value of that class.
-            return javaMember(new JavaType(classType.decl.superclass), access, false);
+            return javaMember(new JavaType(classType.decl.superclass), access, false, forCall, false);
         }
         diagnostics.add(Diagnostic.error(Codes.NAME_UNRESOLVED, Phase.NAME,
                 "Class " + classType.decl.name + " has no member '" + access.name + "'",
@@ -4671,7 +4692,7 @@ public final class TypeChecker {
                             + ", or keep it in a Sprig field."));
             return errorField(access);
         }
-        ResolvedField field = javaMember(new JavaType(owner.superclass), access, false, true);
+        ResolvedField field = javaMember(new JavaType(owner.superclass), access, false, true, true);
         if (field.kind == ResolvedField.Kind.JVM_METHOD) {
             field.parentView = true;
         } else if (field.kind == ResolvedField.Kind.JAVA_FIELD || field.kind == ResolvedField.Kind.ERROR_MESSAGE) {
@@ -4685,17 +4706,13 @@ public final class TypeChecker {
         return field;
     }
 
-    private ResolvedField javaMember(JavaType javaType, Expr.FieldAccess access, boolean staticContext) {
-        return javaMember(javaType, access, staticContext, false);
-    }
-
     /** The methods a receiver offers: public ones, plus protected ones through the parent view. */
     private static List<Method> methodCandidates(Class<?> clazz, boolean parentView) {
         return parentView ? JvmMetadata.inheritable(clazz) : List.of(clazz.getMethods());
     }
 
     private ResolvedField javaMember(JavaType javaType, Expr.FieldAccess access, boolean staticContext,
-            boolean parentView) {
+            boolean forCall, boolean parentView) {
         Class<?> clazz = javaType.clazz;
         if (!staticContext && Throwable.class.isAssignableFrom(clazz) && access.name.equals("message")) {
             // An Error always has a message; Java's getMessage() may return null.
@@ -4707,7 +4724,13 @@ public final class TypeChecker {
         }
         try {
             java.lang.reflect.Field javaField = clazz.getField(access.name);
-            if (staticContext == java.lang.reflect.Modifier.isStatic(javaField.getModifiers())) {
+            // Fields and methods have separate Java namespaces. A call such
+            // as Host.entry[T](x) must still resolve the method if a field
+            // named entry also exists.
+            if (staticContext == java.lang.reflect.Modifier.isStatic(javaField.getModifiers())
+                    && !(forCall && methodCandidates(clazz, parentView).stream().anyMatch(method ->
+                            method.getName().equals(access.name)
+                                    && java.lang.reflect.Modifier.isStatic(method.getModifiers()) == staticContext))) {
                 JvmMetadata.Support fieldSupport = JvmMetadata.support(javaField);
                 if (!fieldSupport.usable()) {
                     diagnostics.add(Diagnostic.error(Codes.JVM_MEMBER, Phase.JVM,
@@ -5412,8 +5435,8 @@ public final class TypeChecker {
         member.paramTypes = new ArrayList<>();
         for (int i = 0; i < best.getParameterCount(); i++) {
             member.paramTypes.add(bound
-                    ? JavaTypes.mapFormal(best.getGenericParameterTypes()[i], best.getParameterTypes()[i], receiverBindings)
-                    : JavaTypes.mapFormal(best.getGenericParameterTypes()[i], best.getParameterTypes()[i]));
+                    ? JavaTypes.mapFormal(JvmMetadata.genericParameterTypes(best)[i], best.getParameterTypes()[i], receiverBindings)
+                    : JavaTypes.mapFormal(JvmMetadata.genericParameterTypes(best)[i], best.getParameterTypes()[i]));
         }
         member.returnType = javaType;
         resolved.jvm = member;
@@ -5477,7 +5500,8 @@ public final class TypeChecker {
                         if (methodArgs == null) continue;
                     }
                     if (methodArgs.size() != methodVariables) continue;
-                    if (!typeArgumentsSatisfyBounds(method, methodArgs)) continue;
+                    if (!typeArgumentsSatisfyBounds(method, methodArgs,
+                            hierarchy.getOrDefault(method.getDeclaringClass(), Map.of()))) continue;
                 }
                 Map<TypeVariable<?>, Type> bindings = new java.util.IdentityHashMap<>(
                         hierarchy.getOrDefault(method.getDeclaringClass(), Map.of()));
@@ -5546,7 +5570,7 @@ public final class TypeChecker {
         member.varargsExpanded = bestExpanded;
         member.paramTypes = new ArrayList<>();
         for (int i = 0; i < best.getParameterCount(); i++) {
-            member.paramTypes.add(JavaTypes.mapFormal(best.getGenericParameterTypes()[i],
+            member.paramTypes.add(JavaTypes.mapFormal(JvmMetadata.genericParameterTypes(best)[i],
                     best.getParameterTypes()[i], bestBindings));
         }
         if (field.parentView && java.lang.reflect.Modifier.isAbstract(best.getModifiers())) {
@@ -5592,7 +5616,7 @@ public final class TypeChecker {
     private static List<Type> inferMethodTypeArguments(Executable executable, List<Type> args,
                                                        Map<TypeVariable<?>, Type> classBindings, boolean expand) {
         Class<?>[] raw = executable.getParameterTypes();
-        java.lang.reflect.Type[] generic = executable.getGenericParameterTypes();
+        java.lang.reflect.Type[] generic = JvmMetadata.genericParameterTypes(executable);
         if (expand && (!executable.isVarArgs() || raw.length == 0)) {
             return null; // the expanded form is only for a varargs candidate
         }
@@ -5717,12 +5741,13 @@ public final class TypeChecker {
      * {@code T extends Comparable<? super T>} by the argument's own view of that
      * supertype ({@code String} is {@code Comparable<String>}).
      */
-    private static boolean typeArgumentsSatisfyBounds(Executable executable, List<Type> arguments) {
+    private static boolean typeArgumentsSatisfyBounds(Executable executable, List<Type> arguments,
+                                                       Map<TypeVariable<?>, Type> receiver) {
         TypeVariable<?>[] variables = executable.getTypeParameters();
         if (arguments.size() != variables.length) {
             return false;
         }
-        Map<TypeVariable<?>, Type> byVariable = new java.util.IdentityHashMap<>();
+        Map<TypeVariable<?>, Type> byVariable = new java.util.HashMap<>(receiver);
         for (int i = 0; i < variables.length; i++) {
             byVariable.put(variables[i], arguments.get(i));
         }
@@ -5731,11 +5756,16 @@ public final class TypeChecker {
             Class<?> erased = JavaTypes.boxedFor(argument);
             for (java.lang.reflect.Type bound : variables[i].getBounds()) {
                 if (bound == Object.class) continue;
-                if (erased == null || erased == Object.class) return false;
-                if (bound instanceof Class<?> clazz) {
-                    if (!clazz.isAssignableFrom(erased)) return false;
+                if (bound instanceof TypeVariable<?> other) {
+                    Type required = byVariable.get(other);
+                    if (required == null || !JavaTypes.fitsBound(required, argument)) return false;
                     continue;
                 }
+                if (bound instanceof Class<?> clazz) {
+                    if (!JavaTypes.referenceAssignable(clazz, argument)) return false;
+                    continue;
+                }
+                if (erased == null || erased == Object.class) return false;
                 if (!(bound instanceof java.lang.reflect.ParameterizedType applied)) return false;
                 Class<?> rawBound = JavaTypes.rawClass(applied);
                 if (rawBound == null || !rawBound.isAssignableFrom(erased)) return false;
@@ -5795,7 +5825,7 @@ public final class TypeChecker {
     private static int scoreBoundFormal(Executable executable, int index, Type arg, Expr expr,
                                         Map<TypeVariable<?>, Type> bindings) {
         Class<?>[] raw = executable.getParameterTypes();
-        java.lang.reflect.Type[] generic = executable.getGenericParameterTypes();
+        java.lang.reflect.Type[] generic = JvmMetadata.genericParameterTypes(executable);
         if (JavaTypes.isCallableClass(raw[index])) {
             // Fn0<T> with T bound by the receiver or the method's type arguments
             // takes the function type those bindings give.
@@ -5824,7 +5854,7 @@ public final class TypeChecker {
 
     /**
      * A Sprig function value against a Java functional-interface formal.
-     * Parameters match exactly, as for Fn0..Fn3; a void method accepts any
+     * Parameters match exactly, as for Fn0..Fn8; a void method accepts any
      * result, as Java does; a value with a throws clause never crosses,
      * because Java cannot see the clause.
      */
@@ -5978,7 +6008,7 @@ public final class TypeChecker {
             }
             Type accepted;
             if (absent) {
-                accepted = JavaTypes.mapFormal(executable.getGenericParameterTypes()[i], params[i]);
+                accepted = JavaTypes.mapFormal(JvmMetadata.genericParameterTypes(executable)[i], params[i]);
             } else {
                 Class<?> image = JavaTypes.boxedFor(arg.nonNull());
                 if (image == null || !params[i].isAssignableFrom(image)) {
@@ -6002,7 +6032,7 @@ public final class TypeChecker {
     private static int scoreJvmArgument(java.lang.reflect.Executable executable, int index,
                                         Type arg, Expr expr) {
         Class<?>[] raw = executable.getParameterTypes();
-        java.lang.reflect.Type[] generic = executable.getGenericParameterTypes();
+        java.lang.reflect.Type[] generic = JvmMetadata.genericParameterTypes(executable);
         if (JavaTypes.isCallableClass(raw[index])) {
             FunctionType expected = JavaTypes.callable(generic[index]);
             if (arg.isNullable() || expected == null || !expected.equals(arg)) return -1;
@@ -6165,7 +6195,7 @@ public final class TypeChecker {
                         "Nullable value is not accepted by Java parameter " + (nullableIndex + 1)
                                 + " of " + memberLabel + "; Java parameters are treated as non-null",
                         module.uri, call.args.get(nullableIndex).value.span)
-                        .withTypes(JavaTypes.mapFormal(candidate.getGenericParameterTypes()[nullableIndex], params[nullableIndex]).display(),
+                        .withTypes(JavaTypes.mapFormal(JvmMetadata.genericParameterTypes(candidate)[nullableIndex], params[nullableIndex]).display(),
                                 argTypes.get(nullableIndex).display())
                         .withHint("Check for null first (if x != null), or handle the absent case in Sprig.")
                         .withData(jvmDiagnosticData(candidate.getDeclaringClass(), memberLabel,
@@ -6240,7 +6270,7 @@ public final class TypeChecker {
                             if (argumentTypes.get(i).isNullable() && !JvmNullability.parameterNullable(candidate, i)) {
                                 reason = "nullable argument " + (i + 1); break;
                             }
-                            if (JavaTypes.capturedWrite(candidate.getGenericParameterTypes()[i], bindings)) {
+                            if (JavaTypes.capturedWrite(JvmMetadata.genericParameterTypes(candidate)[i], bindings)) {
                                 reason = "argument " + (i + 1) + " would write through a '? extends' wildcard of the receiver; no type can be passed in";
                                 break;
                             }
@@ -6437,8 +6467,8 @@ public final class TypeChecker {
 
     /** Checked Java exceptions follow Java's rule; Exception and Throwable also cover unchecked ones. */
     private static boolean isTrackedChecked(Type type) {
-        return type instanceof JavaType javaType && Semantics.isJvmChecked(type)
-                && javaType.clazz != Exception.class && javaType.clazz != Throwable.class;
+        return Semantics.isJvmChecked(type) && (!(type instanceof JavaType javaType)
+                || javaType.clazz != Exception.class && javaType.clazz != Throwable.class);
     }
 
     /** Whether some thrown type is the given class, a subclass of it, or a superclass of it. */

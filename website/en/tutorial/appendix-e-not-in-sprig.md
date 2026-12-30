@@ -87,7 +87,7 @@ A
 
 ## E.6 Block lambdas
 
-The right side of a lambda is one expression; it cannot be an indented multi-line block. A `fn` for a functional interface takes at most three parameters.
+The right side of a lambda is one expression; it cannot be an indented multi-line block. A `fn` for a functional interface takes at most eight parameters.
 
 What to write instead:
 
@@ -153,7 +153,7 @@ What to write instead: **named methods**. `a.plus(b)` is longer than `a + b`, bu
 
 - **Sprig source has no arrays.** Day to day, use `List[T]`; when a Java API needs an array, a Java array crosses as an opaque value (`byte[]` has the `HostBytes` helpers), or use the adapters in `@std/jvm`. Appendix F has the details.
 - **Sprig cannot declare varargs** (`func f(xs: Int...)` does not exist), but it can call Java varargs: the trailing arguments are packed into an array, and you may also pass an array explicitly.
-- **Java functional interfaces take at most three parameters.** Beyond three parameters, or with type-variable varargs (`T...`), you need a named wrapper or a different Java API.
+- **Java functional interfaces take at most eight parameters.** Beyond eight parameters, or with type-variable varargs (`T...`), you need a named wrapper or a different Java API.
 
 ## E.11 Generic variance
 

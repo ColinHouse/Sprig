@@ -7,6 +7,7 @@ import java.lang.reflect.WildcardType;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import sprig.compiler.jvm.JvmMetadata;
 import sprig.compiler.types.JavaType;
 import sprig.compiler.types.JavaWildcardType;
 import sprig.compiler.types.ListType;
@@ -353,7 +354,7 @@ public final class JavaTypes {
      * {@code Long}, so it fits {@code ? extends Number}); a Sprig bound uses
      * ordinary assignability.
      */
-    private static boolean fitsBound(Type bound, Type source) {
+    static boolean fitsBound(Type bound, Type source) {
         if (bound.equals(source)) {
             return true;
         }
@@ -364,10 +365,17 @@ public final class JavaTypes {
             if (!javaBound.args.isEmpty()) {
                 return javaArgumentCompatible(javaBound, source);
             }
-            Class<?> image = boxedFor(source);
-            return image != null && image != Object.class && javaBound.clazz.isAssignableFrom(image);
+            return referenceAssignable(javaBound.clazz, source);
         }
+        // Boxed Integer does not extend Long, even though Int32 widens to Int.
+        if (bound instanceof NativeType) return false;
         return Semantics.isAssignable(bound, source);
+    }
+
+    static boolean referenceAssignable(Class<?> bound, Type source) {
+        if (source instanceof sprig.compiler.types.ClassType) return rawAssignable(bound, source);
+        Class<?> boxed = boxedFor(source);
+        return boxed != null && bound.isAssignableFrom(boxed);
     }
 
     /** Whether every argument is a bare {@code ?}, the one shape a raw value may enter. */
@@ -595,8 +603,8 @@ public final class JavaTypes {
     /**
      * The single abstract method of a public functional interface, or null.
      * Methods of java.lang.Object do not count, as in the JLS. A method with
-     * type parameters of its own or more than three parameters is outside the
-     * Fn0..Fn3 profile, and Sprig's own Fn0..Fn3 keep their separate contract.
+     * type parameters of its own or more than eight parameters is outside the
+     * Fn0..Fn8 profile, and Sprig's own Fn0..Fn8 keep their separate contract.
      */
     public static java.lang.reflect.Method functionalMethod(Class<?> type) {
         if (type == null || !type.isInterface() || isCallableClass(type)
@@ -615,7 +623,7 @@ public final class JavaTypes {
                 return null; // two distinct abstract methods
             }
         }
-        if (found == null || found.getTypeParameters().length > 0 || found.getParameterCount() > 3) {
+        if (found == null || found.getTypeParameters().length > 0 || found.getParameterCount() > MAX_CALLABLE_ARITY) {
             return null;
         }
         return found;
@@ -812,7 +820,7 @@ public final class JavaTypes {
     public static Class<?> varargsElement(java.lang.reflect.Executable executable) {
         if (!executable.isVarArgs()) return null;
         Class<?>[] raw = executable.getParameterTypes();
-        java.lang.reflect.Type generic = executable.getGenericParameterTypes()[raw.length - 1];
+        java.lang.reflect.Type generic = JvmMetadata.genericParameterTypes(executable)[raw.length - 1];
         if (generic instanceof GenericArrayType array
                 && !(array.getGenericComponentType() instanceof ParameterizedType)) {
             return null;
@@ -823,15 +831,20 @@ public final class JavaTypes {
     /** The generic element type of a varargs parameter, for mapping one trailing argument. */
     public static java.lang.reflect.Type varargsElementType(java.lang.reflect.Executable executable) {
         Class<?>[] raw = executable.getParameterTypes();
-        java.lang.reflect.Type generic = executable.getGenericParameterTypes()[raw.length - 1];
+        java.lang.reflect.Type generic = JvmMetadata.genericParameterTypes(executable)[raw.length - 1];
         return generic instanceof GenericArrayType array
                 ? array.getGenericComponentType() : raw[raw.length - 1].getComponentType();
     }
 
-    /** Only Sprig-owned Fn0..Fn3 carry a source callable contract. No Java SAM inference. */
+    public static final int MAX_CALLABLE_ARITY = 8;
+
+    /** Only Sprig-owned Fn0..Fn8 carry a source callable contract. No Java SAM inference. */
     public static boolean isCallableClass(Class<?> clazz) {
         return clazz == sprig.runtime.Fn0.class || clazz == sprig.runtime.Fn1.class
-                || clazz == sprig.runtime.Fn2.class || clazz == sprig.runtime.Fn3.class;
+                || clazz == sprig.runtime.Fn2.class || clazz == sprig.runtime.Fn3.class
+                || clazz == sprig.runtime.Fn4.class || clazz == sprig.runtime.Fn5.class
+                || clazz == sprig.runtime.Fn6.class || clazz == sprig.runtime.Fn7.class
+                || clazz == sprig.runtime.Fn8.class;
     }
 
     public static Class<?> rawClass(java.lang.reflect.Type type) {
@@ -883,7 +896,7 @@ public final class JavaTypes {
     /** JVM values whose source representation differs from the mapped Sprig value. */
     public static boolean needsValueAdapter(Class<?> clazz) {
         return clazz == char.class || clazz == Character.class
-                || clazz == Short.class || clazz == Byte.class;
+                || clazz == short.class || clazz == byte.class || clazz == Short.class || clazz == Byte.class;
     }
 
     /** Whether a Sprig type can be passed where the JVM expects the given class. */

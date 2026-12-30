@@ -35,6 +35,7 @@ absolute path is recorded as written and needs `sprig resolve` after a move.
 | API | Contract |
 | --- | --- |
 | `open(path) -> Database` | Create/open an ordinary file-backed SQLite DB; existing parent required |
+| `Database.check(sql) -> Int` | Prepare one statement without running it and return its bind count |
 | `Database.execute(sql, List[Parameter]) -> Int` | One prepared statement; return affected row count |
 | `Database.query(sql, List[Parameter]) -> Rows` | Prepared query with detached snapshot; `INSERT ... RETURNING` is supported |
 | `transaction[T](Database, fn(Transaction) -> T throws Error) -> T` | Scoped read-check-write transaction; commit and return the callback result |
@@ -63,6 +64,29 @@ A result value is an INTEGER, a TEXT or NULL. A REAL or BLOB value has no access
 so a query that returns one is an `Error` as a whole, and what an
 `INSERT ... RETURNING` wrote is rolled back; `CAST` the value to INTEGER or TEXT
 in the SQL.
+
+### Check your SQL in a test
+
+```sprig
+import "@sqlite/sqlite.spr" as sqlite
+import "@sqlite/migrations.spr" as migrations
+import "@std/files.spr" as files
+import "@std/test.spr" as test
+
+let database = sqlite.open(files.join(test.temp_dir(), "test.sqlite"))
+migrations.Migrations(database=database, directory="migrations").apply()
+let insert = "INSERT INTO messages(message) VALUES (?)"
+let recent = "SELECT message FROM messages ORDER BY id DESC LIMIT ?"
+assert(database.check(insert) == 1)
+assert(database.check(recent) == 1)
+```
+
+Use the same SQL values you pass to `execute` or `query`. A misspelled column
+or table is an `Error` with SQLite's diagnostic. With plain `?` placeholders
+the result is the number of values to bind. SQLite numbers repeated named
+parameters once, and `?5` reserves slots up to five. Checking a write leaves
+the rows alone. `check` refuses `PRAGMA` because some pragmas run during
+preparation. It does not predict result types or test constraints on actual data.
 
 Each SQL string passed to `execute`, `query` or a batch `Statement` holds one
 statement. A trailing `;`, empty statements and comments around it are fine (a text

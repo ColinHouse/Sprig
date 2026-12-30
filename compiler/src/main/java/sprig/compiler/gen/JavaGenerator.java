@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import sprig.compiler.jvm.JvmMetadata;
 import sprig.compiler.Compilation;
 import sprig.compiler.ast.Decl;
 import sprig.compiler.ast.Expr;
@@ -154,7 +155,8 @@ public final class JavaGenerator {
     private void assignTypeNames() {
         // All emitted classes share one Java package, including module holders
         // and the binary names of nested variant cases.
-        Set<String> usedNames = new java.util.HashSet<>(moduleClassNames.values());
+        Set<String> usedNames = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        usedNames.addAll(moduleClassNames.values());
         Map<String, List<Decl>> byName = new LinkedHashMap<>();
         for (Module module : compilation.modules) {
             for (Decl decl : module.decls) {
@@ -209,7 +211,7 @@ public final class JavaGenerator {
 
     private void assignModuleNames() {
         Map<String, Integer> counts = new LinkedHashMap<>();
-        Set<String> usedNames = new java.util.HashSet<>();
+        Set<String> usedNames = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         for (Module module : compilation.modules) {
             String base = "$M_" + sanitize(module.name);
             int count = counts.getOrDefault(base, 0) + 1;
@@ -248,7 +250,8 @@ public final class JavaGenerator {
      * is the Java interface method they implement.
      */
     private String methodName(Decl.Func func) {
-        if (!func.foreignBoundary && OBJECT_MEMBER_NAMES.contains(func.name)) {
+        if (func.foreignBoundary) return func.name;
+        if (OBJECT_MEMBER_NAMES.contains(func.name)) {
             return func.name + "$";
         }
         return mangle(func.name);
@@ -467,11 +470,11 @@ public final class JavaGenerator {
             }
             w.line(String.join(", ", constants) + ";");
             w.blank();
-            w.line("private final java.lang.String sprigName;");
+            w.line("private final java.lang.String $sprigName;");
             w.blank();
-            w.line(enumName + "(java.lang.String sprigName) { this.sprigName = sprigName; }");
+            w.line(enumName + "(java.lang.String $sprigName) { this.$sprigName = $sprigName; }");
             w.blank();
-            w.line("@Override public java.lang.String toString() { return sprigName; }");
+            w.line("@Override public java.lang.String toString() { return $sprigName; }");
             w.close();
         }
         emitFile(pkgDir + "/" + simpleName(typeNames.get(decl)) + ".java", w);
@@ -590,6 +593,24 @@ public final class JavaGenerator {
         return type == NativeType.INT || type == NativeType.FLOAT || type == NativeType.BOOL;
     }
 
+    private void emitContractBridge(JavaWriter w, Decl.Func method, Decl.Func required) {
+        String escaped = methodName(required);
+        if (escaped.equals(method.name)) return;
+        List<String> params = new ArrayList<>();
+        List<String> args = new ArrayList<>();
+        for (int i = 0; i < method.params.size(); i++) {
+            params.add(javaType(method.params.get(i).type) + " $p" + i);
+            args.add("$p" + i);
+        }
+        boolean unit = method.returnType == NativeType.UNIT;
+        String result = unit ? "void" : javaType(method.returnType);
+        List<String> thrown = method.throwsTypes.stream().filter(Semantics::isJvmChecked).map(this::javaType).toList();
+        String effects = thrown.isEmpty() ? "" : " throws " + String.join(", ", thrown);
+        w.open("@Override public " + result + " " + escaped + "(" + String.join(", ", params) + ")" + effects);
+        w.line((unit ? "" : "return ") + "this." + method.name + "(" + String.join(", ", args) + ");");
+        w.close();
+    }
+
     /** A contract class is a Java interface: one abstract method per bodiless Sprig method. */
     private void generateContract(Decl decl, Decl.ClassDecl classDecl) {
         JavaWriter w = writer(classDecl.span);
@@ -615,8 +636,8 @@ public final class JavaGenerator {
             sig.append(')');
             List<String> throwsClauses = new ArrayList<>();
             for (Type thrown : method.throwsTypes) {
-                if (Semantics.isJvmChecked(thrown) && thrown instanceof JavaType javaType) {
-                    throwsClauses.add(sourceName(javaType.clazz));
+                if (Semantics.isJvmChecked(thrown)) {
+                    throwsClauses.add(javaType(thrown));
                 }
             }
             if (!throwsClauses.isEmpty()) {
@@ -663,8 +684,16 @@ public final class JavaGenerator {
         for (Decl.Func method : classDecl.methods) {
             w.blank();
             emitFunction(w, method, classDecl);
+            if (method.foreignBoundary) {
+                // A Java override keeps its name. A Sprig contract can require
+                // a distinct, escaped spelling of the same method.
+                classDecl.conformedContracts.stream().flatMap(contract -> contract.methods.stream())
+                        .filter(required -> required.name.equals(method.name))
+                        .findFirst().ifPresent(required -> emitContractBridge(w, method, required));
+            }
         }
-        if (classDecl.superclass == null) {
+        if (classDecl.superclass == null && classDecl.methods.stream().noneMatch(method ->
+                method.foreignBoundary && method.name.equals("toString") && method.params.isEmpty())) {
             // A class that extends a Java class keeps the inherited toString
             // (or the Sprig override of it); a plain class prints its fields.
             w.blank();
@@ -1062,8 +1091,8 @@ public final class JavaGenerator {
         sig.append(')');
         List<String> throwsClauses = new ArrayList<>();
         for (Type thrown : func.throwsTypes) {
-            if (Semantics.isJvmChecked(thrown) && thrown instanceof JavaType javaType) {
-                throwsClauses.add(sourceName(javaType.clazz));
+            if (Semantics.isJvmChecked(thrown)) {
+                throwsClauses.add(javaType(thrown));
             }
         }
         if (!throwsClauses.isEmpty()) {
@@ -1199,7 +1228,8 @@ public final class JavaGenerator {
                 w.line("var " + temp + " = " + receiver + ";");
                 receiver = temp;
             }
-            String lhs = receiver + "." + mangle(access.name);
+            String lhs = receiver + "." + (field.kind == ResolvedField.Kind.JAVA_FIELD
+                    ? field.jvm.field.getName() : mangle(access.name));
             String oldValue = lhs;
             if (!assign.op.equals("=") && field.fieldDecl != null
                     && !field.substitution.isEmpty() && containsTypeParameter(field.fieldDecl.type)) {
@@ -2628,7 +2658,7 @@ public final class JavaGenerator {
             return raw;
         }
         Type mapped = sprig.compiler.sem.JavaTypes.mapFormal(
-                member.executable.getGenericParameterTypes()[index], raw, member.bindings);
+                JvmMetadata.genericParameterTypes(member.executable)[index], raw, member.bindings);
         Class<?> preferred = sprig.compiler.sem.JavaTypes.preferredRaw(mapped);
         return preferred != null ? preferred : raw;
     }
@@ -2670,7 +2700,7 @@ public final class JavaGenerator {
         Class<?>[] params = member.executable.getParameterTypes();
         Class<?> functional = index < params.length
                 ? sprig.compiler.sem.JavaTypes.boundFormalClass(
-                        member.executable.getGenericParameterTypes()[index], params[index], member.bindings)
+                        JvmMetadata.genericParameterTypes(member.executable)[index], params[index], member.bindings)
                 : null;
         if (functional != null && arg.type != null && arg.type.nonNull() instanceof FunctionType
                 && sprig.compiler.sem.JavaTypes.functionalMethod(functional) != null) {
@@ -2688,12 +2718,12 @@ public final class JavaGenerator {
      */
     private String javaCallableAdapter(Expr arg, sprig.compiler.sem.JvmMember member, int index) {
         Class<?> raw = member.executable.getParameterTypes()[index];
-        java.lang.reflect.Type generic = member.executable.getGenericParameterTypes()[index];
+        java.lang.reflect.Type generic = JvmMetadata.genericParameterTypes(member.executable)[index];
         // A formal erased to Object but bound through the receiver is its bound
         // interface here, as scoreBoundFormal already judged it.
         generic = sprig.compiler.sem.JavaTypes.boundFormalType(generic, member.bindings);
         raw = sprig.compiler.sem.JavaTypes.boundFormalClass(
-                member.executable.getGenericParameterTypes()[index],
+                JvmMetadata.genericParameterTypes(member.executable)[index],
                 member.executable.getParameterTypes()[index], member.bindings);
         java.lang.reflect.Method sam = sprig.compiler.sem.JavaTypes.functionalMethod(raw);
         Map<java.lang.reflect.TypeVariable<?>, Type> local =

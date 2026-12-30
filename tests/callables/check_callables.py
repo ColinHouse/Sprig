@@ -19,14 +19,16 @@ def main():
         cp=Path(tmp)/"classes";cp.mkdir()
         p=subprocess.run(["javac","--release","17","-cp",str(ROOT/"build/sprig-compiler.jar"),"-d",str(cp),str(HERE/"CallableFixture.java")],capture_output=True,text=True,errors="replace")
         expect(p.returncode==0,p.stderr)
-        for name in ("types","bridge"):
+        capabilities = run("capabilities", "--json")
+        expect(json.loads(capabilities.stdout)["lambdaMaxArity"] == 8, "callable arity metadata")
+        for name in ("types","bridge","wide"):
             p=run("run",HERE/(name+".spr"),"--classpath",cp)
             expect(p.returncode==0 and p.stdout==(HERE/(name+".out")).read_text(),p.stdout+p.stderr)
         cases={
          "wrong-parameter": ('let f: fn(Int) -> Int = fn(s: String) => 1',"SPR-TYPE-ASSIGN"),
          "wrong-result": ('let f: fn(Int) -> Int = fn(x: Int) => "bad"',"SPR-TYPE-ASSIGN"),
-         "arity-type": ('let f: fn(Int,Int,Int,Int) -> Int = fn(x: Int) => x',"SPR-TYPE-FUNCTION-ARITY"),
-         "arity-lambda": ('let f = fn(a: Int,b: Int,c: Int,d: Int) => a',"SPR-TYPE-FUNCTION-ARITY"),
+         "arity-type": ('let f: fn(Int,Int,Int,Int,Int,Int,Int,Int,Int) -> Int = fn(x: Int) => x',"SPR-TYPE-FUNCTION-ARITY"),
+         "arity-lambda": ('let f = fn(a: Int,b: Int,c: Int,d: Int,e: Int,f: Int,g: Int,h: Int,i: Int) => a',"SPR-TYPE-FUNCTION-ARITY"),
          "unit-parameter": ('let f: fn(Unit) -> Int = fn(x: Int) => x',"SPR-TYPE-UNIT"),
          "nullable-call": ('let f: (fn() -> Int)? = null\nprint(f())',"SPR-TYPE-NULLABLE"),
          "wrong-call": ('let f: fn(Int) -> Int = fn(x: Int) => x\nprint(f())',"SPR-CALL-ARITY"),

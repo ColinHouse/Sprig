@@ -57,7 +57,6 @@ public final class NameResolver {
         ModuleScope scope = new ModuleScope(module);
         module.scope = scope;
         registerBuiltins(scope);
-        declareImports(module);
         for (Decl decl : module.decls) {
             if (!(decl instanceof Decl.Func) && !(decl instanceof Decl.Conform)) {
                 declareType(module, decl);
@@ -74,6 +73,7 @@ public final class NameResolver {
             }
         }
         collectTopVars(module);
+        declareImports(module);
         declareExports(module);
         for (Decl decl : module.decls) {
             resolveDeclTypes(module, decl);
@@ -216,9 +216,9 @@ public final class NameResolver {
         if (decl instanceof Decl.Conform) {
             return; // resolved and validated by the conformance checker
         }
-        if (RESERVED_TYPE_NAMES.contains(decl.name)) {
+        if (RESERVED_TYPE_NAMES.contains(decl.name) || module.scope.functions.containsKey(decl.name)) {
             diagnostics.add(Diagnostic.error(Codes.NAME_DUPLICATE, Phase.NAME,
-                    "'" + decl.name + "' is a built-in type name", module.uri, decl.span));
+                    "'" + decl.name + "' is a built-in name", module.uri, decl.span));
             return;
         }
         Symbol existing = module.scope.types.get(decl.name);

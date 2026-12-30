@@ -22,12 +22,10 @@ by the historical design kit in `docs/history/design-kit/`.
   set is a contract. Generic methods witness by erasure; boxed
   `Short`/`Byte`/`Character` parameters are not expressible because of the
   existing interop adapters.
-- Generics accept one or more parameters (`generic K, V:`). Type arguments of
-  a generic Sprig function call, class constructor or variant case with a
-  payload are inferred from that call's arguments only: never from the
-  expected type, the assignment target or the result, so `lists.first([])`,
-  a payloadless case (`Option[Int].None`) and a parameter that no argument
-  mentions still need written `[Type]` arguments. Written arguments are all
+- Generics accept one or more parameters (`generic K, V:`). Sprig checks
+  arguments first, then uses the immediate expected result type to fill in
+  missing type parameters. With neither, write `lists.first[String]([])`
+  or `Option[Int].None`. Written arguments are all
   or none; partial type arguments are never guessed. There is no variance. A
   Java method's own type parameters are inferred only when its arguments fix
   every one of them exactly (not through a lambda, `null`, a Sprig collection
@@ -126,7 +124,7 @@ by the historical design kit in `docs/history/design-kit/`.
   adapter ignores line breaks, or be the operand of an operator. Bind the
   result (or a lambda that contains it) to a `let` first.
 - Lambdas have single-expression bodies and support arities zero through
-  three. A lambda's `throws Error` comes from its body; it cannot be written
+  eight. A lambda's `throws Error` comes from its body; it cannot be written
   on the lambda, and a lambda cannot call a function that throws a checked
   Java exception.
 - Runtime numeric failures report `SPR-RUNTIME-EXCEPTION` with the nearest
@@ -200,7 +198,7 @@ by the historical design kit in `docs/history/design-kit/`.
 
 ## Callable boundary
 
-Source function types now use `fn(A) -> R`, arities 0–3. Parameters and results
+Source function types now use `fn(A) -> R`, arities 0–8. Parameters and results
 are invariant. A callable type may declare `throws Error` and nothing else: a
 lambda that calls a function throwing `Error` has that clause, a value without
 the clause is accepted where the clause is expected (not the reverse), and a
@@ -210,7 +208,7 @@ function and call that from the lambda. A Java functional-interface
 parameter accepts a Sprig function value without a throws clause: parameters
 match exactly after the Java mapping, `void` accepts any result, and the
 compiler emits the adapter; abstract classes and generic interface methods are
-not converted. For `Fn0..Fn3`, concrete generic signatures preserve callable
+not converted. For `Fn0..Fn8`, concrete generic signatures preserve callable
 types, and so does a signature whose type arguments are type variables of the
 method or its class once they are bound (`<T> HostTask<T> start(Fn0<T>)` with
 `start[Int](work)`, or a receiver with written arguments); raw, wildcard or

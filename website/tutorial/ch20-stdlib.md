@@ -66,14 +66,14 @@ notes.txt
 
 逐行读：
 
-- `files.temp_file()` 先给一个临时文件；`files.parent(anchor)` 取它所在的目录。`parent` 的类型是 `String?`，所以先 `if parent == null: throw`，让后面的 `parent` 收窄成 `String`（第 13 章）。
-- `files.join(parent, "sprig-book-" + files.file_name(anchor))` 用路径规则把目录和名字拼起来。目录名里带上临时文件的名字，每次运行都不重样。`files.remove_file(anchor)` 把只用来取名字的小文件删掉。
-- `files.make_directory(dir)` 建出目录，然后往里写 `a.txt` 和 `notes.txt`。
+- `files.temp_directory()` 为这次运行新建一个空目录。我们往里面写两个文件。
 - `files.list(dir)` 返回**排好序的**目录快照，元素是绝对路径。打印绝对路径会带上你机器上的目录名，不可移植，所以用 `file_name` 取出最后一段：`a.txt`、`notes.txt`。
 - `files.walk(dir)` 递归列出目录下所有**文件**的绝对路径。这个目录里只有两个文件，所以又是这两行；`walk` 不列目录本身。
-- 最后删掉两个文件再数一次 `list`，得到 `0`。
+- 最后删掉两个文件再数一次 `list`，得到 `0`。 即使中途写文件出错，`finally` 也会清理临时目录。只对你能安全清空的目录使用 `remove_tree`，目录里面的符号链接只删链接本身。
 
-目录本身没有删——`@std/files` 只删文件，不删目录；它在操作系统的临时目录里，由系统清理。
+写日志时用 `files.append_utf8(path, line)` 追加文本，需要换行就自己加。`files.size(path)` 按字节计，`files.modified_millis(path)` 返回从 Unix 纪元到最后修改时间的毫秒数。对 `"logs.v2/run.txt"`，`stem` 给出 `"run"`，`extension` 给出 `"txt"`。
+
+要让工具在这个目录里运行，可以把 `process.Options(directory=dir, input="go", environment={"MODE": "test"}, timeout_ms=60000)` 作为 `process.run_with` 的第二个参数。只填需要的选项就行。`process.run` 仍然限时 30 秒。
 
 ### 故意写错：忘了写 throws
 

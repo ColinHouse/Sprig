@@ -27,10 +27,13 @@ jobs:
   # then succeed at once instead of being skipped, so every required check
   # still reports.
   changes:
-    name: Registry-only change?
+    name: Select checks and runners
     runs-on: ubuntu-latest
     outputs:
       registry_only: ${{ steps.filter.outputs.registry_only }}
+      # The Arm queue has cancelled unassigned jobs after 15 minutes. Keep
+      # Arm coverage on release tags and manual runs, use Intel for PRs/main.
+      macos_runner: ${{ (github.ref_type == 'tag' || github.event_name == 'workflow_dispatch') && 'macos-latest' || 'macos-26-intel' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -49,9 +52,10 @@ jobs:
           echo "registry_only=$registry_only" >> "$GITHUB_OUTPUT"
 
   test:
+    # The check names are branch protection contexts, independent of runner labels.
     name: ${{ matrix.os }} / JDK ${{ matrix.java }}
     needs: changes
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ needs.changes.outputs.registry_only == 'true' && 'ubuntu-latest' || matrix.os == 'macos-latest' && needs.changes.outputs.macos_runner || matrix.os }}
     strategy:
       fail-fast: false
       matrix:
@@ -161,13 +165,14 @@ jobs:
         run: ./scripts/check-docs.sh
 
   editor:
-    name: VS Code / ${{ matrix.os }} / ${{ matrix.vscode }}
-    runs-on: ${{ matrix.os }}
+    name: VS Code / ${{ matrix.os }}
+    needs: changes
+    if: needs.changes.outputs.registry_only != 'true'
+    runs-on: ${{ matrix.os == 'macos-latest' && needs.changes.outputs.macos_runner || matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
-        vscode: ['1.95.3', 'stable']
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
@@ -199,19 +204,22 @@ jobs:
       - run: npm ci
         working-directory: editors/vscode
       - run: python scripts/check-editor.py
-      - name: Test actual VS Code Extension Host
+      - name: Test both VS Code releases and workspace trust modes
         working-directory: editors/vscode
-        env:
-          VSCODE_VERSION: ${{ matrix.vscode }}
+        shell: bash
         run: |
-          if [ "${{ runner.os }}" = "Linux" ]; then
-            xvfb-run -a npm run test:host
-            SPRIG_TEST_RESTRICTED=1 xvfb-run -a npm run test:host
-          else
-            npm run test:host
-            SPRIG_TEST_RESTRICTED=1 npm run test:host
-          fi
+          prefix=()
+          if [[ "$RUNNER_OS" == Linux ]]; then prefix=(xvfb-run -a); fi
+          failed=0
+          for version in 1.95.3 stable; do
+            echo "::group::VS Code $version"
+            export VSCODE_VERSION="$version"
+            "${prefix[@]}" npm run test:host || failed=1
+            SPRIG_TEST_RESTRICTED=1 "${prefix[@]}" npm run test:host || failed=1
+            echo "::endgroup::"
+          done
+          exit "$failed"
       - uses: actions/upload-artifact@v6
         with:
-          name: sprig-vscode-${{ matrix.os }}-${{ matrix.vscode }}
+          name: sprig-vscode-${{ matrix.os }}
           path: editors/vscode/dist/*.vsix

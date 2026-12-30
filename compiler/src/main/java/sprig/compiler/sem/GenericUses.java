@@ -45,6 +45,24 @@ final class GenericUses {
     private record ParameterUse(Type type, Module module, Span span) {
     }
 
+    // A recursive call can permute parameters, or wrap one more List around
+    // them forever. Validation observes the outer type and nullability of each
+    // slot. Use those for cycle detection and the full arguments for caching.
+    record Validation(Decl decl, List<?> slots) {
+        static Validation of(Decl decl, List<Type> args) {
+            return new Validation(decl, args.stream().map(type -> {
+                Type base = type.nonNull();
+                Object head = base instanceof sprig.compiler.types.ClassType c ? c.decl
+                        : base instanceof sprig.compiler.types.JavaType j ? j.clazz
+                        : base instanceof sprig.compiler.types.VariantType v ? v.decl
+                        : base instanceof sprig.compiler.types.ListType l ? List.of(l.getClass(), l.mutable)
+                        : base instanceof sprig.compiler.types.MapType m ? List.of(m.getClass(), m.mutable)
+                        : base instanceof FunctionType ? FunctionType.class : base;
+                return List.of(head, type.isNullable());
+            }).toList());
+        }
+    }
+
     private record Instance(Decl decl, List<Type> args) {
     }
 
@@ -134,16 +152,16 @@ final class GenericUses {
     /**
      * What the declaration's body infers, with the type arguments substituted.
      * A use inside it is validated like a written one (the use argument says
-     * where it is), and its own body is explored the same way. A declaration
-     * already on the path is not entered again, which ends recursion, also a
-     * recursion that grows its type arguments.
+     * where it is), and its own body is explored the same way. The active argument
+     * shapes end recursion without cutting off a change of key type.
      */
     private void explore(TypeRefResolver resolver, Decl decl, List<Type> args, Use at,
-                         Set<Instance> seen, Set<Decl> path, List<Diagnostic> out) {
-        if (path.contains(decl) || !seen.add(new Instance(decl, args))) {
+                         Set<Instance> seen, Set<Validation> path, List<Diagnostic> out) {
+        Validation step = Validation.of(decl, args);
+        if (path.contains(step) || !seen.add(new Instance(decl, args))) {
             return;
         }
-        path.add(decl);
+        path.add(step);
         try {
             if (at != null) {
                 out.addAll(resolver.argumentErrors(at.module(), decl, args, at.span()));
@@ -174,7 +192,7 @@ final class GenericUses {
                 explore(resolver, use.target(), substituted, use, seen, path, out);
             }
         } finally {
-            path.remove(decl);
+            path.remove(step);
         }
     }
 

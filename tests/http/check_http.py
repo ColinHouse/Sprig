@@ -43,6 +43,12 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/unicode":
             self.reply(200, "雪✓".encode("utf-8"), [("Content-Type", "text/plain; charset=utf-8")])
+        elif self.path.startswith("/query?"):
+            self.reply(200, self.path.encode("ascii"))
+        elif self.path == "/loop":
+            self.reply(303, b"", [("Location", "loop")])
+        elif self.path == "/origin":
+            self.reply(301, b"", [("Location", self.server.other + "/request-header")])
         elif self.path == "/status":
             self.reply(418, b"still a response")
         elif self.path == "/headers":
@@ -64,6 +70,12 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         length = int(self.headers.get("Content-Length", "0"))
         body = self.rfile.read(length)
+        if self.path == "/keep":
+            return self.reply(307, b"", [("Location", "post")])
+        if self.path == "/change":
+            return self.reply(303, b"", [("Location", "/unicode")])
+        if self.path == "/external":
+            return self.reply(308, b"", [("Location", self.server.other + "/post")])
         self.reply(200, body, [("X-Echo", self.headers.get("X-Request", "missing"))])
 
     def do_PATCH(self):
@@ -104,6 +116,39 @@ print("empty=" + empty.body)
 let redirect = http.get(base + "/redirect", [], 2000)
 print(redirect.status == 302)
 print(redirect.body)
+assert(repeated_response.header("X-RePeAt") == "one")
+assert(repeated_response.header("missing") == null)
+assert(http.encode_component("a Z&=+%雪/_.~-") == "a%20Z%26%3D%2B%25%E9%9B%AA%2F_.~-")
+let queries = [http.Query(name="a+b", value=" &=%雪"), http.Query(name="a+b", value="")]
+let encoded = http.with_query(base + "/query?first=1#here", queries)
+let target = "/query?first=1&a%2Bb=%20%26%3D%25%E9%9B%AA&a%2Bb="
+assert(encoded == base + target + "#here")
+assert(http.get(encoded, [], 2000).body == target)
+assert(http.with_query(base, []) == base)
+assert(http.with_query(base + "/#", [http.Query(name="id", value="42")]) == base + "/?id=42#")
+func follow(path: String, hops: Int) -> String throws Error:
+    return http.send(http.Request(method="GET", url=base + path, headers=custom_headers, body=null, timeout_ms=2000, max_redirects=hops)).body
+func submit(path: String) -> String throws Error:
+    return http.send(http.Request(method="POST", url=base + path, headers=custom_headers, body="text", timeout_ms=2000, max_redirects=1)).body
+assert(follow("/redirect", 1) == "雪✓")
+assert(follow("/origin", 1) == "missing")
+assert(submit("/keep") == "text")
+assert(submit("/change") == "雪✓")
+try:
+    submit("/external")
+    assert(false)
+catch problem: Error:
+    assert(problem.message.contains("origin"))
+try:
+    follow("/loop", 2)
+    assert(false)
+catch problem: Error:
+    assert(problem.message.contains("limit"))
+try:
+    follow("/redirect", -1)
+    assert(false)
+catch problem: Error:
+    assert(problem.message.contains("max_redirects"))
 let patched = http.send(http.Request(method="PATCH", url=base + "/custom", headers=[], body=null, timeout_ms=2000))
 print(patched.status == 200)
 print(patched.body)
@@ -170,6 +215,10 @@ def run(cwd, *args):
 
 def main():
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    other = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server.other = f"http://127.0.0.1:{other.server_port}"
+    second = threading.Thread(target=other.serve_forever, daemon=True)
+    second.start()
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     with socket.socket() as probe:
@@ -201,8 +250,16 @@ def main():
             response = next(d for d in api["declarations"] if d["name"] == "Response")
             status_type = next(f["type"] for f in response["fields"] if f["name"] == "status")
             assert status_type == "Int", status_type
-            print("http: 24 local loopback assertions passed through a real Sprig consumer")
+            probe = ROOT / "tests/http/RedirectTest.java"
+            classes = ROOT / "build/classes"
+            subprocess.run(["javac", "-cp", classes, "-d", project, probe], check=True)
+            subprocess.run(["java", "-cp", os.pathsep.join(map(str, (project, classes))),
+                            "sprig.runtime.http.RedirectTest"], check=True)
+            print("http: local loopback and redirect policy passed")
     finally:
+        other.shutdown()
+        other.server_close()
+        second.join(timeout=2)
         server.shutdown()
         server.server_close()
         thread.join(timeout=2)

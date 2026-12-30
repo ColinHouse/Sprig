@@ -27,7 +27,7 @@
 - 它被赋给 `double`。从此 `double` 和普通变量一样，可以存、可以传。
 - `double(21)` 像调用普通函数一样调用它，打印 `42`。
 
-参数个数可以是 0 到 3 个：
+参数个数可以是 0 到 8 个：
 
 ```sprig
 let greet = fn() => "hi"
@@ -135,7 +135,7 @@ SPR-TYPE-NOT-CALLABLE [TYPE] main.spr:1:9: print as a value needs the parameter 
 另外两条相关限制，见到不用惊讶：Java 方法和内置方法（`names.add`、`text.length`）也不能这样摘下来，写 lambda；报错是 `SPR-TYPE-NOT-CALLABLE`，提示里写着 `Built-in method 'length' is not a value`。
 
 ::: tip 学过其他语言？
-`fn(n: Int) => n * 2` 对应 Python 的 `lambda n: n * 2`、JS 的 `n => n * 2`，但 Sprig 要求参数写类型；别的语言里那种多行 lambda 不存在，编译器叫它 block lambda，明确不支持。函数类型 `fn(Int) -> Int` 类似 Java 的 `Function<Integer, Integer>`，但最多 3 个参数，而且类型写在签名上，不靠泛型参数堆出来。
+`fn(n: Int) => n * 2` 对应 Python 的 `lambda n: n * 2`、JS 的 `n => n * 2`，但 Sprig 要求参数写类型；别的语言里那种多行 lambda 不存在，编译器叫它 block lambda，明确不支持。函数类型 `fn(Int) -> Int` 类似 Java 的 `Function<Integer, Integer>`，但最多 8 个参数，而且类型写在签名上，不靠泛型参数堆出来。
 :::
 
 ## 15.4 lambda 体里的 if 表达式
@@ -293,7 +293,7 @@ false
 
 ## 15.9 本章小结
 
-- `fn(参数: 类型) => 表达式` 造一个函数值；类型写成 `fn(T) -> R`，参数 0 到 3 个。
+- `fn(参数: 类型) => 表达式` 造一个函数值；类型写成 `fn(T) -> R`，参数 0 到 8 个。
 - 函数值能存进 `let`、当参数、当返回值；具名函数、模块函数和方法不加括号就是值；`print` 只在参数类型已知的位置是值；函数值不能用 `==` 比较。
 - lambda 的 `=>` 后面是一个表达式；多行 if 表达式要先绑到 `let`。
 - 捕获：能读外面的 `let` 和参数，不能读函数里的 `var`；顶层 `var` 是模块状态，读到的是当前值。

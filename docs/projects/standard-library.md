@@ -14,9 +14,8 @@ rejected. There are no implicit imports or new grammar forms. Standalone files
 use their installed SDK directly. `@std` is part of that SDK and is not a
 manifest dependency or an independently pinned project-lock entry. Schema-5
 locks contain neither `stdlib-version` nor `stdlib-sha256`; changing installed
-std bytes alone does not stale a project lock. Consumers do check the recorded
-compiler version, so moving to a different compiler version requires explicit
-`sprig resolve`. There is no independent stdlib version selection or
+std bytes alone does not stale a project lock. A lock from an older compiler with the same schema remains usable.
+An older SDK rejects a lock from a newer compiler. There is no independent stdlib version selection or
 compatibility promise. Release ZIP checksums and archive smoke tests validate
 the published SDK distribution; a project lock does not attest the installed
 SDK's exact bytes. See the
@@ -28,8 +27,8 @@ directory, with or without a project.
 
 | Module | Public operations |
 |---|---|
-| `files` | `read_utf8`, `read_lines`, `write_utf8`, `walk`, `exists`, `is_file`, `is_directory`, `list`, `make_directory`, `join`, `normalize`, `file_name`, `parent`, `absolute`, `copy_file`, `move`, `remove_file`, `atomic_write_utf8`, `temp_file` |
-| `process` | `arguments() -> List[String]`, bounds-checked `argument(Int)`, `environment(String) -> String?`; `exit(Int)`, `print_error(String)`; `run(List[String]) -> ProcessResult throws Error`; `read_line() -> String?`, `read_lines() -> List[String]`, `read_all() -> String` |
+| `files` | `read_utf8`, `read_lines`, `write_utf8`, `walk`, `exists`, `is_file`, `is_directory`, `list`, `make_directory`, `join`, `normalize`, `file_name`, `parent`, `absolute`, `copy_file`, `move`, `remove_file`, `atomic_write_utf8`, `temp_file`, `append_utf8`, `temp_directory`, `remove_tree`, `size`, `modified_millis`, `extension`, `stem` |
+| `process` | `arguments() -> List[String]`, bounds-checked `argument(Int)`, `environment(String) -> String?`; `exit(Int)`, `print_error(String)`; `run(List[String]) -> ProcessResult throws Error`, `run_with(List[String], Options) -> ProcessResult throws Error`; `read_line() -> String?`, `read_lines() -> List[String]`, `read_all() -> String` |
 | `text` | `join`, `lines`, literal `split`, `trim`, `starts_with`, `ends_with`, `strip_prefix`, `strip_suffix`, `pad_left`, `pad_right`, `is_ascii_digit`, `is_ascii_letter`, `escape_html`; `fixed(Float, Int) -> String` |
 | `math` | `abs`, `min`, `max`, `sign`; `clamp`, `floor_div` and `isqrt` declare checked `Error` for invalid arguments |
 | `lists` | `sorted`, `sort_by`, `group_by` returning `List[Group[K, T]]`, `fold`, `find`, `any`, `all`, `count`, `sum`, `sum_by`, `max`, `min`, `max_by`, `min_by`; `first`, `last`, `take`, `drop`, `reversed`, `distinct`, `index_of`, `enumerate` returning `List[Indexed[T]]`, `zip` returning `List[Pair[A, B]]`; `flat_map`, `flatten`, `filter_map`, `compact` |
@@ -76,6 +75,25 @@ and returns a `ProcessResult` with `exit_code`, `stdout` and `stderr`. A
 nonzero status is an ordinary value; a missing executable or a child that
 runs longer than 30 seconds is an `Error`. `test.run_process` is the same
 function under its earlier name.
+
+Use `process.run_with(command, process.Options(directory="build", environment={"MODE": "test"}, input="go", timeout_ms=120000))`
+when you need a different working directory, extra environment variables,
+UTF-8 input (no added newline) or a different positive time limit. All four
+settings are optional. The child inherits the parent environment with any
+keys you supply replaced. `run(command)` uses `Options()`.
+
+`files.append_utf8(path, text)` creates a missing file and appends exactly the
+text you give it. `size(path)` counts bytes. `modified_millis(path)` is the
+last modification time in milliseconds since 1970-01-01 UTC. `extension` and
+`stem` split only the last name, so `dir.v2/a.tar.gz` gives `gz` and `a.tar`.
+A leading dot belongs to the name. A missing suffix gives `""`.
+
+`files.temp_directory()` creates a directory you can remove in a `finally`
+block with `files.remove_tree(dir)`. Use it only for trees you control.
+Removal can fail partway through. Links inside the directory are removed as
+leaves. The supplied path must name a directory and contain no links or `..`.
+A blank path, a filesystem root, the working directory and its ancestors are
+refused. Keep the tree free of concurrent writes during removal.
 
 `equal_int(actual, expected, what)`, `equal_bool` and `equal_text` do nothing
 when the two values are equal. Otherwise they throw an `Error` whose message
