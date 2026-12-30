@@ -81,26 +81,27 @@ through `main`, and not at their Java defaults (`null`, `0`, `false`).
   unchecked failure, a Sprig `Error` among them, arrives as it is; a checked
   Java exception, which a top-level statement may leave uncaught, arrives as
   the cause of an `IllegalStateException` that names the module. The statements
-  are not run again, and the bindings they did not reach stay without a value:
-  treat the failure as fatal, as `sprig run` does.
-- **Threads.** The statements run on the thread that makes the first call, and
-  once, also when several threads make their first call at the same time. A
-  call from another thread that arrives while they are still running does not
-  wait for them and can find a binding that has no value yet. Make the first
-  call before other threads use the code; a framework's initializer, such as a
-  Fabric `ModInitializer`, is that place. A call that arrives after they have
-  finished finds every binding, whichever thread makes it: the generated code
-  records the end of the statements in a `volatile` field, written after the
-  last of them, and the check at the start of a function reads that field.
+  never run again. Waiting and later callers get `SprigInitializationError`
+  with the module name and the original cause.
+- **Threads.** The first caller runs the statements. Other independent callers
+  wait until the last statement completes or one fails. Publication uses a
+  volatile write. Reentrant calls, tasks submitted through `@std/concurrent`,
+  callbacks adapted from Sprig functions to Java functional interfaces and
+  `sprig-web` handlers inherit the active module starts. These calls can use
+  bindings already initialized. Reading one too soon raises
+  `SprigInitializationError`.
+- **Avoid a circular wait.** If a Java library starts an unrelated thread
+  which calls into this module, do not join that thread in a top-level
+  statement. It waits for the same statement to finish. Start such work
+  from a function after module initialization.
 - **A binding read as a Java field.** `$M_store.names` read from Java before
   any call is still `null`: reading a field cannot start the module. Read
   top-level state through a function.
 - **Cost.** Only a module that has a top-level statement, or imports a module
   that has one, carries the check: at the start of its functions and of the
-  constructors of its classes with methods. In a program started through `main`
-  the check is a constant, and the JIT removes it. Under a Java host it is a
-  read of the `volatile` field, and a constant only for a module whose
-  statements had finished before one of its functions was first entered.
+  constructors of its classes with methods. When a module has finished
+  before its first entry, the JIT can drop the check. Otherwise each call
+  reads the volatile state.
 
 `tests/java_callers/check_java_callers.py` runs Java drivers against generated
 classes for each of these rules.

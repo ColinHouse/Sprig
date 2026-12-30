@@ -8,6 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import sprig.runtime.Fn1;
+import sprig.runtime.ModuleStart;
 import sprig.runtime.SprigError;
 
 /** JDK transport/lifetime boundary. No routing, JSON or OpenAPI policy. */
@@ -49,7 +50,12 @@ public final class HostServer {
         // One request at a time keeps the first synchronous library's mutable routes/database state explicit.
         executor = Executors.newSingleThreadExecutor();
         server.setExecutor(executor);
-        server.createContext("/", exchange -> handle(exchange, maxBodyBytes, handler));
+        ModuleStart.Context context = ModuleStart.current();
+        server.createContext("/", exchange -> {
+            try (var ignored = context.enter()) {
+                handle(exchange, maxBodyBytes, handler);
+            }
+        });
         server.start();
     }
     private static void handle(HttpExchange exchange, long maxBodyBytes, Fn1<HostRequest, HostResponse> handler) throws IOException {

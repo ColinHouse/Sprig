@@ -816,11 +816,8 @@ public final class JavaGenerator {
         w.line("private " + moduleClassNames.get(module) + "() {");
         w.line("}");
         if (initializes(module)) {
-            w.line("// The start of this module: 0 before $init() is first called, 1 while the top-level");
-            w.line("// statements run, and for good when one of them throws, 2 once they have finished.");
-            w.line("// The field is volatile and 2 is written after the last statement, so a thread that");
-            w.line("// reads 2 sees every top-level binding.");
-            w.line("private static volatile int $state;");
+            w.line("private static final " + runtime + ".ModuleStart $start = new "
+                    + runtime + ".ModuleStart(" + quote(module.name) + ");");
         } else {
             w.line("private static boolean $initialized;");
         }
@@ -831,7 +828,7 @@ public final class JavaGenerator {
                 w.map(varDecl.span);
                 w.line((varDecl.modulePrivate ? "static " : "public static ") + javaType(varDecl.symbol.type) + " " + mangle(varDecl.name) + ";");
                 if (guardedBindings.contains(varDecl.symbol)) {
-                    w.line("static boolean " + readyFlagName(varDecl.symbol) + ";");
+                    w.line("static volatile boolean " + readyFlagName(varDecl.symbol) + ";");
                 }
             }
         }
@@ -846,25 +843,7 @@ public final class JavaGenerator {
         w.map(module.topStatements.isEmpty() ? null : module.topStatements.get(0).span);
         w.open("public static void $init() throws java.lang.Exception");
         if (initializes(module)) {
-            // The first calls of two Java threads may come at the same time: the
-            // claim is made under a lock, so one of them runs the statements. A
-            // thread that finds the module claimed does not wait for them. It
-            // cannot be told from a task the statements start and wait for, which
-            // calls the module's functions while they run; nor from the thread
-            // that runs them, which calls those functions too.
-            w.open("synchronized (" + moduleClassNames.get(module) + ".class)");
-            w.line("if ($state != 0) {");
-            w.line("    return;");
-            w.line("}");
-            w.line("$state = 1;");
-            w.close();
-            // Last, and only when no statement threw: this write is what publishes
-            // the bindings to the threads that did not run the statements. The
-            // statements are in a method of their own because they may be unable
-            // to end normally (a throw, a loop without an exit), and javac rejects
-            // a statement that follows such code in the same method.
-            w.line("$run();");
-            w.line("$state = 2;");
+            w.line("$start.run(" + moduleClassNames.get(module) + "::$run);");
             w.close();
             w.blank();
             w.line("// What $init() runs: the statements of the imports, then this module's.");
@@ -906,7 +885,6 @@ public final class JavaGenerator {
         w.blank();
         w.open("public static void main(java.lang.String[] args)");
         w.open("try");
-        w.line(runtime + ".SprigRuntime.startProgram();");
         w.line(runtime + ".host.HostSystem.setArguments(args);");
         w.line("sprigMain();");
         w.line(runtime + ".SprigRuntime.endProgram();");
@@ -969,20 +947,15 @@ public final class JavaGenerator {
         w.line("// methods, begins here. Java code may call them without having run $init(): the");
         w.line("// top-level statements then run first, as they do when the module is imported.");
         w.open("static void $ensureInit()");
-        w.open("if (!$Started.BEFORE_FIRST_ENTRY && $state == 0)");
+        w.open("if (!$Started.BEFORE_FIRST_ENTRY && !$start.ready())");
         w.line("$initOnEntry();");
         w.close();
         w.close();
         w.blank();
-        w.line("// Whether the module had started, for every thread, when the first function or");
-        w.line("// constructor was entered. It had when the statements had finished: a thread that");
-        w.line("// reads this constant has seen what the thread that computed it had seen. It also");
-        w.line("// had when they were running in a program started through main, which has no");
-        w.line("// thread that the program did not start. The JIT then drops the check; otherwise");
-        w.line("// the check reads $state on each entry, and a thread that reads 2 sees the bindings.");
+        // Only fold the check once every thread would see the published values.
+        // Even a generated main can have independent callers while it runs.
         w.open("private static final class $Started");
-        w.line("static final boolean BEFORE_FIRST_ENTRY = $state == 2 || $state == 1 && "
-                + runtime + ".SprigRuntime.startedByMain();");
+        w.line("static final boolean BEFORE_FIRST_ENTRY = $start.ready();");
         w.close();
         w.blank();
         w.line("// What the statements throw reaches the caller: an unchecked failure as it is, a");
@@ -2983,9 +2956,11 @@ public final class JavaGenerator {
             invoke = runtime + ".NumericOps.toInt32Exact(" + invoke + ")";
         }
         String body = sam.getReturnType() == void.class ? "{ " + invoke + "; }" : "{ return " + invoke + "; }";
-        return runtime + ".SprigRuntime.<" + boxedJavaType(arg.type.nonNull()) + ", "
-                + javaSourceType(generic, member.bindings) + ">bind(" + emitExpr(arg) + ", " + callback + " -> "
-                + params + " -> " + body + ")";
+        String context = freshTemp("context");
+        return runtime + ".ModuleStart.<" + boxedJavaType(arg.type.nonNull()) + ", "
+                + javaSourceType(generic, member.bindings) + ">adapt(" + emitExpr(arg) + ", (" + callback + ", "
+                + context + ") -> " + params + " -> { try (var " + freshTemp("scope") + " = "
+                + context + ".enter()) " + body + " })";
     }
 
     /** Java source spelling of a reflected type with the given variable bindings. */
