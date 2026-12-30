@@ -133,6 +133,7 @@
     },
     "tests/csv/check_csv.py": {},
     "tests/project_package/check_project_package.py": {},
+    "tests/debug/check_debug.py": {},
     "tests/java_callers/check_java_callers.py": {},
     "tests/support/check_json_output.py": {}
   },
@@ -160,6 +161,17 @@
     "tests/support/check_batch.py"
   ],
   "map": [
+    {
+      "paths": [
+        "tests/debug/**",
+        "compiler/src/main/java/sprig/compiler/jvm/**",
+        "compiler/src/main/java/sprig/compiler/gen/**",
+        "compiler/src/main/java/sprig/compiler/cli/JavacCache.java"
+      ],
+      "gates": [
+        "tests/debug/check_debug.py"
+      ]
+    },
     {
       "paths": [
         "grammar/**",

@@ -67,9 +67,11 @@ by the historical design kit in `docs/history/design-kit/`.
   explicit OpenAPI metadata (`sprig-web`) and SQLite access (`sprig-sqlite`).
   Concurrency is the bundled `@std/concurrent.spr`: structured scopes over JDK 21
   virtual threads, pools, channels, counters, locks and latches; there is no
-  async/await syntax by design, no `then` on a task, no scope deadline, no
-  streaming HTTP and no hosted central package registry. The ecosystem remains intentionally small and experimental.
-  Debugger integration and incremental compilation are absent. `sprig lsp`
+  async/await syntax by design, no `then` on a task and no scope deadline.
+  HTTP supports buffered bodies, line streams and server-sent events.
+  There is no hosted central package registry or incremental compilation.
+  Generated classes carry [Sprig source lines](../tooling/testing.md#debug-a-compiled-program)
+  for JSR-45 debuggers. `sprig lsp`
   serves diagnostics, hover, navigation, completion, formatting, project
   rename and quick fixes over the Language Server Protocol. It re-checks the
   whole program on each change, limits rename to one project and has

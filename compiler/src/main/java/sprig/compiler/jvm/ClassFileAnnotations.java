@@ -136,24 +136,7 @@ final class ClassFileAnnotations {
             in.readUnsignedShort(); // major
             int poolCount = in.readUnsignedShort();
             utf8 = new String[poolCount];
-            for (int i = 1; i < poolCount; i++) {
-                int tag = in.readUnsignedByte();
-                switch (tag) {
-                    case 1 -> utf8[i] = in.readUTF();
-                    case 3, 4 -> in.readInt();
-                    case 5, 6 -> {
-                        in.readLong();
-                        i++; // takes two entries
-                    }
-                    case 7, 8, 16, 19, 20 -> in.readUnsignedShort();
-                    case 9, 10, 11, 12, 17, 18 -> in.readInt();
-                    case 15 -> {
-                        in.readUnsignedByte();
-                        in.readUnsignedShort();
-                    }
-                    default -> throw new IOException("unknown constant pool tag " + tag);
-                }
-            }
+            ClassFilePool.read(in, poolCount, utf8);
             in.readUnsignedShort(); // access flags
             in.readUnsignedShort(); // this class
             in.readUnsignedShort(); // super class

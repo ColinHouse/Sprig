@@ -51,6 +51,13 @@ def main():
         result=invoke('fmt',path)
         assert result.returncode==0 and path.read_text()==named_canonical, repr(path.read_text())+result.stdout+result.stderr
         assert invoke('fmt','--check',path).returncode==0
+        # A parameter default still has spaces around '=', including when a
+        # nested constructor takes a named field or the type ends in ')'.
+        path.write_text('func show(p:P=P(x = -1),f:(fn(Int)->Int)?=null)->Unit:\n    print(p)\n')
+        defaults = 'func show(p: P = P(x=-1), f: (fn(Int) -> Int)? = null) -> Unit:\n    print(p)\n'
+        result=invoke('fmt',path)
+        assert result.returncode==0 and path.read_text()==defaults, repr(path.read_text())+result.stdout+result.stderr
+        assert invoke('fmt','--check',path).returncode==0
         # A line continued inside delimiters that starts with + or - after an operand
         # keeps the binary operator's spaces; after a comma or an opening bracket the
         # sign is unary. A comment line in between does not change that.

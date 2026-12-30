@@ -154,7 +154,7 @@ class EventWriter:
 
     # Flushes one complete event. Newlines in data start new data lines.
     # Invalid event names or ids, a closed connection or use off the writer thread throw Error.
-    func send(data: String, event: String?=null, id: String?=null) -> Unit throws Error:
+    func send(data: String, event: String? = null, id: String? = null) -> Unit throws Error:
         var name = ""
         var value = ""
         if event != null:
@@ -169,7 +169,7 @@ func sse(write: fn(EventWriter) -> Unit throws Error) -> Response:
     return Response(status=200, body="", stream=write, content_type="text/event-stream; charset=utf-8", headers=[Header(name="Cache-Control", value="no-cache")])
 
 # A buffered binary response. The transport sends the supplied bytes unchanged.
-func binary(data: Bytes, status: Int=200, content_type: String="application/octet-stream") -> Response:
+func binary(data: Bytes, status: Int = 200, content_type: String = "application/octet-stream") -> Response:
     return Response(status=status, body="", data=data, content_type=content_type)
 
 # A text/plain; charset=utf-8 response with no extra headers.

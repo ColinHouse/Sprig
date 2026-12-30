@@ -139,7 +139,7 @@ enum Next:
 # Calls on_headers once if supplied, then on_line for each UTF-8 line without
 # its delimiter. Stops at EOF or Next.Stop. Always closes, including on Error.
 # Timeout, invalid UTF-8 and lines longer than max_line_bytes throw Error.
-func stream_lines(request: Request, on_line: fn(String) -> Next throws Error, on_headers: (fn(ResponseMeta) -> Next throws Error)?=null, max_line_bytes: Int=1048576) -> ResponseMeta throws Error:
+func stream_lines(request: Request, on_line: fn(String) -> Next throws Error, on_headers: (fn(ResponseMeta) -> Next throws Error)? = null, max_line_bytes: Int = 1048576) -> ResponseMeta throws Error:
     let has_body = request.body != null or request.body_bytes != null
     let reader = HostHttp.open(request.method, request.url, header_pairs(request), has_body, payload(request), request.timeout_ms, request.max_redirects, request.connect_timeout_ms, request.idle_timeout_ms, max_line_bytes)
     try:
@@ -217,7 +217,7 @@ priv class Frames:
 # Calls on_event at each blank line following data. Comments and incomplete
 # final frames are ignored. A callback or transport Error closes the stream.
 # max_event_bytes bounds each line and the field lines of one frame.
-func stream_events(request: Request, on_event: fn(SseEvent) -> Next throws Error, on_headers: (fn(ResponseMeta) -> Next throws Error)?=null, max_event_bytes: Int=1048576) -> ResponseMeta throws Error:
+func stream_events(request: Request, on_event: fn(SseEvent) -> Next throws Error, on_headers: (fn(ResponseMeta) -> Next throws Error)? = null, max_event_bytes: Int = 1048576) -> ResponseMeta throws Error:
     let frames = Frames(emit=on_event, limit=max_event_bytes)
     return stream_lines(request, frames.accept, on_headers, max_event_bytes)
 

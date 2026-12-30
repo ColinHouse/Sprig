@@ -25,7 +25,7 @@ func binary_schema() -> jsonlib.Value:
 func media(schema: jsonlib.Value, content_type: String) -> jsonlib.Value:
     return jsonlib.Value.Object(members=[jsonlib.Member(key=content_type, value=jsonlib.Value.Object(members=[jsonlib.Member(key="schema", value=schema)]))])
 
-func request_body(schema: jsonlib.Value, content_type: String="application/json") -> jsonlib.Value:
+func request_body(schema: jsonlib.Value, content_type: String = "application/json") -> jsonlib.Value:
     return jsonlib.Value.Object(members=[jsonlib.Member(key="required", value=jsonlib.Value.Boolean(value=true)), jsonlib.Member(key="content", value=media(schema, content_type))])
 
 func response(description: String, schema: jsonlib.Value?, content_type: String) -> jsonlib.Value:

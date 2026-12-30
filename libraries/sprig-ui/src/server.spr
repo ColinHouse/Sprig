@@ -122,7 +122,7 @@ generic Model, Message:
 
         # Listen on 127.0.0.1. Port zero asks the OS for an unused port.
         # Returns the bound port. Call stop() when you finish.
-        func start(port: Int=0) -> Int throws Error:
+        func start(port: Int = 0) -> Int throws Error:
             if listener != null:
                 throw Error("UI is already running")
             let app = web.App(title=title, serve_docs=false, max_body_bytes=max_body_bytes)

@@ -16,7 +16,7 @@ func elapsed(ticks: Int?) -> String:
     let whole = ticks.divTrunc(10)
     return "" + whole.divTrunc(60) + "m " + text.pad_left("" + (whole % 60), 2, "0") + "s"
 
-func change(now: Int, before: Int?, compact: Bool=false) -> ui.Node:
+func change(now: Int, before: Int?, compact: Bool = false) -> ui.Node:
     if before == null:
         return ui.text("—", "delta muted", "No matching gate in the baseline")
     let diff = now - before

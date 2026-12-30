@@ -201,6 +201,26 @@ The expectation schema accepts only root `codes` (a nonempty array of unique
 `SPR-*` strings) and optional bare `exact = true` or `false`. Missing or
 malformed expectations are runner errors.
 
+## Debug a compiled program
+
+```sh
+sprig build --json -d out main.spr
+```
+
+Use the `classes` directory and `mainClass` from that output when you launch
+the program in a JVM debugger. Add your dependency JARs to its classpath.
+If your debugger supports JSR-45, choose the `Sprig` stratum and add the
+directory containing `main.spr` to the source path. Set a breakpoint on
+an executable statement. The debugger can still show the generated Java
+by switching to the `Java` stratum.
+
+The compiler writes file names and line numbers, without the absolute path
+of your checkout. With two files of the same name, select the class that
+belongs to the right module. Some generated code, such as a class
+initializer, has no Sprig line. `build --emit-java-only` leaves compilation
+to you, so those sources do not contain the class-file mapping. The
+VS Code extension does not install a debugger.
+
 ## Output and exit status
 
 Human output prints one `PASS` or `FAIL` line per file and a summary. Failures

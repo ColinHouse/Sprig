@@ -10,7 +10,8 @@ Both commands accept `--json`, using the standard diagnostic envelope plus
 The formatter uses four spaces per block, one space around binary operators
 and assignments, commas followed by a space, and no spaces inside delimiters.
 Named arguments are written without spaces around `=`, like Python keyword
-arguments: `Hero(name="Ada", health=80)`. Inline comments
+arguments: `Hero(name="Ada", health=80)`. A default parameter keeps spaces,
+including around a constructor call such as `hero: Hero = Hero(name="Ada")`. Inline comments
 are separated by two spaces; standalone comments retain their physical order
 and indentation relative to the surrounding block. Repeated blank lines are
 reduced to one. Strings and numeric literal spellings are preserved exactly.

@@ -19,6 +19,7 @@ import java.util.TreeMap;
 import java.util.stream.Stream;
 import sprig.compiler.gen.JavaGenerator;
 import sprig.compiler.jvm.JvmClasspath;
+import sprig.compiler.jvm.SourceMaps;
 import sprig.compiler.tooling.Catalog;
 
 /**
@@ -29,7 +30,7 @@ import sprig.compiler.tooling.Catalog;
  * are executed.
  *
  * <p>The key is a SHA-256 over everything javac sees: the compiler version,
- * every generated Java file by name and text, the digest of the runtime
+ * every generated Java file by name, text and debug line map, the digest of the runtime
  * sources (see {@link RuntimeClasses}), the classpath entries (path, size and
  * modification time and contents, including every file under a directory) and the Java
  * version. An entry is written next to the key under
@@ -76,6 +77,8 @@ public final class JavacCache {
             for (Map.Entry<String, String> entry : new TreeMap<>(output.sources).entrySet()) {
                 feed(digest, "source " + entry.getKey());
                 feed(digest, entry.getValue());
+                feed(digest, SourceMaps.text(Path.of(entry.getKey()), output.uris.get(entry.getKey()),
+                        output.lineMaps.get(entry.getKey())));
             }
             feed(digest, "runtime " + runtimeDigest);
             feed(digest, "classpath " + classpathKey);
