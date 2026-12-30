@@ -110,7 +110,7 @@ func chart(run: logs.Run) -> ui.Node:
         ticks.append(ui.text("" + (ceiling * (4 - step)).divTrunc(4) + "s"))
     var caption = "Gate durations"
     if run.gates.size() > count:
-        caption = "Slowest " + count + " gates"
+        caption = "Slowest gates"
     return ui.stack([
         ui.row([ui.text(caption), ui.text("Gate duration", "legend")], "chart-title"),
         ui.row([ui.stack(ticks, "axis"), ui.row(bars, "bars")], "plot")

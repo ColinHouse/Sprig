@@ -136,6 +136,12 @@ def board(project):
         send("Open log", {"log": "== x == ok (1.0s)\n== x == FAIL (1.1s)"})
         assert "more than once" in html and "file with spaces" in html
 
+        # Narrow screens show four bars and wide screens at most eighteen.
+        # The chart label must be true at both sizes, and the table keeps all rows.
+        send("Open log", {"log": "".join(f"== Gate {i} == ok ({i}.0s)\n" for i in range(1, 22))})
+        assert "Slowest gates" in html and "All 21" in html
+        assert html.count('class="ui-stack bar"') == 18 and "Gate 1</span>" in html
+
 
 def main():
     with tempfile.TemporaryDirectory(prefix="sprig ui ") as folder:

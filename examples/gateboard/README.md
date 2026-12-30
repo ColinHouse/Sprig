@@ -25,7 +25,8 @@ can also start with both logs, current first, from this directory.
 
 - The delta is the current duration minus the earlier duration for the same
   gate name. A dash means the comparison is missing. **Slower** shows positive
-  deltas. Each bar in the chart represents a gate, ranked by duration.
+  deltas. The chart shows up to 18 of the slowest gates, or four on a narrow
+  screen. The table below it includes every timed gate that matches your filter.
 - The runner prints a time for each suite and each failed per-file check.
   Passing per-file checks count toward **Passed**, but have no individual
   timing, so they do not get a row. Parallel tasks overlap. The wall time
