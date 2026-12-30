@@ -59,6 +59,7 @@
     "book/ch04_functions.spr",
     "book/ch04_main.spr",
     "book/ch04_methods.spr",
+    "book/ch04_text_block.spr",
     "book/ch05_ex_grade.spr",
     "book/ch05_ex_if_expr.spr",
     "book/ch05_ex_nested.spr",

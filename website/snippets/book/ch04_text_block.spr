@@ -1,0 +1,5 @@
+let card = """
+    <article class="note">
+      Welcome
+    </article>"""
+print(card)

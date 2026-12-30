@@ -700,13 +700,13 @@ public final class Explanations {
                 out.put("relatedCodes", List.of(Codes.NUM_CONVERSION, Codes.TYPE_MISMATCH));
             }
             case Codes.LEX_STRING -> {
-                out.put("whyMatters", "Strings are single-line, double-quoted literals with a small escape set.");
+                out.put("whyMatters", "Double quotes hold one line. A text block starts with three quotes followed by a newline.");
                 out.put("commonCauses", List.of("A closing quote is missing.",
                         "A raw newline appears inside the literal.",
                         "An unsupported escape (such as \\u or a backslash before a normal character)."));
                 out.put("safeFixes", List.of("Close the literal on the same line.",
                         "Use the supported escapes \\\" \\\\ \\n \\r \\t, or String.fromCode for other code points.",
-                        "Concatenate with + across lines if a long text is needed."));
+                        "For several lines use a text block with matching triple quotes."));
                 out.put("relatedCodes", List.of(Codes.LEX_UNCLOSED, Codes.LEX_CHAR));
             }
             case Codes.LEX_UNCLOSED, Codes.LEX_UNMATCHED -> {

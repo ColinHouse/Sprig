@@ -545,7 +545,11 @@ def check_workspace(directory):
     old_target = client.at("textDocument/definition", main, sum_line, position(MAIN, sum_line, "area"))["result"]
     check("no-stale-definition-on-disk", old_target is None, old_target)
     shapes.write_text(SHAPES, encoding="utf-8")
-    client.change(main, MAIN, 20)
+    labels = complete_on(MAIN + 'let s = """\nshapes.\n"""\n', end + 1, 7, 20)
+    check("completion-not-in-block", labels == [], labels)
+    labels = complete_on(MAIN + 'let s = """\nshapes.\n""" + shapes.\n', end + 2, 13, 21)
+    check("completion-after-block", "area" in labels, labels)
+    client.change(main, MAIN, 22)
     client.wait_diagnostics(main, lambda d: d == [])
 
     # Rename is limited to locals and parameters and verified before answering.
@@ -1069,6 +1073,7 @@ let builder = StringBuilder()
         for version, (tail, expected, active) in enumerate([
             ("add(", "func add(left: Int, right: Int) -> Int", 0),
             ("add(1, ", "func add(left: Int, right: Int) -> Int", 1),
+            ('add(echo("""\n text"), (#\n """).length(), ', "func add(left: Int, right: Int) -> Int", 1),
             ('add(echo("a,b").length(), ', "func add(left: Int, right: Int) -> Int", 1),
             ("add(add(1, 2), ", "func add(left: Int, right: Int) -> Int", 1),
             ("print(add(1, ", "func add(left: Int, right: Int) -> Int", 1),

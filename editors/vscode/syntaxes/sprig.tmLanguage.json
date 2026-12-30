@@ -6,6 +6,9 @@
       "include": "#comments"
     },
     {
+      "include": "#textBlocks"
+    },
+    {
       "include": "#strings"
     },
     {
@@ -156,6 +159,31 @@
         {
           "name": "punctuation.section.brackets.sprig",
           "match": "[\\[\\]{}()]"
+        }
+      ]
+    },
+    "textBlocks": {
+      "begin": "\"\"\"(?=$)",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.definition.string.begin.sprig"
+        }
+      },
+      "end": "\"\"\"",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.definition.string.end.sprig"
+        }
+      },
+      "name": "string.quoted.triple.sprig",
+      "patterns": [
+        {
+          "name": "constant.character.escape.sprig",
+          "match": "\\\\(?:[\"\\\\nrt]|u\\{[0-9a-fA-F]{1,6}\\})"
+        },
+        {
+          "name": "invalid.illegal.escape.sprig",
+          "match": "\\\\."
         }
       ]
     }

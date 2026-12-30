@@ -1,0 +1,28 @@
+func sql(name: String) -> String:
+    # Lines inside a block do not open or close an indentation suite.
+    let query = """
+        SELECT "name", ""
+          FROM notes
+        WHERE owner = ?
+        """
+    return query + name
+
+print(sql("A"))
+print("""
+    one
+
+    three
+      """ + "four")
+print("""
+# not a comment
+unindented
+    """ + "end")
+print("""
+    \\ \u{1F343} \"\"\" \tend\nnext""")
+print("""
+    """ == "")
+let lines = ["""
+                x
+                y
+                """, "z"]
+print(lines[0] + lines[1])

@@ -82,7 +82,7 @@ final class Completion {
                                               Module lastGood, boolean snippets, Checker checker) {
         String content = lines.line(line);
         int cursor = Math.max(0, Math.min(character, content.length()));
-        if (insideCommentOrString(content, cursor)) {
+        if (SignatureHelp.insideCommentOrString(lines.text, lines.offset(line, cursor))) {
             return List.of();
         }
         int start = cursor;
@@ -462,26 +462,6 @@ final class Completion {
 
     private static boolean identifierPart(char c) {
         return c == '_' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
-    }
-
-    /** Strings cannot span lines in Sprig, so the line prefix decides. */
-    static boolean insideCommentOrString(String line, int cursor) {
-        boolean string = false;
-        for (int i = 0; i < cursor; i++) {
-            char c = line.charAt(i);
-            if (string) {
-                if (c == '\\') {
-                    i++;
-                } else if (c == '"') {
-                    string = false;
-                }
-            } else if (c == '"') {
-                string = true;
-            } else if (c == '#') {
-                return true;
-            }
-        }
-        return string;
     }
 
     private static boolean declaresName(String before) {

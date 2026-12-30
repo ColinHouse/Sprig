@@ -59,8 +59,23 @@ classes and variant cases use named arguments; functions and JVM methods use
 positional arguments. `match` lists every case and has no wildcard; cases that
 share a body share a branch (`case Day.Sat, Day.Sun:`), which binds nothing.
 An integer literal is decimal or hexadecimal (`0xFF`), a number may hold one
-`_` between two digits (`1_000_000`), and a string literal closes on its line
-and has the escapes `\"`, `\\`, `\n`, `\r`, `\t` and `\u{1F600}` (a code point).
+`_` between two digits (`1_000_000`), and a double-quoted string closes on its line.
+A text block opens with `"""` and a line break. Both forms have the escapes `\"`, `\\`, `\n`, `\r`, `\t` and `\u{1F600}` (a code point).
+
+```sprig
+let html = """
+    <p title="Sprig">
+      Welcome
+    </p>
+    """
+```
+
+The opening line break is omitted. Each remaining LF, CR or CRLF becomes
+one `\n`. The compiler removes the common leading spaces of nonblank lines,
+including the closing delimiter's indentation, before decoding escapes.
+Use `\t` for a tab and `\"` if a quote would end the block. A delimiter
+on its own line keeps the preceding newline. Write `</p>"""` to omit it.
+Imports still take a single-line path.
 
 Names follow what Sprig code already writes. A name you declare (function,
 method, parameter, variable, field, module-level `let`, import alias) is

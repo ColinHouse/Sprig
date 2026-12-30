@@ -100,7 +100,14 @@ class Ledger:
             let month = req.query("month")
             if month != null:
                 if month.length() == 7 and values.valid_date(month + "-01"):
-                    let rows = database.query("SELECT COUNT(*) AS count, COALESCE(SUM(amount_minor),0) AS net_minor, COALESCE(SUM(CASE WHEN amount_minor>0 THEN amount_minor ELSE 0 END),0) AS income_minor, COALESCE(SUM(CASE WHEN amount_minor<0 THEN amount_minor ELSE 0 END),0) AS expense_minor FROM transactions WHERE substr(occurred_on,1,7)=?", [sqlite.text(month)])
+                    let rows = database.query("""
+                        SELECT COUNT(*) AS count,
+                               COALESCE(SUM(amount_minor), 0) AS net_minor,
+                               COALESCE(SUM(CASE WHEN amount_minor > 0 THEN amount_minor ELSE 0 END), 0) AS income_minor,
+                               COALESCE(SUM(CASE WHEN amount_minor < 0 THEN amount_minor ELSE 0 END), 0) AS expense_minor
+                        FROM transactions
+                        WHERE substr(occurred_on, 1, 7) = ?
+                        """, [sqlite.text(month)])
                     let document = json.Value.Object(members=[
                         json.Member(key="month", value=values.text(month)),
                         json.Member(key="count", value=values.number(rows.integer(0, "count"))),

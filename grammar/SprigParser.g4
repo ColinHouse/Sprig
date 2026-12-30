@@ -194,4 +194,4 @@ listLiteral: LBRACK (expression (COMMA expression)* COMMA?)? RBRACK;
 mapLiteral: LBRACE (mapEntry (COMMA mapEntry)* COMMA?)? RBRACE;
 mapEntry: expression COLON expression;
 lambdaExpression: FN LPAREN parameters? RPAREN FAT_ARROW expression;
-literal: INT | FLOAT | STRING | TRUE | FALSE | NULL;
+literal: INT | FLOAT | STRING | TEXT_BLOCK | TRUE | FALSE | NULL;

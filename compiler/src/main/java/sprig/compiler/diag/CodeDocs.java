@@ -16,7 +16,7 @@ public final class CodeDocs {
             Map.entry(Codes.LEX_UNCLOSED, "A '(' '[' or '{' was opened and never closed."),
             Map.entry(Codes.LEX_UNMATCHED, "A closing delimiter has no matching opener."),
             Map.entry(Codes.LEX_CHAR, "The input contains a character outside the Sprig lexer."),
-            Map.entry(Codes.LEX_STRING, "A string literal is unterminated or contains an invalid escape."),
+            Map.entry(Codes.LEX_STRING, "A string literal or text block has an invalid delimiter or escape."),
             Map.entry(Codes.SYNTAX_ERROR, "The token sequence does not match the Sprig grammar."),
             Map.entry(Codes.NAME_UNRESOLVED, "A name has no declaration in the current scope chain."),
             Map.entry(Codes.NAME_DUPLICATE, "Two declarations share one name in one namespace."),

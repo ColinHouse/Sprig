@@ -7,6 +7,12 @@ def invoke(*args):
 def main():
     with tempfile.TemporaryDirectory(prefix='sprig-fmt-') as directory:
         path = pathlib.Path(directory) / 'main.spr'
+        literal = '"""\n      <main id="a">\n\n    # ()\n        </main>\n    """'
+        path.write_text("if true:\n  let s=" + literal + '+"!" # tail\n')
+        formatted = 'if true:\n    let s = ' + literal + ' + "!"  # tail\n'
+        result = invoke("fmt", path)
+        assert result.returncode == 0 and path.read_text() == formatted, (result, path.read_text())
+        assert invoke("fmt", "--check", path).returncode == 0
         grouped = "enum Kind:\n    A\nmatch (Kind.A):\n    case Kind.A:\n        print(1)\n"
         path.write_text(grouped)
         result = invoke('fmt', path)

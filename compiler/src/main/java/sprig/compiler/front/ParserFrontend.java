@@ -638,7 +638,7 @@ public final class ParserFrontend {
     /** Tokens that can end an expression, so an 'if' right after one is not where an expression starts. */
     private static boolean endsExpression(int type) {
         return type == SprigLexer.IDENT || type == SprigLexer.INT || type == SprigLexer.FLOAT
-                || type == SprigLexer.STRING || type == SprigLexer.TRUE || type == SprigLexer.FALSE
+                || type == SprigLexer.STRING || type == SprigLexer.TEXT_BLOCK || type == SprigLexer.TRUE || type == SprigLexer.FALSE
                 || type == SprigLexer.NULL || type == SprigLexer.RPAREN || type == SprigLexer.RBRACK
                 || type == SprigLexer.RBRACE;
     }

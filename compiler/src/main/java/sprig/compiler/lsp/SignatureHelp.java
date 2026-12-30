@@ -202,8 +202,7 @@ final class SignatureHelp {
             }
         }
         if (atCursor == null) atCursor = List.copyOf(stack);
-        int lineStart = text.lastIndexOf('\n', Math.max(0, cursor - 1)) + 1;
-        if (Completion.insideCommentOrString(text.substring(lineStart, cursor), cursor - lineStart)) return null;
+        if (insideCommentOrString(text, cursor)) return null;
         for (int p = atCursor.size() - 1; p >= 0; p--) {
             int open = atCursor.get(p);
             if (!tokens.get(open).text.equals("(") || open == 0) continue;
@@ -291,6 +290,36 @@ final class SignatureHelp {
         return open.equals("(") && close.equals(")") || open.equals("[") && close.equals("]") || open.equals("{") && close.equals("}");
     }
 
+    // The call scanner is tolerant of unfinished expressions. Share its quote rules
+    // with completion so a word on the second line of a text block stays literal.
+    static boolean insideCommentOrString(String text, int cursor) {
+        for (int i = 0; i < cursor;) {
+            char c = text.charAt(i++);
+            if (c == '"') {
+                i = stringEnd(text, i - 1, cursor);
+                if (i < 0) return true;
+            } else if (c == '#') {
+                while (i < cursor && text.charAt(i) != '\n' && text.charAt(i) != '\r') i++;
+                if (i == cursor) return true;
+            }
+        }
+        return false;
+    }
+
+    /** End of a quoted token, or -1 when the cursor is still in it. */
+    private static int stringEnd(String text, int start, int limit) {
+        boolean block = text.startsWith("\"\"\"", start) && start + 3 < text.length()
+                && (text.charAt(start + 3) == '\n' || text.charAt(start + 3) == '\r');
+        for (int i = start + (block ? 3 : 1); i < limit; i++) {
+            char next = text.charAt(i);
+            if (next == '\\') i++;
+            else if (block && i + 3 <= limit && text.startsWith("\"\"\"", i)) return i + 3;
+            else if (!block && next == '"') return i + 1;
+            else if (!block && (next == '\n' || next == '\r')) return i;
+        }
+        return -1;
+    }
+
     private static List<Token> tokens(String text) {
         List<Token> out = new ArrayList<>();
         for (int i = 0; i < text.length();) {
@@ -299,11 +328,8 @@ final class SignatureHelp {
             if (c == '#') { while (i < text.length() && text.charAt(i) != '\n') i++; continue; }
             int start = i++;
             if (c == '"') {
-                while (i < text.length() && text.charAt(i) != '\n') {
-                    char next = text.charAt(i++);
-                    if (next == '\\' && i < text.length()) i++;
-                    else if (next == '"') break;
-                }
+                int end = stringEnd(text, start, text.length());
+                i = end < 0 ? text.length() : end;
             } else if (Character.isLetterOrDigit(c) || c == '_') {
                 while (i < text.length() && (Character.isLetterOrDigit(text.charAt(i)) || text.charAt(i) == '_')) i++;
             }

@@ -41,7 +41,7 @@ new behavior gets a new code. See also `sprig explain <code>`.
 | SPR-LEX-CHAR | The input contains a character outside the Sprig lexer. |
 | SPR-LEX-INDENT-FIRST | The first code line of a file must start at column 1. |
 | SPR-LEX-INDENT-INCONSISTENT | A dedent must return to a previous indentation level. |
-| SPR-LEX-STRING | A string literal is unterminated or contains an invalid escape. |
+| SPR-LEX-STRING | A string literal or text block has an invalid delimiter or escape. |
 | SPR-LEX-TAB | Tabs are forbidden; Sprig indentation uses spaces only. |
 | SPR-LEX-UNCLOSED | A '(' '[' or '{' was opened and never closed. |
 | SPR-LEX-UNMATCHED | A closing delimiter has no matching opener. |

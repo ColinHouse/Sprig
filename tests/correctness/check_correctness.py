@@ -11,6 +11,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT / "tests/support"))
+from check_batch import dispatch_many  # noqa: E402
 from build import ANTLR_NAME, read_runtime_stamp, runtime_digest  # noqa: E402
 SPRIG = ROOT / "bin" / ("sprig.cmd" if os.name == "nt" else "sprig")
 CASES = ROOT / "tests" / "review_cases"
@@ -501,6 +503,38 @@ def byte_order_mark():
         check("byte-order-mark-only-at-start", "SPR-LEX-CHAR" in diagnostic_codes(rejected), rejected.stdout)
 
 
+def text_block_ranges():
+    with tempfile.TemporaryDirectory(prefix="sprig-block-") as work:
+        cases = [
+            ('let s = """\n 🍃 \\q\n """\n', "SPR-LEX-STRING", (1, 3, 1, 5)),
+            ('let s = """\n    \\u{D800}\n    """\n', "SPR-LEX-STRING", (1, 4, 1, 12)),
+            ('let s = """\n\tbad\n    """\n', "SPR-LEX-TAB", (1, 0, 1, 1)),
+            ('let s = """\n   text', "SPR-LEX-STRING", (0, 8, 0, 11)),
+            ('let s = """\n 🍃\n   """\nprint(unknown)\n', "SPR-NAME-UNRESOLVED", (3, 6, 3, 13)),
+            ('let s = """\n 🍃\n   """ + unknown\n', "SPR-NAME-UNRESOLVED", (2, 9, 2, 16)),
+            ('let s: Int = """\n 🍃\n   """\n', "SPR-TYPE-ASSIGN", (0, 13, 2, 6)),
+        ]
+        commands, expected = [], []
+        for group, newline in enumerate(("\n", "\r", "\r\n")):
+            for i, (body, code, (a, b, c, d)) in enumerate(cases):
+                source = Path(work) / f"bad{group}_{i}.spr"
+                source.write_bytes(body.replace("\n", newline).encode())
+                commands.append(["check", "--json", source])
+                expected.append((f"text-block-range-{group}-{i}", [
+                    (code, {"line": a, "character": b}, {"line": c, "character": d})]))
+            source = Path(work) / f"good{group}.spr"
+            source.write_bytes('print("""\n  A\n  B""" + "!")\n'.replace("\n", newline).encode())
+            commands.append(["run", source])
+            expected.append((f"text-block-lines-{group}", None))
+        for (name, wanted), result in zip(expected, dispatch_many(commands, timeout=60), strict=True):
+            if wanted is None:
+                check(name, result.returncode == 0 and result.stdout == "A\nB!\n", result)
+            else:
+                found = [(e["code"], e["range"]["start"], e["range"]["end"])
+                         for e in json.loads(result.stdout)["diagnostics"]]
+                check(name, result.returncode != 0 and found == wanted, found)
+
+
 def escape_reports_once():
     """An escape the language does not have is one diagnostic, at the escape (#249).
 
@@ -561,6 +595,7 @@ def local_var_narrowing_rejections():
 def main():
     byte_order_mark()
     local_var_narrowing_rejections()
+    text_block_ranges()
     escape_reports_once()
     sealed_variant_lowering()
     yield_values_never_start_with_a_parenthesis()

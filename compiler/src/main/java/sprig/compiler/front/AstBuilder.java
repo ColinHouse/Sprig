@@ -723,6 +723,8 @@ public final class AstBuilder {
             literal = new Expr.IntLit(ctx.INT().getText());
         } else if (ctx.FLOAT() != null) {
             literal = new Expr.FloatLit(ctx.FLOAT().getText());
+        } else if (ctx.TEXT_BLOCK() != null) {
+            literal = new Expr.StringLit(unescapeBody(textBlock(ctx.TEXT_BLOCK().getText())));
         } else if (ctx.STRING() != null) {
             literal = new Expr.StringLit(unescape(ctx.STRING().getText()));
         } else if (ctx.TRUE() != null) {
@@ -742,8 +744,30 @@ public final class AstBuilder {
         return text.substring(1, text.length() - 1);
     }
 
+    /** Strip indentation before escapes, so an escaped newline never affects the margin.
+     * The closing delimiter sets an upper bound even when it stands on its own line. */
+    private static String textBlock(String token) {
+        String body = token.substring(3, token.length() - 3).replace("\r\n", "\n").replace('\r', '\n');
+        String[] lines = body.substring(1).split("\n", -1);
+        int margin = Integer.MAX_VALUE;
+        for (int i = 0; i < lines.length; i++) {
+            int spaces = 0;
+            while (spaces < lines[i].length() && lines[i].charAt(spaces) == ' ') spaces++;
+            if (spaces < lines[i].length() || i == lines.length - 1) margin = Math.min(margin, spaces);
+        }
+        for (int i = 0; i < lines.length; i++) {
+            lines[i] = lines[i].substring(Math.min(margin, lines[i].length()));
+        }
+        // The final line can have extra indentation before the delimiter.
+        if (lines[lines.length - 1].chars().allMatch(ch -> ch == ' ')) lines[lines.length - 1] = "";
+        return String.join("\n", lines);
+    }
+
     static String unescape(String quoted) {
-        String body = unquote(quoted);
+        return unescapeBody(unquote(quoted));
+    }
+
+    private static String unescapeBody(String body) {
         StringBuilder sb = new StringBuilder(body.length());
         for (int i = 0; i < body.length(); i++) {
             char c = body.charAt(i);
@@ -784,9 +808,9 @@ public final class AstBuilder {
         int startOffset = start.getStartIndex();
         int endOffset = start.getStopIndex() + 1;
         if (stop != null) {
-            endLine = Math.max(0, stop.getLine() - 1);
-            endCol = Math.max(0, stop.getCharPositionInLine())
-                    + (stop.getText() == null ? 0 : stop.getText().length());
+            Span end = span(stop);
+            endLine = end.endLine;
+            endCol = end.endColumn;
             endOffset = stop.getStopIndex() + 1;
         }
         return new Span(startLine, startCol, endLine, endCol, startOffset, endOffset);
@@ -799,8 +823,30 @@ public final class AstBuilder {
     static Span span(Token token) {
         int line = Math.max(0, token.getLine() - 1);
         int col = Math.max(0, token.getCharPositionInLine());
-        int length = token.getText() == null ? 0 : token.getText().length();
+        String text = token.getText();
+        if (token.getType() == SprigLexer.TEXT_BLOCK) return inside(token, 0, text.length());
+        int length = text == null ? 0 : text.codePointCount(0, text.length());
         return new Span(line, col, line, col + length, token.getStartIndex(), token.getStopIndex() + 1);
+    }
+
+    /** Translate a UTF-16 substring of a token into a code-point source range. */
+    static Span inside(Token token, int from, int to) {
+        String text = token.getText();
+        int line = token.getLine() - 1, column = token.getCharPositionInLine();
+        int startLine = line, startColumn = column;
+        for (int i = 0; i < to;) {
+            if (i == from) { startLine = line; startColumn = column; }
+            int ch = text.codePointAt(i);
+            i += Character.charCount(ch);
+            if (ch == '\r' || ch == '\n') {
+                if (ch == '\r' && i < to && text.charAt(i) == '\n') i++;
+                line++;
+                column = 0;
+            } else column++;
+        }
+        return new Span(startLine, startColumn, line, column,
+                token.getStartIndex() + text.codePointCount(0, from),
+                token.getStartIndex() + text.codePointCount(0, to));
     }
 
     private static Token lastMeaningful(ParseTree tree) {
