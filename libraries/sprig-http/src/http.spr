@@ -1,6 +1,8 @@
 # Synchronous HTTP/HTTPS transport with explicit request and response values.
 import sprig.runtime.http.HostHttp as HostHttp
 import "@std/text.spr" as text
+import "@std/bytes.spr" as bytes
+import sprig.runtime.http.HttpResponseData as HttpResponseData
 
 # One HTTP header. In a Response the name is lowercase, and a header with
 # several values appears as several rows.
@@ -37,19 +39,27 @@ func with_query(url: String, parameters: List[Query]) -> String:
         pairs.append(encode_component(parameter.name) + "=" + encode_component(parameter.value))
     return prefix + separator + text.join(pairs.toList(), "&") + fragment
 
-# What send() sends: any valid method name, an absolute http or https URL,
-# headers in list order (the JDK refuses ones it reserves, such as Host), an
-# optional UTF-8 text body (null sends none) and a positive timeout_ms.
+# Text and binary bodies are mutually exclusive. timeout_ms bounds a buffered
+# exchange or the time to receive stream headers. A zero connect_timeout_ms or
+# idle_timeout_ms uses the request budget for that phase.
 class Request:
     let method: String
     let url: String
     let headers: List[Header]
-    let body: String?
+    let body: String? = null
     let timeout_ms: Int
     let max_redirects: Int = 0
+    let body_bytes: Bytes? = null
+    let connect_timeout_ms: Int = 0
+    let idle_timeout_ms: Int = 0
 
-# The server's answer. Every status, 3xx, 4xx and 5xx included, is a Response
-# rather than an Error; headers are sorted by name and body is the UTF-8 text.
+priv func first_header(values: List[Header], name: String) -> String?:
+    for item in values:
+        if HostHttp.sameHeaderName(name, item.name):
+            return item.value
+    return null
+
+# A buffered UTF-8 reply. All HTTP statuses, including errors, are returned.
 class Response:
     let status: Int
     let headers: List[Header]
@@ -57,42 +67,159 @@ class Response:
 
     # The first value under this name in any case, or null if absent.
     func header(name: String) -> String?:
-        for item in headers:
-            if HostHttp.sameHeaderName(name, item.name):
-                return item.value
-        return null
+        return first_header(headers, name)
 
-# Blocks until a response arrives. Set max_redirects to follow up to that many
-# hops. Throws Error for an invalid request, a refused redirect, too many hops,
-# a transport failure or timeout, or a response body that is not valid UTF-8.
-func send(request: Request) -> Response throws Error:
-    let header_pairs: MutableList[String] = []
+# A buffered reply with the original response bytes.
+class BinaryResponse:
+    let status: Int
+    let headers: List[Header]
+    let body: Bytes
+
+    # The first value under this name in any case, or null if absent.
+    func header(name: String) -> String?:
+        return first_header(headers, name)
+
+# Status and headers available before the first line of a stream.
+class ResponseMeta:
+    let status: Int
+    let headers: List[Header]
+
+    # The first value under this name in any case, or null if absent.
+    func header(name: String) -> String?:
+        return first_header(headers, name)
+
+priv func header_pairs(request: Request) -> List[String]:
+    let pairs: MutableList[String] = []
     for header in request.headers:
-        header_pairs.append(header.name)
-        header_pairs.append(header.value)
-    var body = ""
-    var has_body = false
-    let optional_body = request.body
-    if optional_body != null:
-        body = optional_body
-        has_body = true
-    let result = HostHttp.send(request.method, request.url, header_pairs.toList(), has_body, body, request.timeout_ms, request.max_redirects)
-    if result == null:
-        throw Error("HTTP host returned no response")
-    let response_body = result.body()
-    if response_body == null:
-        throw Error("HTTP host returned a null response body")
-    let response_headers: MutableList[Header] = []
-    var index: Int = 0
-    while index < result.headerCount():
+        pairs.append(header.name)
+        pairs.append(header.value)
+    return pairs.toList()
+
+priv func payload(request: Request) -> Bytes throws Error:
+    let data = request.body_bytes
+    let body = request.body
+    if data != null:
+        if body != null:
+            throw Error("HTTP request accepts either body or body_bytes")
+        return data
+    if body != null:
+        return bytes.from_utf8(body)
+    return bytes.from_utf8("")
+
+priv func response_headers(result: HttpResponseData) -> List[Header] throws Error:
+    let headers: MutableList[Header] = []
+    for index in range(result.headerCount()):
         let name = result.headerName(index)
         let value = result.headerValue(index)
-        if name != null and value != null:
-            response_headers.append(Header(name=name, value=value))
-        else:
+        if name == null or value == null:
             throw Error("HTTP host returned a null response header")
-        index += 1
-    return Response(status=result.status(), headers=response_headers.toList(), body=response_body)
+        headers.append(Header(name=name, value=value))
+    return headers.toList()
+
+# Buffers a reply without decoding its body. Invalid requests, redirect
+# refusals, timeout and transport failures throw Error.
+func send_bytes(request: Request) -> BinaryResponse throws Error:
+    let has_body = request.body != null or request.body_bytes != null
+    let result = HostHttp.sendBytes(request.method, request.url, header_pairs(request), has_body, payload(request), request.timeout_ms, request.max_redirects, request.connect_timeout_ms)
+    return BinaryResponse(status=result.status(), headers=response_headers(result), body=result.bytes())
+
+# Like send_bytes with strict UTF-8 decoding. Malformed input throws Error.
+func send(request: Request) -> Response throws Error:
+    let reply = send_bytes(request)
+    let body = bytes.to_utf8_or_null(reply.body)
+    if body == null:
+        throw Error("HTTP response body is not valid UTF-8")
+    return Response(status=reply.status, headers=reply.headers, body=body)
+
+# The callback asks for another item or ends the exchange immediately.
+enum Next:
+    More
+    Stop
+
+# Calls on_headers once if supplied, then on_line for each UTF-8 line without
+# its delimiter. Stops at EOF or Next.Stop. Always closes, including on Error.
+# Timeout, invalid UTF-8 and lines longer than max_line_bytes throw Error.
+func stream_lines(request: Request, on_line: fn(String) -> Next throws Error, on_headers: (fn(ResponseMeta) -> Next throws Error)?=null, max_line_bytes: Int=1048576) -> ResponseMeta throws Error:
+    let has_body = request.body != null or request.body_bytes != null
+    let reader = HostHttp.open(request.method, request.url, header_pairs(request), has_body, payload(request), request.timeout_ms, request.max_redirects, request.connect_timeout_ms, request.idle_timeout_ms, max_line_bytes)
+    try:
+        let result = reader.metadata()
+        let meta = ResponseMeta(status=result.status(), headers=response_headers(result))
+        if on_headers != null:
+            if on_headers(meta) == Next.Stop:
+                return meta
+        while true:
+            let line = reader.readLine()
+            if line == null:
+                return meta
+            if on_line(line) == Next.Stop:
+                return meta
+    finally:
+        reader.close()
+
+# A dispatched SSE frame. Data lines join with LF. The last id persists,
+# including an empty id after a reset. An unnamed event has event=null.
+class SseEvent:
+    let event: String?
+    let data: String
+    let id: String?
+
+conform SseEvent to Data
+
+priv class Frames:
+    let emit: fn(SseEvent) -> Next throws Error
+    let limit: Int
+    var first: Bool = true
+    var event_name: String? = null
+    var last_id: String? = null
+    var used: Int = 0
+    let fields: MutableList[String] = []
+
+    func accept(input: String) -> Next throws Error:
+        var line = input
+        if first:
+            first = false
+            if line.startsWith("\u{FEFF}"):
+                line = line.substring(1)
+        if line == "":
+            used = 0
+            let name = event_name
+            event_name = null
+            if fields.isEmpty():
+                return Next.More
+            let value = text.join(fields.toList(), "\n")
+            fields.clear()
+            return emit(SseEvent(event=name, data=value, id=last_id))
+        if line.startsWith(":"):
+            return Next.More
+        used += bytes.from_utf8(line).length() + 1
+        if used > limit:
+            throw Error("SSE frame exceeds max_event_bytes")
+        let colon = line.indexOf(":")
+        var field = line
+        var value = ""
+        if colon >= 0:
+            field = line.substring(0, colon)
+            value = line.substring(colon + 1)
+            if value.startsWith(" "):
+                value = value.substring(1)
+        if field == "data":
+            fields.append(value)
+        elif field == "event":
+            if value == "":
+                event_name = null
+            else:
+                event_name = value
+        elif field == "id" and not value.contains("\u{0000}"):
+            last_id = value
+        return Next.More
+
+# Calls on_event at each blank line following data. Comments and incomplete
+# final frames are ignored. A callback or transport Error closes the stream.
+# max_event_bytes bounds each line and the field lines of one frame.
+func stream_events(request: Request, on_event: fn(SseEvent) -> Next throws Error, on_headers: (fn(ResponseMeta) -> Next throws Error)?=null, max_event_bytes: Int=1048576) -> ResponseMeta throws Error:
+    let frames = Frames(emit=on_event, limit=max_event_bytes)
+    return stream_lines(request, frames.accept, on_headers, max_event_bytes)
 
 # A GET with no body through send(); throws Error as send() does.
 func get(url: String, headers: List[Header], timeout_ms: Int) -> Response throws Error:

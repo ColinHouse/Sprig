@@ -67,6 +67,7 @@
     "tests/launcher/check_windows_arguments.py": {},
     "tests/test_runner/check_test_runner.py": {},
     "tests/http/check_http.py": {},
+    "tests/http/check_streams.py": {},
     "tests/bootstrap/check_probe.py": {},
     "tests/project/check_project.py": {},
     "tests/project_deps/check_deps.py": {},
@@ -240,6 +241,7 @@
         "tests/web/check_web.py",
         "tests/sqlite/check_sqlite.py",
         "tests/http/check_http.py",
+        "tests/http/check_streams.py",
         "tests/wrap/check_wrap.py"
       ]
     },
@@ -339,6 +341,7 @@
         "libraries/sprig-web/**"
       ],
       "gates": [
+        "tests/http/check_streams.py",
         "tests/ui/check_ui.py",
         "tests/web/check_web.py",
         "tests/sqlite/check_sqlite.py",
@@ -353,6 +356,7 @@
       ],
       "gates": [
         "tests/http/check_http.py",
+        "tests/http/check_streams.py",
         "tests/agent_tooling/check_api_docs.py"
       ]
     },
@@ -601,7 +605,17 @@
         "tests/web/**"
       ],
       "gates": [
+        "tests/http/check_streams.py",
         "tests/web/check_web.py"
+      ]
+    },
+    {
+      "paths": [
+        "tests/http/**"
+      ],
+      "gates": [
+        "tests/http/check_streams.py",
+        "tests/http/check_http.py"
       ]
     },
     {

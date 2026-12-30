@@ -1,6 +1,5 @@
 package sprig.runtime.http;
 
-import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.http.HttpClient;
@@ -16,6 +15,12 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Flow;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.function.Consumer;
+import sprig.runtime.SprigBytes;
 import sprig.runtime.NonNull;
 import sprig.runtime.SprigError;
 import sprig.runtime.SprigList;
@@ -55,6 +60,63 @@ public final class HostHttp {
 
     public static HttpResponseData send(String method, String url, SprigList<String> headerPairs,
                                         boolean hasBody, String body, long timeoutMillis, long maxRedirects) {
+        return sendBytes(method, url, headerPairs, hasBody,
+                SprigBytes.fromJava(body.getBytes(StandardCharsets.UTF_8)), timeoutMillis, maxRedirects, 0);
+    }
+
+    private static HttpClient client(long connectMillis) {
+        if (connectMillis < 0) throw new SprigError("HTTP connect_timeout_ms must be nonnegative");
+        if (connectMillis == 0) return CLIENT;
+        return HttpClient.newBuilder().connectTimeout(Duration.ofMillis(connectMillis))
+                .followRedirects(HttpClient.Redirect.NEVER).build();
+    }
+
+    @NonNull
+    public static HttpResponseData sendBytes(String method, String url, SprigList<String> headers,
+            boolean hasBody, SprigBytes body, long timeout, long redirects, long connectMillis) {
+        HttpClient client = client(connectMillis);
+        try {
+            var response = fetch(client, method, url, headers, hasBody, body.toJava(), timeout, redirects,
+                    HttpResponse.BodyHandlers.ofByteArray(), ignored -> {});
+            return new HttpResponseData(response.statusCode(), response.body(),
+                    responseHeaderPairs(response.headers().map()));
+        } finally {
+            if (client != CLIENT) client.shutdownNow();
+        }
+    }
+
+    @NonNull
+    public static HostLines open(String method, String url, SprigList<String> headers,
+            boolean hasBody, SprigBytes body, long timeout, long redirects,
+            long connectMillis, long idleMillis, long maxLine) {
+        if (idleMillis < 0) throw new SprigError("HTTP idle_timeout_ms must be nonnegative");
+        if (maxLine <= 0 || maxLine > Integer.MAX_VALUE) throw new SprigError("invalid HTTP max_line_bytes");
+        HttpClient client = client(connectMillis);
+        try {
+            var response = fetch(client, method, url, headers, hasBody, body.toJava(), timeout, redirects,
+                    HttpResponse.BodyHandlers.ofPublisher(), HostHttp::discard);
+            var meta = new HttpResponseData(response.statusCode(), new byte[0],
+                    responseHeaderPairs(response.headers().map()));
+            return new HostLines(meta, response.body(), client == CLIENT ? null : client,
+                    idleMillis == 0 ? timeout : idleMillis, (int) maxLine);
+        } catch (RuntimeException | Error problem) {
+            if (client != CLIENT) client.shutdownNow();
+            throw problem;
+        }
+    }
+
+    private static void discard(Flow.Publisher<List<ByteBuffer>> body) {
+        body.subscribe(new Flow.Subscriber<>() {
+            @Override public void onSubscribe(Flow.Subscription s) { s.cancel(); }
+            @Override public void onNext(List<ByteBuffer> ignored) {}
+            @Override public void onError(Throwable ignored) {}
+            @Override public void onComplete() {}
+        });
+    }
+
+    private static <T> HttpResponse<T> fetch(HttpClient client, String method, String url,
+            SprigList<String> headerPairs, boolean hasBody, byte[] body, long timeoutMillis, long maxRedirects,
+            HttpResponse.BodyHandler<T> handler, Consumer<T> discard) {
         if (maxRedirects < 0) throw new SprigError("HTTP max_redirects must be nonnegative");
         if (timeoutMillis <= 0) throw new SprigError("HTTP timeout_ms must be greater than zero");
         if (headerPairs == null || headerPairs.size() % 2 != 0)
@@ -66,15 +128,15 @@ public final class HostHttp {
         for (long hop = 0; ; hop++) {
             long left = timeoutMillis - (System.nanoTime() - start) / 1_000_000;
             if (left <= 0) throw new SprigError("HTTP request timed out");
-            HttpResponse<byte[]> response = exchange(uri, method, keepHeaders ? headerPairs : null,
-                    hasBody, body, dropEntity, left);
+            HttpResponse<T> response = exchange(client, uri, method, keepHeaders ? headerPairs : null,
+                    hasBody, body, dropEntity, left, handler, discard);
             int code = response.statusCode();
             String location = response.headers().firstValue("location").orElse(null);
             if (maxRedirects == 0 || location == null
                     || !(code == 301 || code == 302 || code == 303 || code == 307 || code == 308)) {
-                return new HttpResponseData(code, decodeUtf8(response.body()),
-                        responseHeaderPairs(response.headers().map()));
+                return response;
             }
+            discard.accept(response.body());
             if (hop == maxRedirects) throw new SprigError("HTTP redirect limit exceeded");
             URI next = redirectUri(uri, location);
             if (code == 303 && !method.equals("HEAD") || (code == 301 || code == 302) && method.equals("POST")) {
@@ -110,31 +172,41 @@ public final class HostHttp {
         }
     }
 
-    private static HttpResponse<byte[]> exchange(URI uri, String method, SprigList<String> headerPairs,
-            boolean hasBody, String body, boolean dropEntity, long timeoutMillis) {
-        HttpRequest.Builder request = HttpRequest.newBuilder(uri).timeout(Duration.ofMillis(timeoutMillis));
+    private static <T> HttpResponse<T> exchange(HttpClient client, URI uri, String method,
+            SprigList<String> headerPairs, boolean hasBody, byte[] body, boolean dropEntity, long timeoutMillis,
+            HttpResponse.BodyHandler<T> handler, Consumer<T> discard) {
+        HttpRequest.Builder request = HttpRequest.newBuilder(uri);
         try {
             for (long i = 0; headerPairs != null && i < headerPairs.size(); i += 2) {
                 if (dropEntity && headerPairs.get(i).regionMatches(true, 0, "content-", 0, 8)) continue;
                 request.header(headerPairs.get(i), headerPairs.get(i + 1));
             }
             HttpRequest.BodyPublisher publisher = hasBody
-                    ? HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8)
+                    ? HttpRequest.BodyPublishers.ofByteArray(body)
                     : HttpRequest.BodyPublishers.noBody();
             request.method(method, publisher);
         } catch (IllegalArgumentException | NullPointerException failure) {
             throw new SprigError("Invalid HTTP method or request header", failure);
         }
 
+        // HttpRequest.timeout can run through the entire response body on recent
+        // JDKs. For streaming, bound the wait for headers, then each read separately.
         try {
-            return CLIENT.send(request.build(), HttpResponse.BodyHandlers.ofByteArray());
-        } catch (HttpTimeoutException failure) {
-            throw new SprigError("HTTP request timed out", failure);
-        } catch (InterruptedException failure) {
-            Thread.currentThread().interrupt();
-            throw new SprigError("HTTP request interrupted", failure);
-        } catch (IOException failure) {
-            throw new SprigError("HTTP transport failure (" + failure.getClass().getSimpleName() + ")", failure);
+            var future = client.sendAsync(request.build(), handler);
+            try {
+                return future.get(timeoutMillis, TimeUnit.MILLISECONDS);
+            } catch (TimeoutException | InterruptedException stopped) {
+                if (!future.cancel(true)) future.thenAccept(response -> discard.accept(response.body()));
+                if (stopped instanceof InterruptedException) {
+                    Thread.currentThread().interrupt();
+                    throw new SprigError("HTTP request interrupted", stopped);
+                }
+                throw new SprigError("HTTP request timed out", stopped);
+            } catch (ExecutionException failed) {
+                Throwable cause = failed.getCause();
+                if (cause instanceof HttpTimeoutException) throw new SprigError("HTTP request timed out", cause);
+                throw new SprigError("HTTP transport failure (" + cause.getClass().getSimpleName() + ")", cause);
+            }
         } catch (IllegalArgumentException | SecurityException failure) {
             // What the client refuses to send at all is a failed request too, not a Java exception.
             throw new SprigError("HTTP request refused by the client (" + failure.getClass().getSimpleName() + ")", failure);
@@ -160,7 +232,7 @@ public final class HostHttp {
         }
     }
 
-    private static String decodeUtf8(byte[] bytes) {
+    static String decodeUtf8(byte[] bytes) {
         try {
             return StandardCharsets.UTF_8.newDecoder()
                     .onMalformedInput(CodingErrorAction.REPORT)

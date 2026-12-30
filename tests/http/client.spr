@@ -1,0 +1,95 @@
+import "@http/http.spr" as http
+import "@std/bytes.spr" as bytes
+import "@std/concurrent.spr" as concurrent
+import "@std/process.spr" as process
+
+let base = process.argument(0)
+let payload = bytes.from_hex("00ff8001")
+let echoed = http.send_bytes(http.Request(method="POST", url=base + "/binary", headers=[], body_bytes=payload, timeout_ms=5000))
+assert(echoed.status == 200)
+assert(echoed.body == payload)
+assert(echoed.header("x-body") == "binary")
+
+func request(path: String, idle: Int=10000) -> http.Request:
+    return http.Request(method="GET", url=base + path, headers=[], timeout_ms=2000, connect_timeout_ms=1500, idle_timeout_ms=idle, max_redirects=1)
+
+func more(line: String) -> http.Next:
+    return http.Next.More
+
+let lines: MutableList[String] = []
+func record(line: String) -> http.Next:
+    lines.append(line)
+    return http.Next.More
+
+func observe(meta: http.ResponseMeta) -> http.Next:
+    assert(lines.size() == 0)
+    assert(meta.status == 200)
+    assert(meta.header("X-line") == "ready")
+    return http.Next.More
+
+let status = http.stream_lines(request("/lines"), record, observe)
+assert(status.status == 200)
+assert(lines.toList() == ["hi", "雪", "", "bye"])
+let events: MutableList[http.SseEvent] = []
+
+func track(event: http.SseEvent) -> http.Next throws Error:
+    events.append(event)
+    if events.size() == 1:
+        assert(http.get(base + "/ack", [], 5000).status == 204)
+    return http.Next.More
+
+http.stream_events(request("/redirect"), track)
+assert(events.size() == 3)
+assert(events.get(0) == http.SseEvent(event="one", data="a\n雪", id="42"))
+assert(events.get(1) == http.SseEvent(event=null, data="", id="42"))
+assert(events.get(2) == http.SseEvent(event=null, data="ok", id=""))
+
+func stop(line: String) -> http.Next:
+    assert(line == "start")
+    return http.Next.Stop
+
+func fail(line: String) -> http.Next throws Error:
+    throw Error("from callback")
+
+func bad(path: String, reason: String, on_line: fn(String) -> http.Next throws Error, idle: Int=5000, max_line: Int=1048576) -> Unit:
+    try:
+        http.stream_lines(request(path, idle), on_line, null, max_line)
+        assert(false, "expected error at " + path)
+    catch problem: Error:
+        assert(problem.message.contains(reason), problem.message)
+
+assert(http.stream_lines(request("/stop"), stop).status == 200)
+assert(http.stream_lines(request("/headers"), more, fn(meta: http.ResponseMeta) => http.Next.Stop).status == 200)
+bad("/throw", "from callback", fail)
+bad("/idle", "idle", more, 200)
+bad("/invalid", "UTF-8", more)
+bad("/lines", "line", more, 5000, 1)
+
+try:
+    http.send_bytes(http.Request(method="POST", url=base + "/binary", headers=[], body="raw", body_bytes=payload, timeout_ms=5000))
+    assert(false)
+catch problem: Error:
+    assert(problem.message.contains("either body or body_bytes"))
+
+try:
+    http.stream_events(request("/oversize"), track, null, 12)
+    assert(false)
+catch problem: Error:
+    assert(problem.message.contains("max_event_bytes"))
+
+func cancel(scope: concurrent.Scope) -> Unit throws Error:
+    let first = concurrent.latch(1)
+    func signalled(line: String) -> http.Next:
+        first.count_down()
+        return http.Next.More
+    func listen() -> Unit:
+        try:
+            http.stream_lines(request("/cancel"), signalled)
+        catch problem: Error:
+            pass
+    let task = concurrent.run(scope, listen)
+    assert(first.await_within(5000))
+    assert(task.cancel())
+
+concurrent.scope_run(cancel)
+print("client passed")

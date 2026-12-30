@@ -8,6 +8,7 @@ import "openapi_helpers.spr" as openapi_helpers
 import sprig.runtime.web.HostRequest as HostRequest
 import sprig.runtime.web.HostResponse as HostResponse
 import sprig.runtime.web.HostServer as HostServer
+import sprig.runtime.web.HostEventWriter as HostEventWriter
 import sprig.runtime.web.BadRequest as BadRequest
 import java.lang.RuntimeException as RuntimeException
 
@@ -87,6 +88,10 @@ class Request:
     let parameters: List[Parameter] = []
     let query_values: Map[String, String] = {}
 
+    # The original request bytes. On a binary_body route the text field is empty.
+    func body_bytes() -> Bytes:
+        return raw.bodyBytes()
+
     # The decoded segment that matched {name} (an encoded "/" stays inside it,
     # "+" stays "+"); null when the route has no such parameter.
     func path_param(name: String) -> String?:
@@ -130,6 +135,8 @@ class Response:
     let body: String
     let content_type: String = "text/plain; charset=utf-8"
     let headers: List[Header] = []
+    let data: Bytes? = null
+    let stream: (fn(EventWriter) -> Unit throws Error)? = null
 
     # A copy with one more header; the original is unchanged. When a name
     # repeats in any case, the last value is sent, and Content-Type replaces
@@ -139,7 +146,31 @@ class Response:
         for header in headers:
             output.append(header)
         output.append(Header(name=name, value=value))
-        return Response(status=status, body=body, content_type=content_type, headers=output.toList())
+        return Response(status=status, body=body, content_type=content_type, headers=output.toList(), data=data, stream=stream)
+
+# Writes one connection during the callback supplied to sse.
+class EventWriter:
+    priv let host: HostEventWriter
+
+    # Flushes one complete event. Newlines in data start new data lines.
+    # Invalid event names or ids, a closed connection or use off the writer thread throw Error.
+    func send(data: String, event: String?=null, id: String?=null) -> Unit throws Error:
+        var name = ""
+        var value = ""
+        if event != null:
+            name = event
+        if id != null:
+            value = id
+        host.send(data, name, id != null, value)
+
+# Streams UTF-8 events on a dedicated virtual thread. The callback ends the
+# stream when it returns or throws. After the first headers, errors can only close it.
+func sse(write: fn(EventWriter) -> Unit throws Error) -> Response:
+    return Response(status=200, body="", stream=write, content_type="text/event-stream; charset=utf-8", headers=[Header(name="Cache-Control", value="no-cache")])
+
+# A buffered binary response. The transport sends the supplied bytes unchanged.
+func binary(data: Bytes, status: Int=200, content_type: String="application/octet-stream") -> Response:
+    return Response(status=status, body="", data=data, content_type=content_type)
 
 # A text/plain; charset=utf-8 response with no extra headers.
 func text(body: String, status: Int) -> Response:
@@ -171,6 +202,8 @@ class Route:
     let response_schema: Schema? = null
     let response_status: Int = 200
     let query_parameters: List[QueryParameter] = []
+    let binary_body: Bool = false
+    let response_content_type: String = "application/json"
 
 # a Method as request text ("GET") for respond()'s matching;
 # handlers compare Request.method with such text directly.
@@ -277,13 +310,19 @@ priv func operation_json(route: Route) -> jsonlib.Value throws Error:
         parameters.append(jsonlib.Value.Object(members=[jsonlib.Member(key="name", value=jsonlib.Value.Text(value=parameter.name)), jsonlib.Member(key="in", value=jsonlib.Value.Text(value="query")), jsonlib.Member(key="required", value=jsonlib.Value.Boolean(value=parameter.required)), jsonlib.Member(key="schema", value=schema_json(parameter.schema))]))
     var request: jsonlib.Value? = null
     let request_schema = route.request_schema
-    if request_schema != null:
+    if route.binary_body:
+        request = openapi_helpers.request_body(openapi_helpers.binary_schema(), "application/octet-stream")
+    elif request_schema != null:
         request = openapi_helpers.request_body(schema_json(request_schema))
     var response_schema_json: jsonlib.Value? = null
     let response_schema = route.response_schema
     if response_schema != null:
         response_schema_json = schema_json(response_schema)
-    let response = openapi_helpers.response("Response", response_schema_json)
+    elif route.response_content_type == "application/octet-stream":
+        response_schema_json = openapi_helpers.binary_schema()
+    elif route.response_content_type != "application/json":
+        response_schema_json = openapi_helpers.schema_type("string")
+    let response = openapi_helpers.response("Response", response_schema_json, route.response_content_type)
     return openapi_helpers.operation(route.summary, parameters.toList(), request, route.response_status.toString(), response)
 
 # An HTTP application: add routes, then run(port). It handles one request at a
@@ -296,6 +335,7 @@ class App:
     let version: String = "1.0.0"
     let cors_origin: String = ""
     let max_body_bytes: Int = 1048576
+    let max_streams: Int = 64
     let serve_docs: Bool = true
     let routes: MutableList[Route] = []
     var server: HostServer? = null
@@ -308,6 +348,10 @@ class App:
             throw Error("route path must begin with /")
         if route.path == "/openapi.json" or route.path == "/docs":
             throw Error("reserved documentation route")
+        if route.binary_body and route.request_schema != null:
+            throw Error("a binary route cannot have a JSON request schema")
+        if route.response_content_type.trim() == "":
+            throw Error("response_content_type must not be empty")
         let shape = template_shape(route.path)
         for previous in routes:
             if previous.path == route.path and previous.method == route.method:
@@ -397,7 +441,10 @@ class App:
                     case MatchResult.Missing:
                         pass
                     case MatchResult.Matched as matched:
-                        let request = Request(method=method, path=decode(path, false), body=required(raw.body()), raw=raw, parameters=matched.parameters, query_values=query_values)
+                        var content = ""
+                        if not route.binary_body:
+                            content = required(raw.body())
+                        let request = Request(method=method, path=decode(path, false), body=content, raw=raw, parameters=matched.parameters, query_values=query_values)
                         return route.handler(request)
         return text("Not found", 404)
 
@@ -420,6 +467,20 @@ class App:
             response = response.with_header("Access-Control-Allow-Headers", "Content-Type")
             response = response.with_header("Vary", "Origin")
         let host = HostResponse(response.status, response.body, response.content_type)
+        let data = response.data
+        let stream = response.stream
+        if data != null:
+            if stream != null:
+                return HostResponse(500, "Internal server error", "text/plain; charset=utf-8")
+            host.binary(data)
+        elif stream != null:
+            func write(output: HostEventWriter) -> Bool:
+                try:
+                    stream(EventWriter(host=output))
+                    return true
+                catch problem: Error:
+                    return false
+            host.events(write)
         for header in response.headers:
             host.header(header.name, header.value)
         return host
@@ -440,7 +501,9 @@ class App:
             throw Error("port must be 0..65535, got " + port)
         if max_body_bytes < 0:
             throw Error("max_body_bytes must not be negative, got " + max_body_bytes)
-        server = HostServer(host, port, max_body_bytes, fn(raw: HostRequest) => dispatch(raw))
+        if max_streams <= 0 or max_streams > 2147483647:
+            throw Error("max_streams must be between 1 and 2147483647")
+        server = HostServer(host, port, max_body_bytes, max_streams, fn(raw: HostRequest) => dispatch(raw))
 
     # The port the running server listens on, which is how to learn the one
     # run(0) picked. Throws Error when the server is not running.

@@ -1,0 +1,20 @@
+import "@http/http.spr" as http
+import "@std/bytes.spr" as bytes
+import "@std/process.spr" as process
+
+let base = process.argument(0)
+let data = bytes.from_hex("00ff")
+let response = http.send_bytes(http.Request(method="POST", url=base + "/binary", headers=[], timeout_ms=5000, body_bytes=data))
+assert(response.body == data)
+let received: MutableList[http.SseEvent] = []
+
+func consume(event: http.SseEvent) -> http.Next throws Error:
+    received.append(event)
+    if received.size() == 1:
+        assert(http.get(base + "/ack", [], 5000).body == "ok")
+    return http.Next.More
+
+let result = http.stream_events(http.Request(method="GET", url=base + "/stream", timeout_ms=5000, headers=[]), consume)
+assert(result.header("X-Test") == "events")
+assert(received.toList() == [http.SseEvent(event="news", data="a\n雪", id="7"), http.SseEvent(event=null, data="last", id="7")])
+print("together passed")

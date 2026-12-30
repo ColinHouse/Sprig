@@ -136,6 +136,32 @@ assets and **requires network access** to render the interactive UI. API routes
 and OpenAPI tests run locally without fetching those assets. No annotation,
 reflection or automatic class serialization is involved.
 
+## Binary uploads and live events
+
+```sprig
+func echo(request: web.Request) -> web.Response:
+    return web.binary(request.body_bytes())
+
+func news(writer: web.EventWriter) -> Unit throws Error:
+    writer.send("Started", "progress", "1")
+    writer.send("Finished", "progress", "2")
+
+app.route(web.Route(method=web.Method.POST, path="/echo", handler=echo, binary_body=true, response_content_type="application/octet-stream"))
+app.get("/news", fn(r: web.Request) => web.sse(news))
+```
+
+A binary route skips UTF-8 decoding and leaves `request.body` empty. The
+byte limit still applies. For text routes, malformed UTF-8 gives a 400.
+Use `response_content_type` on a `Route` to describe the media type in
+OpenAPI, for example `"text/event-stream"`.
+
+Each `send(data, event, id)` flushes one event. You can omit the name and
+ID. Use the writer only inside the callback, on its thread. If the client
+disconnects, a write can raise `Error`. Once the headers have gone out, an
+uncaught error ends the stream. A separate virtual thread runs each writer,
+so protect any mutable state shared with handlers. `App.max_streams`
+defaults to 64. The next stream gets HTTP 503 while every slot is busy.
+
 ## Evidence and examples
 
 - `examples/mini_web/src/host_probe.spr`: raw typed Fn1/JDK host experiment.
@@ -143,11 +169,12 @@ reflection or automatic class serialization is involved.
 - `examples/ledger`: SQLite application with explicit SQL and schema metadata.
 - `python3 tests/web/check_web.py`: real HTTP on ephemeral ports, cleanup, lifecycle,
   negative registration checks and structural OpenAPI assertions.
+- `python3 tests/http/check_streams.py`: binary uploads, event boundaries, early stop, timeouts and simultaneous connections.
 - `policy.json`: behavior and routing policy index (not a signature list).
 - Resolved signatures are compiler-owned: `sprig api @web/app.spr --json`
   (and `sprig api . --json` inside a depending project) after `sprig resolve`.
 
-The first host processes requests serially. Authentication, sessions, middleware,
+Routing and handlers run serially. Only event writers run concurrently. Authentication, sessions, middleware,
 async, multipart, TLS and production limits are outside this small experiment.
 
 ## Stable facade
