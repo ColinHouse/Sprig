@@ -1,0 +1,95 @@
+# The selectors submit names, never executable expressions. Check every
+# chosen column and rule again when turning a form into a plan.
+import "./compare.spr" as engine
+import "@ui/ui.spr" as ui
+import "@std/lists.spr" as lists
+
+class Setup:
+    let a: engine.Source
+    let b: engine.Source
+    let replacing: Bool
+    let values: Map[String, String]
+    let error: String = ""
+
+conform Setup to Data
+
+let rules: List[String] = ["Exact", "Trim", "Decimal"]
+let restart = "Start a new review"
+
+func title(rule: engine.Rule) -> String:
+    match rule:
+        case engine.Rule.Exact:
+            return "Exact"
+        case engine.Rule.Trim:
+            return "Trim"
+        case engine.Rule.Number:
+            return "Decimal"
+
+priv func rule(name: String) -> engine.Rule throws Error:
+    if name == "Exact":
+        return engine.Rule.Exact
+    if name == "Trim":
+        return engine.Rule.Trim
+    if name == "Decimal":
+        return engine.Rule.Number
+    throw Error("Unknown rule. Choose Exact, Trim or Decimal.")
+
+# A proposed mapping is always shown before replacing the current report.
+func propose(a: engine.Source, b: engine.Source, plan: engine.Plan, replacing: Bool) -> Setup:
+    let values: MutableMap[String, String] = {}
+    var first = a.columns[0]
+    if a.columns.contains(plan.key):
+        first = plan.key
+    var second = b.columns[0]
+    if b.columns.contains(first):
+        second = first
+    if first == plan.key and b.columns.contains(plan.right_key()):
+        second = plan.right_key()
+    values.set("key_a", first)
+    values.set("key_b", second)
+    for i in range(a.columns.size()):
+        let name = a.columns[i]
+        if name != first:
+            let field = lists.find(plan.fields, fn(f) => f.name == name)
+            if field != null and b.columns.contains(field.other) and field.other != second:
+                values.set("other" + i, field.other)
+                values.set("rule" + i, title(field.rule))
+                if name == plan.preview:
+                    values.set("preview", name)
+            elif replacing and b.columns.contains(name) and name != second:
+                values.set("other" + i, name)
+    return Setup(a=a, b=b, replacing=replacing, values=values.toMap())
+
+# A selector for the former key did not exist on this form. Rebuild the
+# choices first, dropping only bindings that would reuse a key column.
+func rekey(config: Setup, form: ui.Fields) -> Setup:
+    let left = form.get("key_a")
+    let right = form.get("key_b")
+    let values = form.values.toMutableMap()
+    for i in range(config.a.columns.size()):
+        let name = config.a.columns[i]
+        if name == left or form.get("other" + i) == right:
+            values.remove("other" + i)
+            if form.get("preview") == name:
+                values.remove("preview")
+    values.remove("reset")
+    return config.with(values=values.toMap(), error="Check the columns for the new keys, then apply the settings.")
+
+func plan(config: Setup, submitted: ui.Fields) -> engine.Plan throws Error:
+    let first = submitted.get("key_a")
+    let second = submitted.get("key_b")
+    let fields: MutableList[engine.Field] = []
+    for i in range(config.a.columns.size()):
+        let name = config.a.columns[i]
+        let other = submitted.get("other" + i)
+        if not other.isEmpty() and name != first:
+            fields.append(engine.field(name, rule(submitted.get("rule" + i, "Exact")), other))
+    return engine.Plan(key=first, other_key=second, fields=fields.toList(), preview=submitted.get("preview"))
+
+func same_rules(old: engine.Plan, proposed: engine.Plan) -> Bool:
+    if old.key != proposed.key or old.right_key() != proposed.right_key() or old.fields.size() != proposed.fields.size():
+        return false
+    for previous in old.fields:
+        if not proposed.fields.contains(previous):
+            return false
+    return true

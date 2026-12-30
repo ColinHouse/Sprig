@@ -1,0 +1,266 @@
+# A comparison never edits an input. The normalized cells are private and
+# are used only for equality. Users always see the original strings.
+import "@csv/csv.spr" as csv
+import "@std/bytes.spr" as bytes
+import "@std/files.spr" as files
+import "@std/lists.spr" as lists
+import "@std/maps.spr" as maps
+
+# Compare exact text, trim outer whitespace, or compare decimal values.
+enum Rule:
+    Exact
+    Trim
+    Number
+
+# The result for a key. Duplicate takes precedence over missing sides.
+enum Status:
+    Changed
+    OnlyA
+    OnlyB
+    Duplicate
+    Matched
+
+# Short display text used in the table and the exported report.
+func label(status: Status) -> String:
+    match status:
+        case Status.Changed:
+            return "Changed"
+        case Status.OnlyA:
+            return "Only A"
+        case Status.OnlyB:
+            return "Only B"
+        case Status.Duplicate:
+            return "Duplicate"
+        case Status.Matched:
+            return "Matched"
+
+# Both names are required after resolving a field definition.
+class Field:
+    let name: String
+    let other: String
+    let rule: Rule
+
+conform Field to Data
+
+# Compare a column from A with the same name in B or a supplied alias.
+func field(name: String, rule: Rule = Rule.Exact, other: String = "") -> Field:
+    if other.isEmpty():
+        return Field(name=name, other=name, rule=rule)
+    return Field(name=name, other=other, rule=rule)
+
+# Choose a key on each side and at least one field. Preview names a field in A.
+class Plan:
+    let key: String
+    let fields: List[Field]
+    let other_key: String = ""
+    let preview: String = ""
+
+    # The key name in B, defaulting to the key name in A.
+    func right_key() -> String:
+        if other_key.isEmpty():
+            return key
+        return other_key
+
+conform Plan to Data
+
+# A named text table. You can also build one from in-memory rows.
+class Source:
+    let name: String
+    let columns: List[String]
+    let rows: List[List[String]]
+
+    # The number of data records, excluding the header.
+    func size() -> Int:
+        return rows.size()
+
+conform Source to Data
+
+priv func one_line(value: String) -> Bool:
+    return not value.contains("\r") and not value.contains("\n") and not value.contains(String.fromCode(0))
+
+priv func check_name(name: String) -> Unit throws Error:
+    if name.length() > 255 or not one_line(name) or name.trim().isEmpty():
+        throw Error("Choose a file with a short, single-line name.")
+
+# A name is a display label only. Only read() opens a file.
+func parse(text: String, name: String = "data.csv") -> Source throws Error:
+    check_name(name)
+    if bytes.from_utf8(text).length() > 1048576:
+        throw Error(name + " exceeds 1 MiB.")
+    if text.contains(String.fromCode(0)):
+        throw Error(name + " contains a NUL character. Choose a UTF-8 CSV file.")
+    try:
+        let table = csv.parse(text, csv.Format(max_rows=10000, max_columns=32))
+        for column in table.headers:
+            if not one_line(column) or column.length() > 96:
+                throw Error(name + " needs single-line headers of at most 96 characters.")
+        return Source(name=name, columns=table.headers, rows=table.rows)
+    catch problem: csv.CsvError:
+        throw Error(name + " — " + problem.message)
+
+# Load one UTF-8 CSV file with the same limits and checks as parse.
+func read(path: String) -> Source throws Error:
+    let name = files.file_name(path)
+    if files.size(path) > 1048576:
+        throw Error(name + " exceeds 1 MiB.")
+    return parse(files.read_utf8(path), name)
+
+priv variant Cell:
+    Text(value: String)
+    Amount(value: Decimal)
+
+# One source record with the selected values in plan order.
+class Record:
+    # Logical CSV record number, counting the header as 1.
+    let number: Int
+    let values: List[String]
+
+conform Record to Data
+
+priv class Indexed:
+    let row: Record
+    let cells: List[Cell]
+
+# All occurrences of one exact key and the differing field names from A.
+class Item:
+    let key: String
+    let status: Status
+    let a: List[Record]
+    let b: List[Record]
+    let differences: List[String]
+
+conform Item to Data
+
+# An immutable comparison. Issues come first, then matches, each sorted by text key.
+class Report:
+    let a: Source
+    let b: Source
+    let plan: Plan
+    let preview: Int
+    let items: List[Item]
+    let issues: Int
+
+conform Report to Data
+
+priv class Group:
+    let a: MutableList[Indexed] = []
+    let b: MutableList[Indexed] = []
+
+# Public in-memory sources obey the same table shape as parsed files.
+priv func validate(source: Source) -> Unit throws Error:
+    check_name(source.name)
+    if source.columns.isEmpty() or source.columns.size() > 32 or source.size() > 10000:
+        throw Error(source.name + " needs 1–32 columns and at most 10000 data rows.")
+    let seen: MutableList[String] = []
+    for name in source.columns:
+        if name.trim().isEmpty() or not one_line(name) or name.length() > 96:
+            throw Error(source.name + " needs nonblank, single-line column names of at most 96 characters.")
+        if seen.contains(name):
+            throw Error(source.name + " has a duplicate column “" + name + "”.")
+        seen.append(name)
+
+priv func column(source: Source, name: String) -> Int throws Error:
+    let position = source.columns.indexOf(name)
+    if position < 0:
+        throw Error(source.name + " has no column named “" + name + "”.")
+    return position
+
+priv func positions(source: Source, key: String, fields: List[String]) -> List[Int] throws Error:
+    let indexes: MutableList[Int] = []
+    for name in fields:
+        if name == key:
+            throw Error("The key “" + name + "” in " + source.name + " cannot also be a comparison field.")
+        let position = column(source, name)
+        if indexes.contains(position):
+            throw Error("Column “" + name + "” in " + source.name + " is used more than once.")
+        indexes.append(position)
+    return indexes.toList()
+
+priv func cell(raw: String, rule: Rule, name: String, file: String, number: Int) -> Cell throws Error:
+    match rule:
+        case Rule.Exact:
+            return Cell.Text(value=raw)
+        case Rule.Trim:
+            return Cell.Text(value=raw.trim())
+        case Rule.Number:
+            let value = raw.trim()
+            if value.length() <= 256 and not value.contains("e") and not value.contains("E"):
+                let amount = Decimal.parseOrNull(value)
+                if amount != null:
+                    return Cell.Amount(value=amount)
+            throw Error(file + ", record " + number + " — “" + name + "” needs a decimal. Check the value or choose Exact.")
+
+priv func index(source: Source, key: String, names: List[String], plan: Plan, groups: MutableMap[String, Group], first: Bool) -> Unit throws Error:
+    let id = column(source, key)
+    let indexes = positions(source, key, names)
+    for i in range(source.size()):
+        let row = source.rows[i]
+        let number = i + 2
+        if row.size() != source.columns.size():
+            throw Error(source.name + ", record " + number + " has the wrong number of columns.")
+        for raw in row:
+            if raw.contains(String.fromCode(0)):
+                throw Error(source.name + ", record " + number + " contains a NUL character.")
+        let value = row[id]
+        if value.trim().isEmpty() or not one_line(value) or value.length() > 200:
+            throw Error(source.name + ", record " + number + " — “" + key + "” needs a nonblank, single-line key of at most 200 characters.")
+        let values = indexes.map(fn(position) => row[position])
+        let cells: MutableList[Cell] = []
+        for j in range(indexes.size()):
+            cells.append(cell(values[j], plan.fields[j].rule, names[j], source.name, number))
+        let entry = Indexed(row=Record(number=number, values=values), cells=cells.toList())
+        let group = maps.get_or_put(groups, value, fn() => Group())
+        if first:
+            group.a.append(entry)
+        else:
+            group.b.append(entry)
+
+priv func classify(key: String, group: Group, plan: Plan) -> Item:
+    let a = group.a.map(fn(entry) => entry.row)
+    let b = group.b.map(fn(entry) => entry.row)
+    let changed: MutableList[String] = []
+    var status = Status.Matched
+    if a.size() > 1 or b.size() > 1:
+        status = Status.Duplicate
+    elif a.isEmpty():
+        status = Status.OnlyB
+    elif b.isEmpty():
+        status = Status.OnlyA
+    else:
+        for i in range(plan.fields.size()):
+            if group.a[0].cells[i] != group.b[0].cells[i]:
+                status = Status.Changed
+                changed.append(plan.fields[i].name)
+    return Item(key=key, status=status, a=a, b=b, differences=changed.toList())
+
+# Index both sides before pairing. A duplicate never overwrites a record
+# or causes a Cartesian join. Within each section the order is by text key.
+func compare(a: Source, b: Source, plan: Plan) -> Report throws Error:
+    validate(a)
+    validate(b)
+    if plan.fields.isEmpty():
+        throw Error("Choose at least one field to compare.")
+    let left = plan.fields.map(fn(f) => f.name)
+    let right = plan.fields.map(fn(f) => f.other)
+    var preview = 0
+    if not plan.preview.isEmpty():
+        preview = left.indexOf(plan.preview)
+        if preview < 0:
+            throw Error("The preview field must be a column you compare.")
+    let groups: MutableMap[String, Group] = {}
+    index(a, plan.key, left, plan, groups, true)
+    index(b, plan.right_key(), right, plan, groups, false)
+    let pending: MutableList[Item] = []
+    let matched: MutableList[Item] = []
+    for key in lists.sorted(groups.keys()):
+        let group = groups[key]
+        if group != null:
+            let item = classify(key, group, plan)
+            if item.status == Status.Matched:
+                matched.append(item)
+            else:
+                pending.append(item)
+    let count = pending.size()
+    for item in matched:
+        pending.append(item)
+    return Report(a=a, b=b, plan=plan, preview=preview, items=pending.toList(), issues=count)

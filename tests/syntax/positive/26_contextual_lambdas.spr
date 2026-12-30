@@ -1,0 +1,2 @@
+let plus: fn(Int, Int) -> Int = fn(a, b: Int) => a + b
+print([1, 2].map(fn(n) => n * 2))

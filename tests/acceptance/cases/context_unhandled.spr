@@ -1,0 +1,7 @@
+func reject(n: Int) -> Int throws Error:
+    throw Error("bad input")
+
+func apply(work: fn(Int) -> Int) -> Int:
+    return work(0)
+
+print(apply(fn(n) => reject(n)))

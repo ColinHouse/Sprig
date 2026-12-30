@@ -23,7 +23,7 @@
 
 逐行看：
 
-- `fn(n: Int) => n * 2` 是一个函数值。`fn` 后面是参数表，参数要写类型；`=>` 后面是**一个表达式**，它的值就是函数的返回值。没有多行函数体：逻辑复杂就写具名函数，或者把 if 表达式绑到 `let`（15.4 会看到）。
+- `fn(n: Int) => n * 2` 是一个函数值。这里你在参数表里给 `n` 标了类型。`=>` 后面是**一个表达式**，它的值就是函数的返回值。没有多行函数体：逻辑复杂就写具名函数，或者把 if 表达式绑到 `let`（15.4 会看到）。
 - 它被赋给 `double`。从此 `double` 和普通变量一样，可以存、可以传。
 - `double(21)` 像调用普通函数一样调用它，打印 `42`。
 
@@ -34,18 +34,31 @@ let greet = fn() => "hi"
 let add = fn(a: Int, b: Int) => a + b
 ```
 
-函数值的类型写成 `fn(参数类型) -> 返回类型`。上面两个分别是 `fn() -> String` 和 `fn(Int, Int) -> Int`。参数类型不能省略，编译器不会去猜：
+上面两个函数值的类型分别是 `fn() -> String` 和 `fn(Int, Int) -> Int`。把参数类型写在括号里，把返回类型写在 `->` 后面。
 
-### 故意写错：lambda 的参数不写类型
+### 什么时候能省掉参数类型？
+
+如果你从 `main` 构建了 Sprig，可以试试下面的简写。用 v0.11.0-beta.1 时，两个 lambda 里的参数仍要写成 `name: String` 和 `n: Int`。
+
+<<< @/snippets/book/ch15_context.spr
+
+```text
+[Lee, Ari]
+42
+```
+
+`names` 里放的是字符串，所以 `filter` 知道 `name` 的类型是 `String`。第二个例子里，`twice` 后面的类型标注已经给出了 `n` 的类型。如果列表里允许有 `null`，你拿到的参数也是可空的，仍然要先判空。
+
+### 故意写错（main）——没有地方给出参数类型
 
 <<< @/snippets/book/ch15_untyped_param.spr
 
 ```text
-SPR-SYNTAX-ERROR [SYNTAX] main.spr:1:15: Parameters have explicit types; write 'n: Type'
-  hint: Replace Type with the type of n, as in 'fn(n: Int) => n * 2'; a lambda's parameter types are written even when the call fixes them.
+SPR-TYPE-LAMBDA-PARAMETER [TYPE] main.spr:1:14: Cannot infer the type of lambda parameter 'n'
+  hint: Write 'n: Type' or give the lambda a function type, as in 'let twice: fn(Int) -> Int = fn(n) => n * 2'.
 ```
 
-读这条报错：它甚至没到类型检查，语法阶段就失败了——`fn(n)` 里的 `n` 后面必须有 `:` 和类型。`main.spr:1:15` 指向的就是那个不完整的参数，`hint` 把该怎么写也给出来了。修法是 `fn(n: Int) => n + 1`。
+`inc` 没标函数类型，编译器也不会根据 `n + 1` 猜 `n` 是什么。你可以写 `fn(n: Int) => n + 1`，也可以给 `inc` 标上 `fn(Int) -> Int`。v0.11.0-beta.1 在这里会报语法错误，你需要用第一种改法。
 
 ## 15.2 把函数值当参数和返回值
 

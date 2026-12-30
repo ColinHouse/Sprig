@@ -15,10 +15,29 @@ func hint(value: String) -> String:
         return ""
     return " title=\"" + safe(value) + "\""
 
-# Only a test page collects labels. Record them while emitting real controls,
-# so a handler bound by the view but absent from the tree cannot be clicked.
+# Record controls as they are rendered. A detached button cannot be clicked
+# in a test, and a detached download never gets a URL.
 class Targets:
     priv let labels: MutableMap[String, Int] = {}
+    priv let links: MutableMap[String, Int] = {}
+    let files: MutableList[ui.Attachment] = []
+
+    func attach(label: String, file: ui.Attachment) -> Int:
+        let index = files.size()
+        files.append(file)
+        if links.containsKey(label):
+            links.set(label, -1)
+        else:
+            links.set(label, index)
+        return index
+
+    func attachment(label: String) -> ui.Attachment throws Error:
+        let index = links[label]
+        if index == null:
+            throw Error("Download not found: " + label)
+        if index < 0:
+            throw Error("Download label is ambiguous: " + label)
+        return files[index]
 
     func record(label: String, action: Int) -> Unit:
         if labels.containsKey(label):
@@ -52,11 +71,36 @@ func source(content: String) -> String:
         numbers += "" + (n + 1) + "\n"
     return "<div class=\"ui-code\"><span aria-hidden=\"true\">" + numbers + "</span><pre><code>" + safe(content) + "</code></pre><button type=\"button\" class=\"ui-copy\" aria-label=\"Copy output\" title=\"Copy output\"></button></div>"
 
-func chooser(name: String, label: String, placeholder: String, limit: Int) -> String:
+func chooser(name: String, label: String, placeholder: String, limit: Int, accept: String, value: String, file: String) -> String:
     let key = safe(name)
-    let pick = "<label class=\"ui-pick\"><input type=\"file\" accept=\".txt,.log,text/plain\"><span>Choose file</span></label>"
-    let area = "<label>" + safe(label) + "<textarea name=\"" + key + "\" placeholder=\"" + safe(placeholder) + "\" rows=\"5\" spellcheck=\"false\"></textarea></label>"
-    return "<div class=\"ui-upload\" data-limit=\"" + limit + "\">" + pick + area + "<input type=\"hidden\" name=\"" + key + ".file\"><span role=\"alert\"></span></div>"
+    var caption = "Choose file"
+    if not file.isEmpty():
+        caption = safe(file)
+    let pick = "<label class=\"ui-pick\"><input type=\"file\" aria-label=\"Choose file for " + safe(label) + "\" accept=\"" + safe(accept) + "\"><span>" + caption + "</span></label>"
+    let area = "<label>" + safe(label) + "<textarea name=\"" + key + "\" placeholder=\"" + safe(placeholder) + "\" rows=\"5\" spellcheck=\"false\">\n" + safe(value).replace("\r", "&#13;") + "</textarea></label>"
+    return "<div class=\"ui-upload\" data-limit=\"" + limit + "\">" + pick + area + "<input type=\"hidden\" name=\"" + key + ".file\" value=\"" + safe(file) + "\"><span role=\"alert\"></span></div>"
+
+func option(value: String, label: String, selected: String) -> String:
+    var mark = ""
+    if value == selected:
+        mark = " selected"
+    return "<option value=\"" + safe(value) + "\"" + mark + ">" + safe(label) + "</option>"
+
+func table(headers: List[ui.Node], rows: List[List[ui.Node]], style: String, revision: String, buttons: Targets?, owner: Int) -> String:
+    var out = "<table" + classes(style) + "><thead><tr>"
+    for title in headers:
+        out += "<th scope=\"col\">" + render(title, revision, buttons, owner) + "</th>"
+    out += "</tr></thead><tbody>"
+    for row in rows:
+        out += "<tr>"
+        for i in range(row.size()):
+            let inside = render(row[i], revision, buttons, owner)
+            if i == 0:
+                out += "<th scope=\"row\">" + inside + "</th>"
+            else:
+                out += "<td>" + inside + "</td>"
+        out += "</tr>"
+    return out + "</tbody></table>"
 
 func render(item: ui.Node, revision: String, buttons: Targets?, owner: Int) -> String:
     match item:
@@ -87,9 +131,26 @@ func render(item: ui.Node, revision: String, buttons: Targets?, owner: Int) -> S
                 if buttons != null and owner >= 0:
                     buttons.record("Search", owner)
                 return "<div class=\"ui-search\"><button type=\"submit\" aria-label=\"Search\"></button><input type=\"search\" aria-label=\"" + label + "\" placeholder=\"" + label + "\"" + attributes + "></div>"
-            return "<label>" + label + "<input type=\"text\"" + attributes + "></label>"
+            return "<label>" + label + "<input type=\"text\"" + attributes + " placeholder=\"" + safe(f.placeholder) + "\"></label>"
+        case ui.Node.Select as s:
+            var choices = ""
+            if not s.empty.isEmpty():
+                choices += option("", s.empty, s.value)
+            for choice in s.options:
+                choices += option(choice, choice, s.value)
+            return "<label class=\"ui-select\"><span>" + safe(s.label) + "</span><select name=\"" + safe(s.name) + "\">" + choices + "</select></label>"
         case ui.Node.Upload as u:
-            return chooser(u.name, u.label, u.placeholder, u.limit)
+            return chooser(u.name, u.label, u.placeholder, u.limit, u.accept, u.value, u.file)
+        case ui.Node.Table as t:
+            return table(t.headers, t.rows, t.style, revision, buttons, owner)
+        case ui.Node.Disabled as b:
+            return "<button type=\"button\" disabled" + classes(b.style) + ">" + safe(b.label) + "</button>"
+        case ui.Node.Download as d:
+            if buttons == null:
+                return "<span" + classes(d.style) + ">" + safe(d.label) + "</span>"
+            let index = buttons.attach(d.label, d.file)
+            let path = "/download/" + safe(revision) + "/" + index
+            return "<a download href=\"" + path + "\"" + classes(d.style) + ">" + safe(d.label) + "</a>"
         case ui.Node.Submit as b:
             if buttons != null and owner >= 0:
                 buttons.record(b.label, owner)
@@ -97,15 +158,18 @@ func render(item: ui.Node, revision: String, buttons: Targets?, owner: Int) -> S
         case ui.Node.Form as f:
             return "<form method=\"post\" action=\"/event/" + safe(revision) + "/" + f.action + "\"" + classes(f.style) + ">" + many(f.children, revision, buttons, f.action) + "</form>"
         case ui.Node.Dialog as d:
+            var confirm = d.confirm
+            if confirm.isEmpty():
+                confirm = d.title
             if buttons != null:
-                buttons.record(d.title, d.action)
+                buttons.record(confirm, d.action)
             let id = "dialog-" + d.action
             let title = safe(d.title)
             let target = " popovertarget=\"" + id + "\""
             let close = target + " popovertargetaction=\"hide\""
             let trigger = "<button type=\"button\"" + target + classes(d.style) + ">" + title + "</button>"
             let heading = "<h2 id=\"" + id + "-heading\">" + title + "</h2><button type=\"button\" class=\"ui-close\" aria-label=\"Close\"" + close + ">×</button>"
-            let controls = "<div class=\"ui-row ui-controls\"><button type=\"button\"" + close + ">Cancel</button><button type=\"submit\" class=\"ui-primary\">" + title + "</button></div>"
+            let controls = "<div class=\"ui-row ui-controls\"><button type=\"button\"" + close + ">Cancel</button><button type=\"submit\" class=\"ui-primary\">" + safe(confirm) + "</button></div>"
             var error = ""
             if not d.error.isEmpty():
                 error = "<p role=\"alert\">" + safe(d.error) + "</p>"

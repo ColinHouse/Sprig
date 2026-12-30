@@ -67,6 +67,13 @@ It has its own return, loop and error handling rules. Put `requires` on
 the enclosing generic function. Local functions cannot declare their own
 type parameters, exports or access modifiers.
 
+In a lambda you can omit parameter types that the surrounding Sprig function
+type or list element already determines. In `names.map(fn(n) => n.length())`,
+`n` has the element type, including any `?`. Write `let size = fn(n: String) => n.length()`
+when the binding gives no type, or `let size: fn(String) -> Int = fn(n) => n.length()`.
+You can mix written and inferred parameters. The checker never works backwards
+from the body. Annotate lambdas passed directly to Java to select an overload.
+
 A function, module function or method name without a call is a function value
 (`items.map(shout)`, `counter.bump`, `lists.sum`; a generic one writes its type
 arguments, `identity[Int]`); `print` is one where a `fn(T) -> Unit` is expected

@@ -1,0 +1,36 @@
+# Compare two CSV sources directly, or serve the same report for review.
+import "./compare.spr" as engine
+import "./report.spr" as output
+import "./review.spr" as review
+import "./view.spr" as page
+import "./style.spr" as theme
+import "@ui/ui.spr" as ui
+
+export engine.Rule
+export engine.Status
+export engine.Field
+export engine.field
+export engine.Plan
+export engine.Source
+export engine.Record
+export engine.Item
+export engine.Report
+export engine.label
+export engine.parse
+export engine.read
+export engine.compare
+export output.export_csv
+export output.restore_csv
+export review.Review
+export review.Message
+export review.Tab
+export review.update
+export page.view
+export theme.css
+
+# Each browser gets an independent set of notes and an immutable report.
+# An 8 MiB report from the picker grows to under 11 MiB in transit.
+func app(title: String, report: engine.Report, sample: Bool = false) -> ui.App[review.Review, review.Message]:
+    func initial() -> review.Review:
+        return review.Review(title=title, report=report, sample=sample)
+    return ui.app("Rowcheck / " + title, initial, review.update, page.view, theme.css, 12582912)

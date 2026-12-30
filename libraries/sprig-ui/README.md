@@ -9,12 +9,12 @@ import "@ui/ui.spr" as ui
 func view(count: Int, events: ui.View[Int]) -> ui.Node:
     return ui.row([events.button("Subtract", -1), ui.heading("Count " + count), events.button("Add", 1)])
 
-let counter = ui.app[Int, Int]("Counter", fn() => 0, fn(n: Int, delta: Int) => n + delta, view)
+let counter = ui.app("Counter", fn() => 0, fn(n, delta) => n + delta, view)
 print("http://127.0.0.1:" + counter.start() + "/")
 ```
 
 Add a path dependency to your project's `sprig.toml`. Adjust the path to your
-checkout. Keep `sprig-web` next to `sprig-ui`. Use the compiler in the same checkout or in the v0.11.0-beta.1 SDK.
+checkout. Keep `sprig-web` next to `sprig-ui`. Use the compiler built from this checkout. The published v0.11.0-beta.1 SDK needs explicit lambda parameter types and ships an older copy of this library.
 The UI library has no registry release yet.
 
 ```toml
@@ -46,9 +46,49 @@ filters and compares real Sprig test logs.
   read a local UTF-8 file into the same field and supply `log.file`. The
   browser limit defaults to 1 MiB. The server's `max_body_bytes` defaults to
   1 MiB **after form encoding**. A file can grow in transit. Choose a body
-  limit and validate the decoded text in your application.
+  limit and validate the decoded text in your application. Reserve `log.file`
+  for the file label and `log.encoding` for the upload transport. A picker
+  preserves CR, LF and CRLF inside the file by encoding multiline UTF-8 as
+  URL-safe Base64, which adds about a third. A paste goes through the
+  browser's normal textarea line ending conversion. Type hints only filter
+  the picker. Treat the submitted name as display text and check the data.
 - Use `sprig api @ui/ui.spr --json` to see signatures. Call `app.stop()`
   when a program needs to stop serving without exiting.
+
+## Build a table and offer a download
+
+```sprig
+let rows = ui.nodes([ui.heading("Stock")])
+rows.append(ui.table([ui.text("SKU"), ui.text("On hand")],
+    [[ui.text("P-12"), ui.text("6")]]))
+rows.append(ui.download("Save CSV", "stock.csv", fn() => "SKU,On hand\r\nP-12,6\r\n"))
+return ui.stack(rows)
+```
+
+Use `ui.nodes()` for a list you build in a loop. `ui.table` renders column
+headers and uses each row's first cell as its row header. Cells can hold
+buttons and forms. `ui.disabled("Next")` renders a button without an action.
+
+Inside a form, `ui.select("unit", "Unit", ["kg", "lb"], "kg", "Skip")`
+submits the chosen string or an empty value for Skip. Validate the result
+against the choices on the server. You can pass a placeholder as the fourth
+argument to `ui.field`. For a file picker, `ui.upload` also accepts a file
+type hint, initial text and a display name to keep a failed submission
+editable. Use the last argument of `events.dialog` to give its submit
+button a separate label.
+
+`ui.download` keeps the generator on the server. The link works only in
+the current session and page revision. Use a read-only callback, which
+can throw `Error`. A failed download returns HTTP 500 without exposing
+the error text. Names start with an ASCII letter or digit, can contain
+letters, digits, periods, hyphens and underscores, and end with `.csv` or
+`.txt`. Other names and names over 100 characters become `download.txt`.
+The server sends your text as UTF-8. Use `csv.encode` for real CSV records.
+
+Try [Rowcheck](../../examples/rowcheck/README.md) to see these controls together.
+In a test, `session.download("Save CSV")` returns the generated text and
+`session.click("Apply")` submits a form by its confirmation label. Both
+require a unique visible control.
 
 ## Test a page without a browser
 
@@ -78,7 +118,7 @@ func view(count: Int, events: ui.View[Message]) -> ui.Node:
     return ui.row([step(child), ui.heading("Count " + count), events.button("Reset", Message.Reset)])
 
 func exercise() -> Unit throws Error:
-    let app = ui.app[Int, Message]("Counter", fn() => 0, update, view)
+    let app = ui.app("Counter", fn() => 0, update, view)
     let session = ui.test_session(app)
     session.click("Add")
     assert(session.model() == 1)
@@ -110,6 +150,14 @@ starts the HTTP listener.
   `model()` or `html()`. The page revision is fixed so you can compare output.
   For a standalone escaped fragment, call `ui.render_html(ui.text("<hello>"))`.
   A fragment has no live handlers.
+
+## Updating a view
+
+Existing calls to `ui.field`, `ui.upload` and `events.dialog` still work.
+If you construct `Node` variants directly, supply the new `placeholder` in
+`Field`, `accept`, `value` and `file` in `Upload`, and `confirm` in `Dialog`.
+If you match on `Node`, add cases for `Select`, `Table`, `Disabled` and
+`Download`. Using the component functions avoids depending on the payloads.
 
 ## Where this works
 

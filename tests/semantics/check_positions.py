@@ -20,7 +20,7 @@ FIXED = {
     """,
     "rule applies to a binding, parameter, assignment or capture, not its RHS alone": """
         nonnullable_null field_shadow let_reassign param_reassign unit_bind payload_assign
-        duplicate_local unknown_type let_field_assign for_var_assign capture_mutable
+        duplicate_local unknown_type let_field_assign for_var_assign capture_mutable lambda_context_mutable
         generic_scope_leak callable_throws_java_exception nullable_join_compound
         list_to_mutable_rejected nested_list_mutability_invariant contract_no_downcast
         assign_unknown_field compound_assign_unknown_field function_map_key_written modulo_assign_text

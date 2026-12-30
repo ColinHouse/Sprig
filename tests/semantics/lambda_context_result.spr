@@ -1,0 +1,2 @@
+let items = [1, 2]
+print(items.filter(fn(value) => value + 1))

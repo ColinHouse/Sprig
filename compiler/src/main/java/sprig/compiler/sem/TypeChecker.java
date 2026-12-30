@@ -212,6 +212,10 @@ public final class TypeChecker {
      * checking stays polynomial instead of doubling with every level.
      */
     private Diagnostics probe(Expr expr) {
+        return probe(expr, null);
+    }
+
+    private Diagnostics probe(Expr expr, List<Type> inputs) {
         Diagnostics outer = diagnostics;
         TypeRefResolver outerResolver = typeResolver;
         Diagnostics scratch = new Diagnostics();
@@ -219,7 +223,11 @@ public final class TypeChecker {
         typeResolver = new TypeRefResolver(scratch);
         probing++;
         try {
-            checkExpr(expr, null);
+            if (inputs != null && expr instanceof Expr.Lambda lambda) {
+                checkLambdaInputs(lambda, inputs);
+            } else {
+                checkExpr(expr, null);
+            }
         } finally {
             probing--;
             diagnostics = outer;
@@ -3182,12 +3190,42 @@ public final class TypeChecker {
     }
 
     private Type checkLambda(Expr.Lambda lambda, Type expected) {
+        List<Type> inputs = expected != null && expected.nonNull() instanceof FunctionType fn
+                ? fn.params : null;
+        return checkLambda(lambda, expected, inputs);
+    }
+
+    /** List.map and generic inference know the input types before the result. */
+    private Type checkLambdaInputs(Expr.Lambda lambda, List<Type> inputs) {
+        lambda.type = checkLambda(lambda, null, inputs);
+        return lambda.type;
+    }
+
+    private Type checkLambda(Expr.Lambda lambda, Type expected, List<Type> inputs) {
         if (lambda.params.size() > JavaTypes.MAX_CALLABLE_ARITY) {
             diagnostics.add(Diagnostic.error(Codes.TYPE_FUNCTION_ARITY, Phase.TYPE,
                     "Lambdas support zero to eight parameters", module.uri, lambda.span));
         }
         List<Type> params = new ArrayList<>();
         for (Decl.Param param : lambda.params) {
+            if (param.contextual) {
+                // A silent pass may have visited this node in another context.
+                // Always establish the binding afresh before checking the body.
+                boolean wrongArity = inputs != null && inputs.size() != lambda.params.size();
+                Type input = inputs == null || wrongArity ? null : inputs.get(params.size());
+                if (input == null || TypeArgumentInference.containsUnknown(input)) {
+                    if (!wrongArity) {
+                        diagnostics.add(Diagnostic.error(Codes.TYPE_LAMBDA_PARAMETER, Phase.TYPE,
+                                "Cannot infer the type of lambda parameter '" + param.name + "'",
+                                module.uri, param.nameSpan)
+                                .withHint("Write '" + param.name + ": Type' or give the lambda a function type, "
+                                        + "as in 'let twice: fn(Int) -> Int = fn(n) => n * 2'."));
+                    }
+                    input = NativeType.ERROR;
+                }
+                param.type = input;
+                param.symbol.type = input;
+            }
             params.add(param.type == null ? NativeType.ERROR : param.type);
         }
         lambdaDepth++;
@@ -3602,11 +3640,10 @@ public final class TypeChecker {
      */
     private Inference inferTypeArguments(Decl decl, List<GenericSlot> slots, Span span, Type expected) {
         Inference inference = new Inference();
-        Expr[] current = new Expr[1];
         TypeArgumentInference engine = new TypeArgumentInference(decl, new TypeArgumentInference.Arguments() {
             @Override
-            public Type typeOf(Expr part) {
-                if (part == current[0] && !takesExpectedType(part)) {
+            public Type typeOf(Expr argument, Expr part, List<Type> inputs) {
+                if (part == argument && !takesExpectedType(part)) {
                     int before = diagnostics.errorReportCount();
                     Type type = checkExpr(part, null);
                     inference.checked.put(part, type);
@@ -3616,12 +3653,12 @@ public final class TypeChecker {
                     }
                     return type;
                 }
-                if (probe(part).hasErrors() || part.type == null
+                if (probe(part, inputs).hasErrors() || part.type == null
                         || TypeArgumentInference.containsError(part.type)) {
-                    inference.broken.add(current[0]);
+                    inference.broken.add(argument);
                     return null;
                 }
-                if (part == current[0]) {
+                if (part == argument) {
                     inference.probed.add(part);
                 }
                 return part.type;
@@ -3633,7 +3670,6 @@ public final class TypeChecker {
             }
         });
         for (GenericSlot slot : slots) {
-            current[0] = slot.value();
             engine.argument(slot.declared(), slot.value(), slot.source());
         }
         Type result = decl instanceof Decl.Func func ? func.returnType
@@ -4015,9 +4051,13 @@ public final class TypeChecker {
             if (known != null) {
                 return known;
             }
-            // A lambda is checked for real without an expected type, as its
-            // probe was, so errors in generic calls nested in it, whose
-            // arguments a probe does not check, are reported now.
+            // Even if the result is unresolved, known inputs still let us
+            // report errors inside a callback at their own source positions.
+            if (value instanceof Expr.Lambda lambda && lambda.needsContext()
+                    && expected.nonNull() instanceof FunctionType fn) {
+                return checkLambdaInputs(lambda, fn.params);
+            }
+            // Revisit probed lambdas to report errors in nested calls.
             if (inference.broken.contains(value) || value instanceof Expr.Lambda) {
                 return checkExpr(value, null);
             }
@@ -5274,7 +5314,7 @@ public final class TypeChecker {
             case "List.map" -> {
                 checkArity(call, 1, 1, id);
                 ListType list = (ListType) receiver;
-                FunctionType fn = requireFunctionArg(call.args.get(0), 1);
+                FunctionType fn = listCallback(call.args.get(0), list.element, false);
                 if (fn != null) {
                     requireElementParameter(list, fn, call.args.get(0).value.span, "map");
                     requireCallableEffects(fn, call.args.get(0).value, call.span);
@@ -5296,7 +5336,7 @@ public final class TypeChecker {
             case "List.filter" -> {
                 checkArity(call, 1, 1, id);
                 ListType list = (ListType) receiver;
-                FunctionType fn = requireFunctionArg(call.args.get(0), 1);
+                FunctionType fn = listCallback(call.args.get(0), list.element, false);
                 if (fn != null) {
                     requireElementParameter(list, fn, call.args.get(0).value.span, "filter");
                     if (fn.result != NativeType.BOOL && fn.result != NativeType.ERROR) {
@@ -5311,8 +5351,7 @@ public final class TypeChecker {
             case "List.forEach" -> {
                 checkArity(call, 1, 1, id);
                 ListType list = (ListType) receiver;
-                FunctionType fn = requireFunctionArg(call.args.get(0), 1,
-                        new FunctionType(List.of(list.element), NativeType.UNIT));
+                FunctionType fn = listCallback(call.args.get(0), list.element, true);
                 if (fn != null) {
                     requireElementParameter(list, fn, call.args.get(0).value.span, "forEach");
                     if (fn.result != NativeType.UNIT && fn.result != NativeType.ERROR) {
@@ -5480,18 +5519,19 @@ public final class TypeChecker {
         }
     }
 
-    private FunctionType requireFunctionArg(Expr.Arg arg, int arity) {
-        return requireFunctionArg(arg, arity, null);
-    }
-
-    /** {@code expected} types a bare {@code print} reference; a lambda keeps its own types. */
-    private FunctionType requireFunctionArg(Expr.Arg arg, int arity, FunctionType expected) {
-        Type type = checkExpr(arg.value, isPrintReference(arg.value) ? expected : null);
+    private FunctionType listCallback(Expr.Arg arg, Type element, boolean forEach) {
+        Type type;
+        if (arg.value instanceof Expr.Lambda lambda && lambda.needsContext()) {
+            type = checkLambdaInputs(lambda, List.of(element));
+        } else {
+            Type expected = forEach && isPrintReference(arg.value)
+                    ? new FunctionType(List.of(element), NativeType.UNIT) : null;
+            type = checkExpr(arg.value, expected);
+        }
         if (type instanceof FunctionType functionType) {
-            if (functionType.params.size() != arity) {
+            if (functionType.params.size() != 1) {
                 diagnostics.add(Diagnostic.error(Codes.TYPE_MISMATCH, Phase.TYPE,
-                        "Function argument must take " + arity + " parameter(s)",
-                        module.uri, arg.value.span));
+                        "Function argument must take 1 parameter(s)", module.uri, arg.value.span));
             }
             return functionType;
         }
@@ -5530,6 +5570,21 @@ public final class TypeChecker {
     // JVM members
     // ------------------------------------------------------------------
 
+    /** Java overload selection needs independently typed arguments. Visit
+     * all arguments, but do not also report a missing member when a lambda
+     * lacks its input types. */
+    private List<Type> checkJvmArguments(Expr.Call call) {
+        List<Type> types = new ArrayList<>();
+        boolean missingInput = false;
+        for (Expr.Arg arg : call.args) {
+            types.add(requireValue(checkExpr(arg.value, null), arg.value, "a Java argument"));
+            if (arg.value instanceof Expr.Lambda lambda && lambda.needsContext()) {
+                missingInput = true;
+            }
+        }
+        return missingInput ? null : types;
+    }
+
     private Type checkJvmConstructor(JavaType javaType, Expr.Call call) {
         return checkJvmConstructor(javaType, call, List.of());
     }
@@ -5539,10 +5594,8 @@ public final class TypeChecker {
             diagnostics.add(Diagnostic.error(Codes.CALL_POSITIONAL_REQUIRED, Phase.TYPE,
                     "Java constructors take positional arguments", module.uri, call.span));
         }
-        List<Type> argTypes = new ArrayList<>();
-        for (Expr.Arg arg : call.args) {
-            argTypes.add(requireValue(checkExpr(arg.value, null), arg.value, "a Java argument"));
-        }
+        List<Type> argTypes = checkJvmArguments(call);
+        if (argTypes == null) return NativeType.ERROR;
         Map<TypeVariable<?>, Type> receiverBindings = JavaTypes
                 .hierarchyBindings(javaType.clazz, javaType.args)
                 .getOrDefault(javaType.clazz, Map.of());
@@ -5632,10 +5685,8 @@ public final class TypeChecker {
             diagnostics.add(Diagnostic.error(Codes.CALL_POSITIONAL_REQUIRED, Phase.TYPE,
                     "Java methods take positional arguments", module.uri, call.span));
         }
-        List<Type> argTypes = new ArrayList<>();
-        for (Expr.Arg arg : call.args) {
-            argTypes.add(requireValue(checkExpr(arg.value, null), arg.value, "a Java argument"));
-        }
+        List<Type> argTypes = checkJvmArguments(call);
+        if (argTypes == null) return NativeType.ERROR;
         Map<Class<?>, Map<TypeVariable<?>, Type>> hierarchy =
                 JavaTypes.hierarchyBindings(receiver.clazz, receiver.args);
         boolean receiverBound = !hierarchy.getOrDefault(receiver.clazz, Map.of()).isEmpty();

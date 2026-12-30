@@ -1,0 +1,20 @@
+import "@reconcile/reconcile.spr" as rec
+import "@std/process.spr" as process
+import "./sample.spr" as sample
+
+let plan = rec.Plan(key="Order ID", preview="Amount", fields=[
+    rec.field("Customer"), rec.field("Amount", rec.Rule.Number), rec.field("Currency")
+])
+
+func orders(paths: List[String]) -> rec.Report throws Error:
+    if paths.isEmpty():
+        return rec.compare(rec.parse(sample.orders, "orders.csv"), rec.parse(sample.payouts, "payouts.csv"), plan)
+    if paths.size() != 2:
+        throw Error("Usage: sprig run -- orders.csv payouts.csv")
+    return rec.compare(rec.read(paths[0]), rec.read(paths[1]), plan)
+
+let args = process.arguments()
+let app = rec.app("Order reconciliation", orders(args), args.isEmpty())
+let port = app.start()
+print("PORT=" + port)
+print("Rowcheck  http://127.0.0.1:" + port + "/")

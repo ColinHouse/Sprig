@@ -4,7 +4,7 @@ import "./view.spr" as page
 import "./style.spr" as style
 
 let initial = board.start()
-let app = ui.app[board.Model, board.Message]("Gateboard / Sprig", fn() => initial, board.update, page.view, style.styles, 4194304)
+let app = ui.app("Gateboard / Sprig", fn() => initial, board.update, page.view, style.styles, 4194304)
 let port = app.start()
 print("PORT=" + port)
 print("Gateboard  http://127.0.0.1:" + port + "/")

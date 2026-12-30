@@ -1,0 +1,13 @@
+# Run this file for a headless audit with renamed columns.
+import "@reconcile/reconcile.spr" as rec
+
+let store = rec.parse("SKU,Product,Stock\nA1,Tea,12\nB2,Rice,9\n", "store.csv")
+let shelf = rec.parse("Code,Item,Count\nA1,Tea ,12.0\nB2,Rice,6\nC3,Milk,2\n", "shelf.csv")
+let plan = rec.Plan(key="SKU", other_key="Code", fields=[
+    rec.field("Product", rec.Rule.Trim, "Item"),
+    rec.field("Stock", rec.Rule.Number, "Count")
+])
+let audit = rec.compare(store, shelf, plan)
+let open = audit.items.filter(fn(item) => item.status != rec.Status.Matched)
+for item in open:
+    print(item.key + " — " + rec.label(item.status))

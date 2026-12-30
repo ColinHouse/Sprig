@@ -1,0 +1,135 @@
+import "./compare.spr" as engine
+import "./detail.spr" as detail
+import "./forms.spr" as forms
+import "./report.spr" as output
+import "./review.spr" as review
+import "@ui/ui.spr" as ui
+
+priv func header(model: review.Review, events: ui.View[review.Message]) -> ui.Node:
+    let brand = ui.nodes([ui.text("Rowcheck", "wordmark")])
+    if model.sample:
+        brand.append(ui.text("Sample data", "sample"))
+    let export_link = ui.download("Export CSV", "rowcheck.csv", fn() => output.export_csv(model.report, model.notes), "button primary export")
+    let buttons = ui.row([forms.importer(model, events), export_link], "actions")
+    return ui.row([ui.row(brand, "brand"), buttons], "between bar")
+
+priv func introduction(model: review.Review, events: ui.View[review.Message]) -> ui.Node:
+    let report = model.report
+    let sources = ui.row([forms.source("A", report.a.name), ui.text("↔", "arrow"), forms.source("B", report.b.name)], "sources")
+    let settings = forms.settings(review.settings(model), model.notes.size(), events)
+    let files = ui.row([sources, settings], "files")
+    let title = ui.box([ui.heading(model.title), files], "project")
+    var caption = "" + model.notes.size() + " of " + report.issues + " reviewed"
+    var percent = 100
+    if report.issues > 0:
+        percent = (model.notes.size() * 100).divTrunc(report.issues)
+    elif report.items.isEmpty():
+        caption = "No records"
+        percent = 0
+    else:
+        caption = "All records matched"
+    let restore = events.dialog("Resume review", [
+        ui.text("Use the original two files and settings, then load the CSV you exported. Newer notes stay in place.", "help"),
+        ui.upload("report", "Exported CSV", "Up to 8 MiB", 8388608, ".csv,text/csv")
+    ], fn(f) => review.Message.Restore(saved=f.get("report")), "link resume", model.resume_error, "Restore notes")
+    let progress = ui.stack([ui.row([ui.text(caption), restore], "between"), ui.meter(percent, caption)], "progress")
+    return ui.box([title, progress], "intro")
+
+priv func tab(model: review.Review, events: ui.View[review.Message], name: String, value: review.Tab, count: Int) -> ui.Node:
+    var style = "tab"
+    if model.tab == value:
+        style += " active"
+    return events.button(name + " " + count, review.Message.Filter(tab=value), style)
+
+priv func toolbar(model: review.Review, events: ui.View[review.Message]) -> ui.Node:
+    let reviewed = model.notes.size()
+    var style = "tabs"
+    if model.report.items.size() >= 1000:
+        style += " many"
+    let tabs = ui.row([
+        tab(model, events, "All", review.Tab.All, model.report.items.size()),
+        tab(model, events, "Needs review", review.Tab.Open, model.report.issues - reviewed),
+        tab(model, events, "Reviewed", review.Tab.Reviewed, reviewed)
+    ], style)
+    let search = events.form([ui.search("q", "Search records", model.query)], fn(f) => review.Message.Search(term=f.get("q")), "search")
+    let parts = ui.nodes([ui.row([tabs, search], "toolbar")])
+    if not model.query.isEmpty():
+        parts.append(events.button("Clear search", review.Message.Search(term=""), "link clear"))
+    return ui.box(parts, "tools")
+
+priv func preview(rows: List[engine.Record], field: Int) -> ui.Node:
+    if rows.isEmpty():
+        return ui.text("—", "missing", "Record missing")
+    if rows.size() > 1:
+        return ui.text("" + rows.size() + " rows", "count")
+    let value = rows[0].values[field]
+    if value.isEmpty():
+        return ui.text("Empty", "blank")
+    return ui.text(value, "preview", value)
+
+priv func row(model: review.Review, item: engine.Item, position: Int, events: ui.View[review.Message]) -> List[ui.Node]:
+    var style = "open-record"
+    if position == model.position:
+        style += " selected"
+    let select = events.button(item.key, review.Message.Go(position=position, detail=true), style)
+    let field = model.report.preview
+    var status = detail.badge(item.status)
+    if model.notes.containsKey(item.key):
+        status = ui.text("Reviewed", "done")
+    return [select, preview(item.a, field), preview(item.b, field), status]
+
+priv func pager(events: ui.View[review.Message], start: Int, end: Int, count: Int) -> ui.Node:
+    var previous = ui.disabled("Previous", "prev")
+    var next = ui.disabled("Next", "next")
+    if start > 0:
+        previous = events.button("Previous", review.Message.Go(position=start - review.page_size, detail=false), "prev")
+    if end < count:
+        next = events.button("Next", review.Message.Go(position=end, detail=false), "next")
+    let label = ui.text("" + (start + 1) + "–" + end + " of " + count, "page-range")
+    return ui.row([label, ui.row([previous, next], "pages")], "between pager")
+
+priv func empty(model: review.Review) -> ui.Node:
+    if not model.query.isEmpty():
+        return ui.text("No records found", "empty")
+    if model.tab == review.Tab.Open:
+        if model.report.issues == 0:
+            return ui.text("No issues to review", "empty")
+        return ui.text("All issues reviewed", "empty")
+    if model.tab == review.Tab.Reviewed:
+        return ui.text("No records reviewed yet", "empty")
+    return ui.text("Both files contain only headers", "empty")
+
+priv func results(model: review.Review, items: List[engine.Item], events: ui.View[review.Message]) -> ui.Node:
+    let start = model.position.divTrunc(review.page_size) * review.page_size
+    var end = start + review.page_size
+    if end > items.size():
+        end = items.size()
+    let rows: MutableList[List[ui.Node]] = []
+    for i in range(start, end):
+        rows.append(row(model, items[i], i, events))
+    let report = model.report
+    let field = report.plan.fields[report.preview]
+    let titles = [
+        ui.text(report.plan.key, "", report.plan.key),
+        ui.text(forms.caption(report.a.name), "", field.name),
+        ui.text(forms.caption(report.b.name), "", field.other),
+        ui.text("Result")
+    ]
+    let parts = ui.nodes([toolbar(model, events), ui.table(titles, rows, "records")])
+    if items.isEmpty():
+        parts.append(empty(model))
+    else:
+        parts.append(pager(events, start, end, items.size()))
+    return ui.box(parts, "results")
+
+# Build the interactive workbench. Use with update and css in a larger UI.
+func view(model: review.Review, events: ui.View[review.Message]) -> ui.Node:
+    let setup = model.setup
+    if setup != null and setup.replacing:
+        return forms.staged(setup, model.notes.size(), events)
+    let items = review.visible(model)
+    var style = "rowcheck"
+    if model.detail and not items.isEmpty():
+        style += " inspecting"
+    let workspace = ui.box([results(model, items, events), detail.panel(model, items, events)], "workspace")
+    return ui.box([header(model, events), introduction(model, events), workspace], style)

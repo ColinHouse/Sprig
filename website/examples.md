@@ -2,6 +2,23 @@
 
 做完[入门教程](/tutorial/)以后，可以看看这些更完整的程序。它们都放在仓库的 `examples/` 目录里，每个目录的 README 都写了怎么运行、用到了哪些依赖，以及还有哪些限制。
 
+## 核对两份 CSV
+
+![Rowcheck 把订单和收款记录并排显示，第一笔相差 10 美元](/rowcheck.png)
+
+用 `main` 分支的源码，从仓库根目录运行下面的命令。v0.11.0-beta.1 的下载包里还没有 Rowcheck。第一次解析依赖需要联网。
+
+```sh
+python3 scripts/build.py
+cd examples/rowcheck
+../../bin/sprig resolve
+../../bin/sprig run --offline
+```
+
+打开终端里打印的本机地址。订单 `ORD-1048` 的金额是 `128.00`，实际收款是 `118.00`。填一条备注，点 **Mark reviewed**，再打开 `ORD-1051`，看同一个订单号下的两条订单。点 **Export CSV** 保存全部原始记录和审核进度。
+
+用自己的表时，点 **Import CSVs**，选两份带表头的 UTF-8 文件。点 **Choose columns**，分别选出能标识一行的列，再把要比较的列配起来。也可以只用[十几行 Sprig 核对库存](/tutorial/ch25-local-ui)。[Rowcheck 源码和操作说明](https://github.com/ColinHouse/Sprig/tree/main/examples/rowcheck)里写了怎么恢复进度。
+
 ## 比较两次测试
 
 ![Gateboard 的样例数据中有 17 项通过，1 项失败](/gateboard.png)

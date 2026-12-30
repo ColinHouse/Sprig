@@ -4,6 +4,11 @@ import "./render.spr" as html
 import "./server.spr" as local
 
 export pieces.Node
+export pieces.nodes
+export pieces.table
+export pieces.select
+export pieces.disabled
+export pieces.download
 export pieces.text
 export pieces.heading
 export pieces.box

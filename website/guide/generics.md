@@ -48,7 +48,7 @@ let entries: List[Entry[String, Int]] = [] # 写在类型里的，总是要写
 - 先看这次调用传了什么。缺少的信息可以从这里的变量类型、返回类型或参数类型补齐，后面的语句不会影响这次推断。
 - 不带类型的数字只在别的实参都没说明类型时才算数。如果 `small` 是 `Int32`，`lists.sorted([small, 8])` 排的是 `Int32`，`8` 也跟着变成 `Int32`；单独写 `lists.sorted([1, 2])`，排的就是 `Int`。
 - `null`、`[]` 和 `{}` 什么也说明不了。有元素的列表或 map 字面量按元素算。如果直接传给普通的 `T`，字面量就作为一个整体来算，而且只在别的实参都没说明 `T` 时才算数：单独写 `identity([1])` 得到 `MutableList[Int]`，和 `let xs = [1]` 一样；旁边有一个 `List[Int]` 的值时，这个字面量也会变成 `List[Int]`。
-- lambda 的参数类型是写出来的，所以按写的算；它的函数体给出结果类型。
+- lambda 参数写了什么类型，就按什么类型算，函数体给出结果类型。在 `main` 上，如果列表已经确定了 `o` 的类型，你可以写 `lists.sort_by(orders, fn(o) => o.cents)`。用 v0.11.0-beta.1 时，仍需写 `fn(o: Order)`。
 - 几个实参给出的类型不一样时，取其他类型都能放进去的那一个：`Int32` 和 `Int` 得到 `Int`，同一个 variant 的两种情况得到这个 variant。找不到这样的类型，调用就报错。
 - `ArrayList[String]` 这样的 Java 泛型类型，类型参数总是要写。Java 泛型方法自己的类型参数，实参能唯一确定时会推断（`Collections.sort(names)`）；只出现在返回值里的，或者只能靠 lambda 确定的，要自己写，见 [JVM 互操作](/guide/jvm-interop)。
 

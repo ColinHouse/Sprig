@@ -20,6 +20,9 @@ conform CsvError to Error(message)
 class Format:
     let delimiter: String = ","
     let header: Bool = true
+    # Optional input limits. Zero leaves that dimension unbounded.
+    let max_rows: Int = 0
+    let max_columns: Int = 0
 
 # A materialized text table. Headers are empty in headerless mode.
 class Table:
@@ -86,20 +89,22 @@ priv func host_format(format: Format) -> CSVFormat throws Error:
 priv func validate_headers(headers: List[String]) -> Unit throws Error:
     if headers.isEmpty():
         throw CsvError(message="CSV header record is missing")
-    let seen: MutableList[String] = []
+    let seen: MutableMap[String, Bool] = {}
     var column: Int = 0
     for name in headers:
         column += 1
         if name.trim().isEmpty():
             throw CsvError(message="CSV header column " + column + " is blank")
-        if seen.contains(name):
+        if seen.containsKey(name):
             throw CsvError(message="CSV header column " + column + " duplicates: " + name)
-        seen.append(name)
+        seen.set(name, true)
 
 # Parse all records, preserving text/whitespace/newlines. Empty input with a
 # header is an error; without a header it is an empty table. Ragged headerless
 # records are supported; with headers, every data row must match their width.
 func parse(source: String, format: Format = Format()) -> Table throws Error:
+    if format.max_rows < 0 or format.max_columns < 0:
+        throw CsvError(message="CSV input limits cannot be negative")
     let dialect = host_format(format)
     var input = source
     if input.startsWith(String.fromCode(65279)):
@@ -116,16 +121,20 @@ func parse(source: String, format: Format = Format()) -> Table throws Error:
         if parser == null:
             throw CsvError(message="CSV parser builder returned null")
         try:
-            let records = parser.getRecords()
+            let records = parser.iterator()
             if records == null:
                 throw CsvError(message="CSV parser returned null records")
             let rows: MutableList[List[String]] = []
             var headers: List[String] = []
             var row: Int = 0
-            while row < records.size():
-                let record = records.get(row)
+            while records.hasNext():
+                if format.max_rows > 0 and rows.size() >= format.max_rows:
+                    throw CsvError(message="CSV accepts at most " + format.max_rows + " data row(s)")
+                let record = records.next()
                 if record == null:
                     throw CsvError(message="CSV parser returned a null record")
+                if format.max_columns > 0 and record.size() > format.max_columns:
+                    throw CsvError(message="CSV record " + (row + 1) + " accepts at most " + format.max_columns + " columns")
                 let cells: MutableList[String] = []
                 var column: Int = 0
                 while column < record.size():
@@ -142,7 +151,7 @@ func parse(source: String, format: Format = Format()) -> Table throws Error:
                         throw CsvError(message="CSV record " + (row + 1) + " has " + cells.size() + " cells; expected " + headers.size())
                     rows.append(cells.toList())
                 row += 1
-            if format.header and records.isEmpty():
+            if format.header and row == 0:
                 throw CsvError(message="CSV header record is missing")
             return Table(headers=headers, rows=rows.toList())
         finally:

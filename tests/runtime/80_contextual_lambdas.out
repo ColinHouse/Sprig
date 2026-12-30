@@ -1,0 +1,13 @@
+[tea]
+[milk, tea]
+MILK
+4
+12
+5
+label
+qty=11
+[false, true, false]
+[[2, 6], [14]]
+[tea, milk]
+2
+7

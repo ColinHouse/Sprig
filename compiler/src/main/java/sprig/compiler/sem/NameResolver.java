@@ -848,13 +848,14 @@ public final class NameResolver {
         } else if (expr instanceof Expr.Lambda lambda) {
             Scope lambdaScope = childScope(scope);
             for (Decl.Param param : lambda.params) {
-                param.type = typeResolver.resolve(module, param.typeRef, bodyTypeParams);
+                param.type = param.contextual ? NativeType.ERROR
+                        : typeResolver.resolve(module, param.typeRef, bodyTypeParams);
                 Symbol symbol = new Symbol(Symbol.Kind.PARAM, param.name, param.type);
-                symbol.span = param.typeRef.span;
+                symbol.span = param.nameSpan;
                 param.symbol = symbol;
                 if (lambdaScope.locals.containsKey(param.name)) {
                     diagnostics.add(Diagnostic.error(Codes.NAME_DUPLICATE, Phase.NAME,
-                            "Duplicate lambda parameter '" + param.name + "'", module.uri, param.typeRef.span));
+                            "Duplicate lambda parameter '" + param.name + "'", module.uri, param.nameSpan));
                 } else {
                     lambdaScope.locals.put(param.name, symbol);
                 }

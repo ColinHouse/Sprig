@@ -82,11 +82,12 @@ new behavior gets a new code. See also `sprig explain <code>`.
 | SPR-PROGRAM-EXIT | The Sprig program exited with a non-zero process status. |
 | SPR-SYNTAX-ERROR | The token sequence does not match the Sprig grammar. |
 | SPR-TYPE-ASSIGN | Assignment value does not match the target type. |
-| SPR-TYPE-FUNCTION-ARITY | Function types and lambdas support zero to eight explicitly typed parameters. |
+| SPR-TYPE-FUNCTION-ARITY | Function types and lambdas support zero to eight parameters. |
 | SPR-TYPE-CALLABLE-THROWS | A function value's throws clause does not fit where it is used; only fn(...) -> R throws Error exists, and it is not accepted where a function type without throws is expected. |
 | SPR-TYPE-CAPTURE | A lambda captures a var local; copy it into a let binding first. |
 | SPR-TYPE-CONDITION | Conditions must be Bool; Sprig has no truthiness. |
 | SPR-TYPE-INFER | The type cannot be inferred without an annotation. |
+| SPR-TYPE-LAMBDA-PARAMETER | A lambda parameter needs an annotation when its context does not determine the type. |
 | SPR-TYPE-MISMATCH | Expected and actual types are not compatible. |
 | SPR-TYPE-NOT-CALLABLE | The callee is not callable (or a method name was used as a value). |
 | SPR-TYPE-NULL | null is only assignable to an explicit nullable type T?. |

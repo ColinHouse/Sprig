@@ -102,6 +102,7 @@
     "tests/concurrent/check_concurrent.py": {},
     "tests/web/check_web.py": {},
     "tests/ui/check_ui.py": {},
+    "tests/reconcile/check_reconcile.py": {},
     "tests/sqlite/check_sqlite.py": {},
     "tests/sqlite/check_migrations.py": {},
     "tests/maven/check_resolver.py": {},
@@ -335,12 +336,24 @@
     },
     {
       "paths": [
+        "libraries/sprig-reconcile/**",
+        "examples/rowcheck/**",
+        "tests/reconcile/**"
+      ],
+      "gates": [
+        "tests/reconcile/check_reconcile.py",
+        "tests/agent_tooling/check_api_docs.py"
+      ]
+    },
+    {
+      "paths": [
         "libraries/sprig-ui/**",
         "tests/ui/**",
         "examples/gateboard/**"
       ],
       "gates": [
         "tests/ui/check_ui.py",
+        "tests/reconcile/check_reconcile.py",
         "tests/agent_tooling/check_api_docs.py"
       ]
     },
@@ -351,6 +364,7 @@
       "gates": [
         "tests/http/check_streams.py",
         "tests/ui/check_ui.py",
+        "tests/reconcile/check_reconcile.py",
         "tests/web/check_web.py",
         "tests/sqlite/check_sqlite.py",
         "tests/dogfood/check_installed_sdk.py",
@@ -651,6 +665,7 @@
       ],
       "gates": [
         "tests/csv/check_csv.py",
+        "tests/reconcile/check_reconcile.py",
         "tests/agent_tooling/check_api_docs.py"
       ]
     },

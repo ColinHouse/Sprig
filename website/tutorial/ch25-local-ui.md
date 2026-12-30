@@ -94,6 +94,21 @@ wall time: 1.2s with --jobs 1
 
 打开 [Gateboard 的状态更新函数](https://github.com/ColinHouse/Sprig/blob/v0.11.0-beta.1/examples/gateboard/src/model.spr)。排序、搜索、筛选和导入都是消息。它的 `update` 做的事和你的计数器一样。
 
+## 25.6 用同一套规则核对库存和生成页面
+
+这一节用 `main` 分支的源码，前面的计数器和 Gateboard 用 v0.11.0-beta.1 就能跑。按[示例页](/examples)的步骤构建编译器，在 `examples/rowcheck` 里执行 `../../bin/sprig run src/inventory.spr --offline`。
+
+<<< @/../examples/rowcheck/src/inventory.spr
+
+仓库用 `SKU`，盘点表用 `Code`。你把两列指定为同一个货号，再把 `Stock` 和 `Count` 按十进制数比较。`A1` 的 `12` 和 `12.0` 相等。`B2` 少了三件，`C3` 只在盘点表里，所以程序打印 `B2 — Changed` 和 `C3 — Only B`。`filter` 已经知道列表里每一项的类型，可以写 `fn(item)`。
+
+在同一个文件末尾加两行，重新运行并打开终端里打印的网址。这里把刚算好的 `audit` 交给 `sprig-ui` 页面，导入、筛选、备注、导出都由 [`sprig-reconcile`](https://github.com/ColinHouse/Sprig/tree/main/libraries/sprig-reconcile) 处理。
+
+```sprig
+let app = rec.app("Inventory", audit)
+print("http://127.0.0.1:" + app.start() + "/")
+```
+
 ## 本章小结
 
 - 先写 `update` 和验证它的程序，再把按钮连到消息上。

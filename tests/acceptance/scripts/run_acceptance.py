@@ -32,6 +32,10 @@ def run(name, source, exit_code, stdout=None):
     RUNS.append((name, source, exit_code, stdout))
 
 
+# Omitting a lambda parameter type does not change its error effects.
+run("context-rethrows", "context_rethrows.spr", 0, "value=-1\nnegative\n")
+check("context-unhandled", "context_unhandled.spr", 1, ["SPR-TYPE-CALLABLE-THROWS"])
+
 # ---------------------------------------------------------------- P1 nullability
 check("p1-null-stringbuilder", "p1_java_null_builder.spr", 1, ["SPR-TYPE-NULL"])
 check("p1-nullable-to-nonnull-param", "p1_java_nullable_to_param.spr", 1, ["SPR-TYPE-NULLABLE"])

@@ -1,0 +1,205 @@
+import "./compare.spr" as engine
+import "./report.spr" as output
+import "./mapping.spr" as mapping
+import "@std/maps.spr" as maps
+import "@ui/ui.spr" as ui
+
+# Filter keys by review state independently of their comparison result.
+enum Tab:
+    All
+    Open
+    Reviewed
+
+# An interaction with the current comparison, upload form or mapping editor.
+variant Message:
+    Filter(tab: Tab)
+    Search(term: String)
+    Go(position: Int, detail: Bool)
+    Back
+    Records(offset: Int)
+    Mark(note: String)
+    Reopen
+    Upload(fields: ui.Fields)
+    Restore(saved: String)
+    Cancel
+    Apply(fields: ui.Fields)
+
+let page_size = 8
+let record_limit = 4
+
+# Only committed comparisons live in report. A failed upload or remapping
+# can replace the form's draft but never the current report or its notes.
+class Review:
+    let title: String
+    let report: engine.Report
+    let sample: Bool = false
+    let notes: Map[String, String] = {}
+    let tab: Tab = Tab.All
+    let query: String = ""
+    let position: Int = 0
+    let detail: Bool = false
+    let offset: Int = 0
+    let draft: String? = null
+    let note_error: String = ""
+    let setup: mapping.Setup? = null
+    let upload: Map[String, String] = {}
+    let upload_error: String = ""
+    let resume_error: String = ""
+
+conform Review to Data
+
+func open_item(item: engine.Item, notes: Map[String, String]) -> Bool:
+    return item.status != engine.Status.Matched and not notes.containsKey(item.key)
+
+priv func hits(records: List[engine.Record], term: String) -> Bool:
+    for row in records:
+        for value in row.values:
+            if value.toLowerCase().contains(term):
+                return true
+    return false
+
+priv func includes(model: Review, item: engine.Item, term: String) -> Bool:
+    if model.tab == Tab.Open and not open_item(item, model.notes):
+        return false
+    if model.tab == Tab.Reviewed and not model.notes.containsKey(item.key):
+        return false
+    return term.isEmpty() or item.key.toLowerCase().contains(term) or hits(item.a, term) or hits(item.b, term) or maps.get_or(model.notes, item.key, "").toLowerCase().contains(term)
+
+func visible(model: Review) -> List[engine.Item]:
+    if model.tab == Tab.All and model.query.isEmpty():
+        return model.report.items
+    let term = model.query.toLowerCase()
+    return model.report.items.filter(fn(item) => includes(model, item, term))
+
+# Stay inside the filtered list and wrap once, excluding the current key.
+func next_issue(model: Review, items: List[engine.Item]) -> Int:
+    for distance in range(1, items.size()):
+        let position = (model.position + distance) % items.size()
+        if open_item(items[position], model.notes):
+            return position
+    return -1
+
+func settings(model: Review) -> mapping.Setup:
+    let active = model.setup
+    if active != null:
+        return active
+    let report = model.report
+    return mapping.propose(report.a, report.b, report.plan, false)
+
+priv func upload(fields: ui.Fields, side: String) -> engine.Source throws Error:
+    var name = fields.get(side + ".file")
+    if name.isEmpty():
+        name = "file-" + side + ".csv"
+    return engine.parse(fields.get(side), name)
+
+priv func stage(model: Review, fields: ui.Fields) -> Review:
+    try:
+        let a = upload(fields, "a")
+        let b = upload(fields, "b")
+        let config = mapping.propose(a, b, model.report.plan, true)
+        return model.with(setup=config, detail=false)
+    catch problem: Error:
+        return model.with(upload=fields.values, upload_error=problem.message)
+
+priv func apply(model: Review, config: mapping.Setup, values: ui.Fields) -> Review:
+    try:
+        let left = values.get("key_a")
+        let right = values.get("key_b")
+        if not config.a.columns.contains(left) or not config.b.columns.contains(right):
+            return model.with(setup=config.with(error="Select one key from each file."))
+        if left != config.values["key_a"] or right != config.values["key_b"]:
+            return model.with(setup=mapping.rekey(config, values))
+        let plan = mapping.plan(config, values)
+        if not config.replacing and mapping.same_rules(model.report.plan, plan):
+            # The form lists fields in file order. Keep the order chosen by
+            # the caller so a preview change cannot invalidate a saved CSV.
+            let stable = model.report.plan.with(preview=plan.preview)
+            return model.with(report=engine.compare(config.a, config.b, stable))
+        let report = engine.compare(config.a, config.b, plan)
+        if config.replacing:
+            return Review(title="CSV reconciliation", report=report)
+        if not model.notes.isEmpty() and values.get("reset") != mapping.restart:
+            throw Error("Changing keys, columns or rules clears your notes. Choose Start a new review to continue.")
+        return Review(title=model.title, report=report, sample=model.sample)
+    catch problem: Error:
+        return model.with(setup=config.with(values=values.values, error=problem.message))
+
+priv func resume(model: Review, saved: String) -> Review:
+    try:
+        let old = output.restore_csv(model.report, saved)
+        let notes = model.notes.toMutableMap()
+        for key in old.keys():
+            let note = maps.get_or(old, key, "")
+            if notes.containsKey(key) and notes[key] != note:
+                throw Error("You already have a different note for “" + key + "”. Reopen it before restoring.")
+            notes.set(key, note)
+        if old.isEmpty():
+            throw Error("This report has no reviewed records.")
+        return model.with(notes=notes.toMap(), position=0, tab=Tab.Reviewed, query="", offset=0, detail=false)
+    catch problem: Error:
+        return model.with(resume_error=problem.message)
+
+priv func annotate(model: Review, note: String?) -> Review:
+    let items = visible(model)
+    if items.isEmpty():
+        return model
+    let item = items[model.position]
+    if item.status == engine.Status.Matched:
+        return model
+    let notes = model.notes.toMutableMap()
+    if note == null:
+        notes.remove(item.key)
+    else:
+        if not output.valid_note(note):
+            let warning = "Keep the note to one line of up to 500 characters without NUL."
+            if note.length() > 4096 or note.contains(String.fromCode(0)):
+                return model.with(note_error=warning)
+            return model.with(draft=note, note_error=warning)
+        notes.set(item.key, note)
+    let changed = model.with(notes=notes.toMap())
+    let remaining = visible(changed)
+    # On the Open or Reviewed tab the selected row can disappear.
+    if remaining.isEmpty():
+        return changed.with(position=0, detail=false, offset=0)
+    if model.position >= remaining.size():
+        return changed.with(position=remaining.size() - 1, offset=0)
+    if remaining[model.position].key != item.key:
+        return changed.with(offset=0)
+    if note == null:
+        return changed.with(draft=model.notes[item.key])
+    return changed
+
+# Return the next review state. Invalid submissions keep the current comparison.
+func update(model: Review, message: Message) -> Review:
+    let clean = model.with(setup=null, upload={}, upload_error="", resume_error="", draft=null, note_error="")
+    match message:
+        case Message.Filter as choice:
+            return clean.with(tab=choice.tab, position=0, detail=false, offset=0)
+        case Message.Search as search:
+            return clean.with(query=search.term.trim(), position=0, detail=false, offset=0)
+        case Message.Go as move:
+            if move.position < 0 or move.position >= visible(clean).size():
+                return clean
+            return clean.with(position=move.position, detail=move.detail, offset=0)
+        case Message.Back:
+            return clean.with(detail=false)
+        case Message.Records as more:
+            let items = visible(clean)
+            if items.isEmpty():
+                return clean
+            let selected = items[clean.position]
+            if more.offset < 0 or more.offset >= selected.a.size() + selected.b.size():
+                return clean
+            return clean.with(offset=more.offset)
+        case Message.Mark as mark:
+            return annotate(clean, mark.note)
+        case Message.Reopen:
+            return annotate(clean, null)
+        case Message.Upload as upload:
+            return stage(clean, upload.fields)
+        case Message.Restore as restore:
+            return resume(clean, restore.saved)
+        case Message.Cancel:
+            return clean
+        case Message.Apply as choice:
+            return apply(clean, settings(model), choice.fields)

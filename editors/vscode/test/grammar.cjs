@@ -56,6 +56,8 @@ test('source function types and lambda syntax retain keyword/type/operator scope
  }
  assert.match(await scope('let handler: fn(String) -> Bool = predicate','String'),/support.type/);
  assert.match(await scope('let handler = fn(x: Int) => x + 1','=>'),/keyword.operator/);
+ assert.match(await scope('names.map(fn(name) => name.length())','fn'),/storage.type/);
+ assert.match(await scope('names.map(fn(name) => name.length())','=>'),/keyword.operator/);
  assert.doesNotMatch(await scope('let fn_handler = 1','fn'),/storage.type/);
 });
 

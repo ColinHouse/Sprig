@@ -2,7 +2,12 @@ import "@ui/ui.spr" as ui
 
 func view(count: Int, events: ui.View[Int]) -> ui.Node:
     let child = ui.map_messages(events, fn(value: String) => value.length())
-    return ui.row([events.button("Subtract", -1), ui.heading("Count " + count), child.button("Add", "+")])
+    let csv = ui.download("Save <CSV>", "totals.csv", fn() => "count\r\n" + count + "\r\n")
+    let text = ui.download("Text", "../bad\r\nX: yes", fn() => "ok")
+    func fail() -> String throws Error:
+        throw Error("private source path")
+    let missing = ui.download("Unavailable", "failed.csv", fail)
+    return ui.row([events.button("Subtract", -1), ui.heading("Count " + count), child.button("Add", "+"), csv, text, missing])
 
 let counter = ui.app[Int, Int]("Counter & <events>", fn() => 0, fn(n: Int, delta: Int) => n + delta, view)
 print("PORT=" + counter.start())

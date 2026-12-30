@@ -56,6 +56,23 @@ def counter(project):
         assert fetch(base, "/openapi.json")[0] == 404
         assert fetch(base, "/ui.css")[1].get_content_type() == "text/css"
         assert "clipboard" in fetch(base, "/ui.js")[2]
+        files = re.findall(r'href="(/download/[^"]+)"', html)
+        assert len(files) == 3 and "Save &lt;CSV&gt;" in html
+        link, bad, broken = files
+        state, headers, body = fetch(base, broken, cookie)
+        assert state == 500 and "Content-Disposition" not in headers and "private source path" not in body
+        assert fetch(base, link)[0] == 403
+        assert fetch(base, link, other)[0] == 409
+        assert fetch(base, link, cookie, Origin="http://other.example")[0] == 403
+        assert fetch(base, link + "99", cookie)[0] == 400
+        state, headers, data = fetch(base, link, cookie)
+        assert state == 200 and data == "count\r\n0\r\n"
+        assert headers["Content-Disposition"] == 'attachment; filename="totals.csv"'
+        assert headers.get_content_type() == "text/csv" and headers["X-Content-Type-Options"] == "nosniff"
+        assert "no-store" in headers["Cache-Control"]
+        state, headers, data = fetch(base, bad, cookie)
+        assert state == 200 and data == "ok" and headers.get_content_type() == "text/plain"
+        assert "X" not in headers and headers["Content-Disposition"] == 'attachment; filename="download.txt"'
         add = actions[1]
         assert fetch(base, add, form={})[0] == 403
         assert fetch(base, add, other, {})[0] == 409
@@ -70,7 +87,10 @@ def counter(project):
         assert sorted(x[0] for x in both) == [303, 409], both
         assert next(headers for status, headers, _ in both if status == 303)["Location"] == "/"
         assert fetch(base, add, cookie, {})[0] == 409
+        assert fetch(base, link, cookie)[0] == 409
         _, html, actions = page(base, cookie)
+        updated = re.search(r'href="(/download/[^"]+)"', html)[1]
+        assert fetch(base, updated, cookie)[2] == "count\r\n1\r\n"
         assert "Count 1" in html and "Count 0" in page(base, other)[1]
         assert fetch(base, actions[0], cookie, {})[0] == 303
         assert "Count 0" in page(base, cookie)[1]
@@ -166,7 +186,7 @@ def main():
         result = json.loads(command(project, "test", "--offline", "--json"))
         assert result["summary"] == {"passed": 2, "failed": 0, "total": 2}, result
         outputs = [row["programOutput"] for row in result["tests"]]
-        assert any("3 passed, 0 failed" in text for text in outputs), outputs
+        assert any("4 passed, 0 failed" in text for text in outputs), outputs
         assert any("1 passed, 0 failed" in text for text in outputs), outputs
         board(project)
     print("UI passed: headless sessions, nested components, typed actions, session isolation, stale pages, HTML escaping and Gateboard logs")

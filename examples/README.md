@@ -10,6 +10,7 @@ used by examples are in [`libraries/`](../libraries/).
 
 ## Start here
 
+- [rowcheck](rowcheck/README.md) — reconcile orders and payouts, review mismatches and save a CSV. Build Sprig from this checkout first.
 - [gateboard](gateboard/README.md) — compare two test runs and inspect failure output in a local browser.
 
 - [task-tracker](task-tracker/README.md) — local JSON CLI; no network service

@@ -257,7 +257,9 @@ final class ScopeFinder {
             int mark = scope.size();
             for (Decl.Param param : lambda.params) {
                 typeRef(param.typeRef);
-                scope.add(new Binding(param.name, param.name + ": " + param.typeRef.display(), true));
+                String type = param.typeRef != null ? param.typeRef.display()
+                        : param.type != null ? param.type.display() : "?";
+                scope.add(new Binding(param.name, param.name + ": " + type, true));
             }
             expr(lambda.body);
             truncate(mark);

@@ -1,0 +1,49 @@
+import "@std/lists.spr" as lists
+
+class Entry:
+    let name: String
+    let count: Int
+
+class Action:
+    let run: fn(Int) -> String
+
+generic A, B:
+    func transform(work: fn(A) -> B, value: A) -> B:
+        return work(value)
+
+generic A, B, C:
+    func chain(second: fn(B) -> C, first: fn(A) -> B, value: A) -> C:
+        return second(first(value))
+
+generic T:
+    func keep() -> fn(T) -> T:
+        return fn(item) => item
+
+func both(combine: fn(Int, Int) -> Int) -> Int:
+    return combine(3, 4)
+
+func render(value: Int) -> String:
+    return "qty=" + value
+
+let entries = [Entry(name="tea", count=3), Entry(name="milk", count=1)]
+print(entries.filter(fn(row) => row.count > 1).map(fn(row) => row.name))
+print(lists.sort_by(entries, fn(row) => row.count).map(fn(row) => row.name))
+print(transform(fn(item) => item.name.toUpperCase(), entries[1]))
+print(chain(fn(n) => n + 1, fn(row) => row.count, entries[0]))
+print(both(fn(left, right: Int) => left * right))
+let increment: fn(Int) -> Int = fn(n) => n + 1
+print(increment(4))
+let echo = keep[String]()
+print(echo("label"))
+let action = Action(run=fn(n) => render(n))
+print(action.run(11))
+let cells: List[Int?] = [1, null, 5]
+print(cells.map(fn(n) => n == null))
+let grid = [[1, 3], [7]]
+print(grid.map(fn(row) => row.map(fn(n) => n * 2)))
+let output: MutableList[String] = []
+entries.forEach(fn(item) => output.append(item.name))
+print(output)
+print(lists.count(entries, fn(e) => e.count > 0))
+let same: fn(Int) -> Int = fn(number: Int) => number
+print(same(7))

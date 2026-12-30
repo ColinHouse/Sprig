@@ -100,11 +100,12 @@ The tables below group the codes by prefix. Each line says only when the code ap
 | `SPR-TYPE-CALLABLE-THROWS` | A function value's `throws` clause does not fit where it is used: only `fn(...) -> R throws Error` exists, and it is not accepted as a type without `throws`. |
 | `SPR-TYPE-CAPTURE` | A lambda captures a `var` local; copy it into a `let` first. |
 | `SPR-TYPE-CONDITION` | A condition must be `Bool`; Sprig has no truthiness. |
-| `SPR-TYPE-FUNCTION-ARITY` | Function types and lambdas support zero to eight explicitly typed parameters. |
+| `SPR-TYPE-FUNCTION-ARITY` | Function types and lambdas support zero to eight parameters. |
 | `SPR-TYPE-GENERIC-ARGS-REQUIRED` | A generic call or constructor needs written `[Type]` arguments: the arguments do not say what a type parameter is, or two of them disagree. |
 | `SPR-TYPE-GENERIC-ARITY` | A generic declaration was used with the wrong number of type arguments; supply every parameter in declaration order. |
 | `SPR-TYPE-GENERIC-NULLABLE` | Supply a non-nullable type argument for a Java class or method, or for a Sprig parameter used with `?`. |
 | `SPR-TYPE-INFER` | The type cannot be inferred without an annotation. |
+| `SPR-TYPE-LAMBDA-PARAMETER` | A lambda parameter needs an annotation when its context does not determine the type. |
 | `SPR-TYPE-MISMATCH` | The expected and actual types are not compatible. |
 | `SPR-TYPE-NOT-CALLABLE` | The callee is not callable, or a method name was used as a value. |
 | `SPR-TYPE-NULL` | `null` is only assignable to an explicit nullable type, `T?`. |

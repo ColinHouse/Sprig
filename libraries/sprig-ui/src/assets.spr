@@ -11,8 +11,23 @@ let client = """
       const label = area.querySelector(".ui-pick span");
       const alert = area.querySelector('[role="alert"]');
       const limit = Number(area.dataset.limit);
-      const initial = label.textContent;
+      const initial = "Choose file";
       let version = 0;
+      let original = input.textContent;
+
+      // A textarea normalizes CR and CRLF, and plain form submission
+      // normalizes again. Preserve exact text, including quoted CSV cells.
+      input.form?.addEventListener("formdata", ({formData}) => {
+        const text = original ?? input.value;
+        if (!text.includes(String.fromCharCode(10)) && !text.includes(String.fromCharCode(13))) return;
+        const bytes = new TextEncoder().encode(text);
+        let raw = "";
+        for (let i = 0; i < bytes.length; i += 16384) {
+          raw += String.fromCharCode(...bytes.subarray(i, i + 16384));
+        }
+        formData.set(input.name, btoa(raw).replaceAll("+", "-").replaceAll("/", "_"));
+        formData.set(input.name + ".encoding", "base64url");
+      });
 
       function error(text) {
         alert.textContent = text;
@@ -21,6 +36,7 @@ let client = """
 
       input.addEventListener("input", () => {
         ++version;
+        original = null;
         name.value = "";
         chooser.value = "";
         label.textContent = initial;
@@ -31,6 +47,7 @@ let client = """
         const file = chooser.files[0];
         if (!file) return;
         const current = ++version;
+        original = null;
         input.value = name.value = "";
         label.textContent = initial;
         chooser.value = "";
@@ -39,6 +56,7 @@ let client = """
         try {
           const text = new TextDecoder("utf-8", {fatal: true}).decode(await file.arrayBuffer());
           if (current !== version) return;
+          original = text;
           input.value = text;
           label.textContent = name.value = file.name;
           error("");
@@ -84,7 +102,7 @@ let styles = """
     body { margin: 0 }
     main { margin: auto; padding: 2rem; max-width: 82rem }
     h1, h2, p, pre, form { margin: 0 }
-    button, input, textarea { color: inherit; font: inherit; background: #fff; padding: .5em .9em; border: 1px solid #9098aa; border-radius: var(--radius) }
+    button, input, select, textarea { color: inherit; font: inherit; background: #fff; padding: .5em .9em; border: 1px solid #9098aa; border-radius: var(--radius) }
     button, summary { cursor: pointer }
     button { font-weight: 550; line-height: 1.3; white-space: nowrap; transition: background 120ms }
     button:hover, summary:hover { background: #f1f5ff }
@@ -94,11 +112,14 @@ let styles = """
     .ui-row, .ui-stack { display: flex; gap: var(--gap); min-width: 0 }
     .ui-row { align-items: center }
     .ui-stack { flex-direction: column }
+    button:disabled { color: #727886; background: #fff; cursor: default }
+    table { border-collapse: collapse; width: 100%; text-align: left }
+    th, td { padding: .55em; border-bottom: 1px solid var(--rule) }
     .ui-action { display: inline-flex }
     .ui-meter { display: block; background: #e7eaf1 }
     .ui-meter i { display: block; background: var(--blue); width: var(--size); height: .7em }
     label { display: flex; flex-direction: column; gap: .4rem; font-weight: 600 }
-    input, textarea { min-width: 0; width: 100%; font-weight: 400 }
+    input, select, textarea { min-width: 0; width: 100%; font-weight: 400 }
     .ui-search { position: relative; display: flex; align-items: center }
     .ui-search input { padding: .45em .7em .45em 2.7em }
     .ui-search button { position: absolute; background: transparent; border: 0; height: 90%; width: 2.5em }
