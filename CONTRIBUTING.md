@@ -97,11 +97,10 @@ Linux/macOS × JDK21/26 hosted matrix. The required checks retain the
 to avoid the Arm queue. Tags and manual CI runs use Apple Silicon. The two
 VS Code versions share one build per OS and run in separate extension hosts.
 
-The optional Windows preview runs on `v*` tags. To check a Windows change
-before release, select **Actions → Windows experimental → Run workflow**
-and choose your branch. Maintainers record release
-results in the milestone validation record. A local contributor gate does
-not establish release or platform validation.
+Windows is a local preview. Run `py -3 scripts/verify.py` on Windows and
+include the JDK version and results in your PR. GitHub Actions runs on
+Linux and macOS. Maintainers record the platforms and checks used for
+each release in its validation record.
 
 ## Generated lockfiles
 
@@ -160,5 +159,5 @@ plus Documentation site checks; a branch does not need to be up to date with
 main before it merges. Rules also apply to
 administrators; force pushes and deletion are disabled. Required approval count
 is currently zero for this small maintainer team; this does not replace patch
-review or the submitter's AI-disclosure responsibility. Windows preview is not
-a required status check. Submit semantic changes for design review explicitly.
+review or the submitter's AI-disclosure responsibility. Submit semantic changes
+for design review explicitly.

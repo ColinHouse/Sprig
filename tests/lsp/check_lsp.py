@@ -812,7 +812,8 @@ def check_quick_fixes(directory):
         fixes = {}
         for name, source, code, clean in QUICK_FIXES:
             path = directory / (name + ".spr")
-            path.write_text(source, encoding="utf-8")
+            # The CLI must see exactly the document we pass to didOpen, including CRLF.
+            path.write_text(source, encoding="utf-8", newline="")
             cli = subprocess.run([str(SPRIG), "check", str(path), "--json"], capture_output=True, text=True,
                                  encoding="utf-8", cwd=directory)
             reported = [d for d in json.loads(cli.stdout)["diagnostics"] if d["code"] == code]

@@ -6,7 +6,7 @@ arguments, a project with a Maven dependency, a SQLite program whose JDBC
 driver carries a native library, and a sprig-web server). Every launcher runs
 with JAVA_HOME unset and no `java` on PATH; exit codes, stdout, stderr and the
 working directory are checked. The archive form is unpacked and run too.
-Windows runs the `.cmd` launcher in the experimental lane only."""
+Local Windows checks run the `.cmd` launcher."""
 import json
 import os
 from pathlib import Path
@@ -254,7 +254,7 @@ if args.size() > 2:
               and not optional_parts(cli_runtime),
               f"{cli_data['modules']} {optional_parts(cli_runtime)} {len(cli_runtime)} classes")
         # java.exe reads its command line in the ANSI code page (a documented limit), so
-        # the Windows lane keeps the arguments ASCII; Linux and macOS carry UTF-8.
+        # the Windows preview keeps the arguments ASCII; Linux and macOS carry UTF-8.
         arguments = ["two words", "hello world", "--flag=x", ""] if WINDOWS else ["two words", "你好 世界", "--flag=ü", ""]
         result = run_launcher(launcher_of(cli_bundle, "args"), arguments, env, elsewhere)
         out, err = decoded(result)

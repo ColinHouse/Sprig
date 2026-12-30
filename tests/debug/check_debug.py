@@ -16,10 +16,19 @@ print(scale(2))
 """
 
 
+def source_name():
+    # java.exe reads both the source path and the generated class name in
+    # the ANSI code page. Keep a non-ASCII breakpoint test on Windows too.
+    for name in ("調試", "café", "Ωμέγα", "Привет", "בדיקה", "اختبار", "시험", "ไทย"):
+        if os.name != "nt" or name.encode("mbcs", "replace").decode("mbcs") == name:
+            return name + ".spr"
+    raise AssertionError("No non-ASCII fixture fits the Windows code page")
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix="sprig debug ") as temp:
         root = Path(temp)
-        source = root / "調試.spr"
+        source = root / source_name()
         source.write_text(PROGRAM, encoding="utf-8")
         built = json.loads(subprocess.check_output(
             [SPRIG, "build", "--json", "-d", root, source], cwd=root, timeout=60))

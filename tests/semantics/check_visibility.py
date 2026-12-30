@@ -59,7 +59,7 @@ def run(*args):
 
 
 def write(file, text):
-    (home / file).write_text(text, encoding="utf-8")
+    (home / file).write_text(text, encoding="utf-8", newline="")
 
 
 def rejects(body, code="SPR-NAME-PRIVATE", header='import "./accounts.spr" as accounts\n'):
