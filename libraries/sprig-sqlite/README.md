@@ -62,8 +62,10 @@ Unknown columns, invalid row indices, wrong kinds, NULL access through a non-nul
 accessor, or incorrect parameter count fail explicitly. Every `Rows` accessor
 except `size()` declares `throws Error`. Each query is limited to
 10,000 snapshot rows; whole result sets are loaded in memory. There is no cursor API.
-BLOB and Decimal bindings are deliberately absent. INTEGER money uses minor units.
-A result value is an INTEGER, a TEXT or NULL. A REAL or BLOB value has no accessor,
+Use `sqlite.blob(data)` for a `Bytes` parameter and `rows.blob(0, "data")`
+to read it. An empty BLOB is distinct from SQL NULL. If you match on
+`Parameter`, add a `Parameter.Blob` case. For money, use INTEGER minor units.
+A result value is an INTEGER, TEXT, BLOB or NULL. A REAL value has no accessor,
 so a query that returns one is an `Error` as a whole, and what an
 `INSERT ... RETURNING` wrote is rolled back; `CAST` the value to INTEGER or TEXT
 in the SQL.

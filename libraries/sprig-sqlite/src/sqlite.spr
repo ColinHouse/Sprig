@@ -6,11 +6,12 @@ import sprig.runtime.sqlite.Batch as HostBatch
 import sprig.runtime.sqlite.Transaction as HostTransaction
 
 # A value for a ? placeholder, bound in list order: Integer (64-bit), Text,
-# Boolean (stored as 0 or 1) or Null (SQL NULL, unlike "" and 0).
+# Boolean (stored as 0 or 1), Blob (Bytes) or Null (SQL NULL, unlike "" and 0).
 variant Parameter:
     Integer(value: Int)
     Text(value: String)
     Boolean(value: Bool)
+    Blob(value: Bytes)
     Null
 
 # An Int as a parameter: sqlite.int(id) is Parameter.Integer(value=id).
@@ -20,6 +21,10 @@ func int(value: Int) -> Parameter:
 # A String as a parameter: sqlite.text(name) is Parameter.Text(value=name).
 func text(value: String) -> Parameter:
     return Parameter.Text(value=value)
+
+# Binds immutable bytes as a BLOB. An empty BLOB is distinct from SQL NULL.
+func blob(value: Bytes) -> Parameter:
+    return Parameter.Blob(value=value)
 
 # A Bool as a parameter: sqlite.bool(done) is Parameter.Boolean(value=done).
 func bool(value: Bool) -> Parameter:
@@ -42,6 +47,8 @@ priv func bind(values: List[Parameter]) -> HostParameters:
                 result.text(node.value)
             case Parameter.Boolean as node:
                 result.bool(node.value)
+            case Parameter.Blob as node:
+                result.blob(node.value)
             case Parameter.Null:
                 result.nil()
     return result
@@ -74,6 +81,10 @@ class Rows:
             return value
         throw Error("SQLite text unexpectedly returned null")
 
+    # A non-null BLOB as Bytes. A bad row or column, SQL NULL or any other type throws Error.
+    func blob(row: Int, column: String) -> Bytes throws Error:
+        return host.blob(row, column)
+
     # An INTEGER 0 or 1 as false or true. Throws Error for any other value,
     # NULL, an unknown column or a bad row.
     func boolean(row: Int, column: String) -> Bool throws Error:
@@ -102,7 +113,7 @@ class Database:
         return HostDatabase(path).execute(sql, bind(parameters))
 
     # Runs sql, one SELECT or INSERT ... RETURNING statement (whose write then
-    # commits), into Rows. A second statement throws Error; a REAL or BLOB
+    # commits), into Rows. A second statement throws Error; a REAL
     # value (CAST it to INTEGER or TEXT), a repeated column label (alias it)
     # or over 10,000 rows throws Error and rolls back.
     func query(sql: String, parameters: List[Parameter] = []) -> Rows throws Error:

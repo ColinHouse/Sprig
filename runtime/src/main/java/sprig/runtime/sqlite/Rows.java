@@ -1,6 +1,8 @@
 package sprig.runtime.sqlite;
 
 import java.sql.ResultSet;
+import sprig.runtime.NonNull;
+import sprig.runtime.SprigBytes;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
@@ -28,12 +30,13 @@ public final class Rows {
             List<Object> row = new ArrayList<>();
             for (int column = 1; column <= columns.size(); column++) {
                 Object value = result.getObject(column);
-                // Only what an accessor can read is kept. A REAL or BLOB value fails the whole
+                if (value instanceof byte[] blob) value = SprigBytes.fromJava(blob);
+                // Only what an accessor can read is kept. A REAL value fails the whole
                 // query here, inside its transaction, so a RETURNING write is rolled back
                 // instead of committed with a cell that nothing can read.
-                if (!(value == null || value instanceof String || isInteger(value)))
+                if (!(value == null || value instanceof String || value instanceof SprigBytes || isInteger(value)))
                     throw new SqliteError("Unsupported SQLite result type " + kind(value) + " in column "
-                            + columns.get(column - 1) + "; select INTEGER or TEXT values, or CAST the value");
+                            + columns.get(column - 1) + "; select INTEGER, TEXT or BLOB values, or CAST the value");
                 row.add(value);
             }
             rows.add(java.util.Collections.unmodifiableList(row));
@@ -44,7 +47,7 @@ public final class Rows {
         return value instanceof Integer || value instanceof Long || value instanceof Short || value instanceof Byte;
     }
     private static String kind(Object value) {
-        return value instanceof byte[] ? "BLOB" : value instanceof Number ? "REAL" : value.getClass().getSimpleName();
+        return value instanceof Number ? "REAL" : value.getClass().getSimpleName();
     }
     public long size() { return rows.size(); }
     private Object value(long row, String column) {
@@ -63,6 +66,12 @@ public final class Rows {
         Object value = value(row, column);
         if (value instanceof String text) return text;
         throw new SqliteError("Expected non-null SQLite TEXT in column " + column);
+    }
+    @NonNull
+    public SprigBytes blob(long row, String column) {
+        Object value = value(row, column);
+        if (value instanceof SprigBytes bytes) return bytes;
+        throw new SqliteError("Expected non-null SQLite BLOB in column " + column);
     }
     public boolean bool(long row, String column) {
         long value = integer(row, column);

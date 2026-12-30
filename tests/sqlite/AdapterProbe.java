@@ -24,7 +24,13 @@ public class AdapterProbe {
         check(rows.text(1,"name").isEmpty() && rows.isNull(1,"amount"), "null and empty distinct");
         fail(() -> rows.integer(1,"amount")); fail(() -> rows.text(0,"amount"));
         fail(() -> rows.integer(99,"id")); fail(() -> rows.integer(0,"missing"));
-        // A REAL value has no accessor: the query that returns one fails, as one that returns a BLOB does.
+        // A BLOB round-trips, while a REAL still rejects the entire result.
+        Parameters binary = new Parameters();
+        binary.blob(sprig.runtime.SprigBytes.fromJava(new byte[]{0, -1}));
+        Rows raw = db.query("SELECT ? AS payload", binary);
+        check(raw.blob(0, "payload").byteAt(1) == 255, "unsigned BLOB");
+        fail(() -> raw.text(0, "payload"));
+        fail(() -> rows.blob(0, "name"));
         fail(() -> db.query("SELECT 1.25 AS value", empty()));
         check(db.query("SELECT CAST(1.25 * 100 AS INTEGER) AS value", empty()).integer(0,"value") == 125, "CAST makes a REAL readable");
         for (String nothing : new String[]{"", " ; ", "-- a comment", "/* a comment */;"}) {
@@ -34,7 +40,7 @@ public class AdapterProbe {
         fail(() -> db.query("SELECT nope FROM missing", empty()));
         fail(() -> db.query("SELECT 1 AS same,2 AS same", empty()));
         fail(() -> db.query("INSERT INTO items(name) VALUES ('bad alias snapshot') RETURNING id AS same,name AS same", empty()));
-        fail(() -> db.query("INSERT INTO items(name) VALUES ('bad blob snapshot') RETURNING CAST(name AS BLOB) AS bytes", empty()));
+        fail(() -> db.query("INSERT INTO items(name) VALUES ('bad blob snapshot') RETURNING CAST(name AS BLOB) AS bytes, 1.5 AS bad", empty()));
         fail(() -> db.query("INSERT INTO items(name) VALUES ('bad real snapshot') RETURNING 1.5 AS price", empty()));
         check(db.query("SELECT COUNT(*) AS n FROM items",empty()).integer(0,"n") == 2,
               "failed INSERT RETURNING snapshot must rollback the insertion");

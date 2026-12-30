@@ -64,7 +64,7 @@ public final class TransactionProbe {
         failure(() -> db.transaction(tx -> tx.query("SELECT 1; DELETE FROM entries", none())));
         failure(() -> db.transaction(tx -> {
             tx.execute("INSERT INTO entries VALUES ('partial')", none());
-            return tx.query("INSERT INTO entries VALUES ('blob') RETURNING CAST(name AS BLOB) AS data", none());
+            return tx.query("INSERT INTO entries VALUES ('blob') RETURNING CAST(name AS BLOB) AS data, 1.5 AS bad", none());
         }));
         usable(db, 2);
         failure(() -> db.transaction(tx -> {
