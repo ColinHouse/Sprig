@@ -517,7 +517,7 @@ public final class JavaGenerator {
         ctor.append(") {");
         w.line(ctor.toString());
         for (Decl.Field field : variantCase.fields) {
-            w.line("    this." + mangle(field.name) + " = " + mangle(field.name) + ";");
+            w.line("    this." + mangle(field.name) + " = " + snapshot(mangle(field.name), field.type) + ";");
         }
         w.line("}");
         emitVariantCaseObjectMethods(w, variant, variantCase);
@@ -549,21 +549,24 @@ public final class JavaGenerator {
             closeTextGuard(w);
         }
         w.close();
+        emitValueEquality(w, mangle(variantCase.name), variantCase.fields);
+    }
+
+    private void emitValueEquality(JavaWriter w, String className, List<Decl.Field> fields) {
         w.blank();
         w.open("@Override public boolean equals(java.lang.Object other)");
         w.line("if (this == other) return true;");
-        String className = mangle(variantCase.name);
         w.line("if (!(other instanceof " + className + ")) return false;");
         w.line(className + " that = (" + className + ") other;");
-        if (variantCase.fields.isEmpty()) {
+        if (fields.isEmpty()) {
             w.line("return true;");
         } else {
             StringBuilder comparison = new StringBuilder("return ");
-            for (int i = 0; i < variantCase.fields.size(); i++) {
+            for (int i = 0; i < fields.size(); i++) {
                 if (i > 0) {
                     comparison.append(" && ");
                 }
-                Decl.Field field = variantCase.fields.get(i);
+                Decl.Field field = fields.get(i);
                 String name = mangle(field.name);
                 if (isPrimitive(field.type)) {
                     comparison.append("this.").append(name).append(" == that.").append(name);
@@ -578,12 +581,12 @@ public final class JavaGenerator {
         w.blank();
         w.open("@Override public int hashCode()");
         StringBuilder hash = new StringBuilder("return java.util.Objects.hash(");
-        for (int i = 0; i < variantCase.fields.size(); i++) {
+        for (int i = 0; i < fields.size(); i++) {
             if (i > 0) {
                 hash.append(", ");
             }
             hash.append(runtime + ".SprigRuntime.hashValue(this.")
-                    .append(mangle(variantCase.fields.get(i).name)).append(")");
+                    .append(mangle(fields.get(i).name)).append(")");
         }
         w.line(hash.append(");").toString());
         w.close();
@@ -681,6 +684,9 @@ public final class JavaGenerator {
             w.line(prefix + javaType(field.type) + " " + mangle(field.name) + ";");
         }
         emitConstructor(w, classDecl);
+        if (classDecl.data != null) {
+            emitValueEquality(w, simpleName(typeNames.get(classDecl)), classDecl.fields);
+        }
         for (Decl.Func method : classDecl.methods) {
             w.blank();
             emitFunction(w, method, classDecl);
@@ -783,7 +789,9 @@ public final class JavaGenerator {
             w.line("    " + moduleClassName(currentModule) + ".$ensureInit();");
         }
         for (Decl.Field field : classDecl.fields) {
-            w.line("    this." + mangle(field.name) + " = " + mangle(field.name) + ";");
+            String value = mangle(field.name);
+            if (classDecl.data != null) value = snapshot(value, field.type);
+            w.line("    this." + mangle(field.name) + " = " + value + ";");
         }
         w.line("}");
     }
@@ -1064,7 +1072,56 @@ public final class JavaGenerator {
         return "this";
     }
 
-    private String signature(Decl.Func func, Decl.ClassDecl owner, int arity) {
+    // Generic code is erased. Keep Java's ordinary entry points and pass only
+    // the read-only collection shape of each slot between generated methods.
+    // In wrap[T](x: T) -> Box[T], a runtime MutableList might be either
+    // T=List[Int] (take a snapshot) or T=MutableList[Int] (preserve aliasing).
+    private Decl shapeOwner;
+
+    private static Decl genericOwner(Decl.Func func) {
+        if (func.isGeneric()) return func;
+        return func.owner != null && func.owner.isGeneric() ? func.owner : null;
+    }
+
+    private static String parameters(String first, String rest) {
+        if (first.isEmpty()) return rest;
+        return rest.isEmpty() ? first : first + ", " + rest;
+    }
+
+    private String shapedCall(String name, Expr.Call call, String args) {
+        Decl owner = genericOwner(call.resolved.methodDecl);
+        if (owner == null) return name + "(" + args + ")";
+        List<String> shapes = new ArrayList<>();
+        for (String parameter : owner.typeParams) {
+            Type type = call.resolved.substitution.get(new TypeParameterType(owner, parameter));
+            shapes.add(shape(type));
+        }
+        return name + "$data(" + parameters(String.join(", ", shapes), args) + ")";
+    }
+
+    private String shapes(boolean declaration, boolean erased) {
+        if (shapeOwner == null) return "";
+        List<String> shapes = new ArrayList<>();
+        for (int i = 0; i < shapeOwner.typeParams.size(); i++) {
+            shapes.add(erased ? "\".\"" : (declaration ? "java.lang.String " : "") + "$shape$" + i);
+        }
+        return String.join(", ", shapes);
+    }
+
+    private void openFunction(JavaWriter w, Decl.Func func, Decl.ClassDecl owner, int arity) {
+        if (shapeOwner != null) {
+            w.open(signature(func, owner, arity, false));
+            String name = owner == null ? fnName(func) : methodName(func);
+            List<String> args = new ArrayList<>();
+            for (int i = 0; i < arity; i++) args.add(localName(func.params.get(i).symbol));
+            w.line((func.returnType == NativeType.UNIT ? "" : "return ") + name + "$data("
+                    + parameters(shapes(false, true), String.join(", ", args)) + ");");
+            w.close();
+        }
+        w.open(signature(func, owner, arity, shapeOwner != null));
+    }
+
+    private String signature(Decl.Func func, Decl.ClassDecl owner, int arity, boolean shaped) {
         StringBuilder sig = new StringBuilder();
         if (owner == null) {
             sig.append("public static ");
@@ -1072,7 +1129,8 @@ public final class JavaGenerator {
             sig.append("public ");
         }
         sig.append(func.returnType == NativeType.UNIT ? "void" : javaType(func.returnType));
-        sig.append(' ').append(owner == null ? fnName(func) : methodName(func)).append('(');
+        sig.append(' ').append(owner == null ? fnName(func) : methodName(func)).append(shaped ? "$data(" : "(");
+        if (shaped) sig.append(shapes(true, false)).append(arity > 0 ? ", " : "");
         for (int i = 0; i < arity; i++) {
             if (i > 0) {
                 sig.append(", ");
@@ -1098,6 +1156,7 @@ public final class JavaGenerator {
         markTextAccumulators(func.body, 0, new HashMap<>());
         currentClassDecl = owner;
         currentReturnType = func.returnType;
+        shapeOwner = genericOwner(func);
         lambdaDepth = 0;
         w.map(func.span);
         w.line("// Sprig " + commentText(currentModule.path.getFileName()) + ":" + func.span.display()
@@ -1107,12 +1166,13 @@ public final class JavaGenerator {
             // in declaration order. Java callers use exactly the same entry points.
             Decl.Param next = func.params.get(arity);
             w.map(next.defaultExpr.span);
-            w.open(signature(func, owner, arity));
+            openFunction(w, func, owner, arity);
             if (owner == null && initializes(currentModule)) w.line("$ensureInit();");
             List<String> args = new ArrayList<>();
             for (int i = 0; i < arity; i++) args.add(localName(func.params.get(i).symbol));
             args.add(convertedExpression(next.defaultExpr, next.type));
-            String call = (owner == null ? fnName(func) : methodName(func)) + "(" + String.join(", ", args) + ");";
+            String call = (owner == null ? fnName(func) : methodName(func)) + (shapeOwner == null ? "(" : "$data(")
+                    + parameters(shapes(false, false), String.join(", ", args)) + ");";
             w.line((func.returnType == NativeType.UNIT ? "" : "return ") + call);
             w.close();
         }
@@ -1120,7 +1180,7 @@ public final class JavaGenerator {
             w.line("@Override"); // javac confirms the witness really overrides the Java method
         }
         w.map(func.span);
-        w.open(signature(func, owner, func.params.size()));
+        openFunction(w, func, owner, func.params.size());
         if (owner == null && initializes(currentModule)) {
             w.line("$ensureInit();");
         }
@@ -1140,6 +1200,7 @@ public final class JavaGenerator {
         for (Stmt stmt : func.body) {
             emitStmt(w, stmt);
         }
+        shapeOwner = null;
         w.close();
     }
 
@@ -2160,7 +2221,7 @@ public final class JavaGenerator {
                         ? positionalArgs(call)
                         : positionalArgsFor(call, func.params);
                 return finishGenericCall(resolved,
-                        receiver + "." + methodName(func) + "(" + args + ")");
+                        receiver + "." + shapedCall(methodName(func), call, args));
             }
             case CLASS_CTOR:
                 return "new " + typeNames.get(resolved.classDecl) + "(" + ctorArgs(resolved, call) + ")";
@@ -2175,7 +2236,7 @@ public final class JavaGenerator {
                     if (value == null) {
                         sb.append(field.name).append("$missing");
                     } else {
-                        sb.append(genericArgument(value, field.type, resolved.substitution));
+                        sb.append(constructorArgument(value, field, resolved, true));
                     }
                 }
                 return sb.append(')').toString();
@@ -2224,7 +2285,7 @@ public final class JavaGenerator {
     }
 
     private String fnCall(Module module, String name, Expr.Call call) {
-        return moduleClassName(module) + "." + name + "(" + positionalArgs(call) + ")";
+        return moduleClassName(module) + "." + shapedCall(name, call, positionalArgs(call));
     }
 
     // ------------------------------------------------------------------
@@ -2393,6 +2454,30 @@ public final class JavaGenerator {
         return sb.toString();
     }
 
+    private String shape(Type type) {
+        Type base = type == null ? null : type.nonNull();
+        if (base instanceof TypeParameterType p && shapeOwner != null && p.owner == shapeOwner) {
+            return "$shape$" + shapeOwner.typeParams.indexOf(p.name);
+        }
+        if (base instanceof ListType list && !list.mutable) return "\"L\" + " + shape(list.element);
+        if (base instanceof MapType map && !map.mutable) return "\"M\" + " + shape(map.key) + " + " + shape(map.value);
+        return "\".\"";
+    }
+
+    private String snapshot(String value, Type type) {
+        String shape = shape(type);
+        if (shape.equals("\".\"")) return value;
+        return runtime + ".DataValues.<" + javaType(type) + ">snapshot(" + value + ", " + shape + ")";
+    }
+
+    private String constructorArgument(Expr value, Decl.Field field, ResolvedCall call, boolean structural) {
+        String code = genericArgument(value, field.type, call.substitution);
+        // The erased constructor knows the declared shape only. Freeze
+        // collections substituted for a type parameter at the typed call.
+        if (!structural || !containsTypeParameter(field.type)) return code;
+        return snapshot(code, Substitution.apply(field.type, call.substitution));
+    }
+
     private String ctorArgs(ResolvedCall resolved, Expr.Call call) {
         StringBuilder sb = new StringBuilder();
         boolean first = true;
@@ -2403,12 +2488,12 @@ public final class JavaGenerator {
             first = false;
             Expr value = findNamedArg(call, field.name);
             if (value != null) {
-                sb.append(genericArgument(value, field.type, resolved.substitution));
+                sb.append(constructorArgument(value, field, resolved, resolved.classDecl.data != null));
             } else if (field.defaultExpr != null) {
                 // Defaults are evaluated at the construction site, which may run
                 // before a top-level binding the default reads.
                 fieldDefaultDepth++;
-                sb.append(genericArgument(field.defaultExpr, field.type, resolved.substitution));
+                sb.append(constructorArgument(field.defaultExpr, field, resolved, resolved.classDecl.data != null));
                 fieldDefaultDepth--;
             } else {
                 sb.append(field.name).append("$missing");
@@ -2495,9 +2580,35 @@ public final class JavaGenerator {
         return quote(text.substring(start, end) + (length > 4096 ? "..." : ""));
     }
 
+    private String emitCopy(Expr.Call call, Expr.FieldAccess access, ClassType owner) {
+        // Evaluate once, in written order. The constructor receives every
+        // field, including omitted ones, so default expressions never rerun.
+        String original = freshTemp("original");
+        String type = javaType(owner);
+        StringBuilder code = new StringBuilder("(switch (0) { default -> { ")
+                .append(type).append(" ").append(original).append(" = ").append(emitExpr(access.receiver)).append("; ");
+        Map<TypeParameterType, Type> substitution = Substitution.forClass(owner);
+        Map<String, String> fields = new HashMap<>();
+        for (Expr.Arg arg : call.args) {
+            Decl.Field field = owner.decl.fields.stream().filter(f -> f.name.equals(arg.name)).findFirst().orElseThrow();
+            String name = freshTemp("replacement");
+            fields.put(field.name, name);
+            String value = genericArgument(arg.value, field.type, substitution);
+            if (containsTypeParameter(field.type)) value = snapshot(value, Substitution.apply(field.type, substitution));
+            code.append(javaType(field.type)).append(" ").append(name).append(" = ").append(value).append("; ");
+        }
+        code.append("yield new ").append(type).append("(");
+        List<String> args = new ArrayList<>();
+        for (Decl.Field field : owner.decl.fields) {
+            args.add(fields.getOrDefault(field.name, original + "." + mangle(field.name)));
+        }
+        return code.append(String.join(", ", args)).append("); } })").toString();
+    }
+
     private String emitBuiltinMethod(Expr.Call call, ResolvedCall resolved) {
         String id = resolved.builtinId;
         Expr.FieldAccess access = (Expr.FieldAccess) call.callee;
+        if (id.equals("Data.with")) return emitCopy(call, access, (ClassType) resolved.receiverType);
         if ((id.equals("String.length") || id.equals("String.isEmpty"))
                 && access.receiver instanceof Expr.Name name && textAccumulators.contains(name.symbol)) {
             // The accumulator answers these from its builder. A loop that asks "is

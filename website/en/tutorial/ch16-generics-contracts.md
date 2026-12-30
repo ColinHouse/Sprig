@@ -106,7 +106,7 @@ false
 
 | Capability | Allows | Satisfied by |
 |---|---|---|
-| `Equatable` | `==`, `!=` | every type (classes by identity, variants by contents, as always) |
+| `Equatable` | `==`, `!=` | every type (ordinary classes by identity, Data classes and variants by contents) |
 | `Comparable` | `<`, `<=`, `>`, `>=`, sorting | `Int`, `Int32`, `Float`, `Float32`, `Decimal`, `BigInt`, `String` |
 
 ### Deliberate mistake: forgetting `requires`

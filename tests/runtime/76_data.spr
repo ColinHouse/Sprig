@@ -1,0 +1,88 @@
+import "@std/lists.spr" as lists
+import "@std/maps.spr" as maps
+import "@std/json.spr" as json
+
+class Ticket:
+    let id: Int
+
+class Point:
+    let x: Int
+    let y: Int = mark(2)
+    let label: String? = null
+
+conform Point to Data
+
+func mark(n: Int) -> Int:
+    print(n)
+    return n
+
+func origin() -> Point:
+    print("origin")
+    return Point(x=1)
+
+variant Shape:
+    Dot(p: Point)
+    Trail(points: List[Point])
+
+class Tree:
+    let at: Shape
+    let rest: List[Tree] = []
+
+conform Tree to Data
+
+generic T:
+    class Box:
+        let item: T
+
+conform Box to Data
+
+class Record:
+    let pages: List[List[Int]]
+    let by_name: Map[String, List[Int]]?
+
+conform Record to Data
+
+let p = origin().with(y=mark(4), x=mark(3))
+let q = Point(x=3, y=4)
+print(p == q)
+print(p.with(label="home").with(label=null) == p)
+print(Ticket(id=7) == Ticket(id=7))
+let table = {p: "here"}
+print(table[q])
+let trail: MutableList[Point] = [p]
+let a = Tree(at=Shape.Trail(points=trail))
+trail.append(q)
+let b = Tree(at=Shape.Trail(points=[q]))
+print(a == b)
+print({a: "tree"}[b])
+let original: MutableList[Int] = [3]
+let view: List[Int] = original
+let by_name: MutableMap[String, List[Int]] = {"key": view}
+let r = Record(pages=[view], by_name=by_name)
+let boxed = Box[List[Int]](item=view)
+let changed = boxed.with(item=original)
+let keys = {r: 42}
+original.append(5)
+by_name.set("extra", [])
+print(keys[Record(pages=[[3]], by_name={"key": [3]})])
+print(boxed.item)
+print(changed.item)
+print(Box(item=9).with(item=10) == Box(item=10))
+print(lists.zip([1], ["x"]) == lists.zip([1], ["x"]))
+print(maps.entries({"a": 1}) == maps.entries({"a": 1}))
+print(json.Value.Object(members=[json.Member(key="k", value=json.Value.Null)]) == json.Value.Object(members=[json.Member(key="k", value=json.Value.Null)]))
+
+variant Cycle:
+    Node(rest: MutableList[Cycle])
+
+func cyclic() -> Cycle:
+    let rest: MutableList[Cycle] = []
+    let node: Cycle = Cycle.Node(rest=rest)
+    rest.append(node)
+    return node
+
+print(cyclic() == cyclic())
+let left: MutableList[Box[MutableList[Int]]] = []
+let same = Box(item=original)
+left.append(same)
+print(left.contains(Box(item=original)))

@@ -631,10 +631,18 @@ public final class Explanations {
                         "Use sprig api . or sprig api <module.spr> --json and read the diagnostic."));
                 out.put("relatedCodes", List.of(Codes.API_MEMBER, Codes.PROJECT_LOCK_STALE));
             }
+            case Codes.CONFORM_DATA -> {
+                out.put("whyMatters", "A structural copy or Map key must keep the same value as its source fields.");
+                out.put("commonCauses", List.of("A mutable field, a Java object or a class that compares by identity.",
+                        "A generic data class was instantiated with a mutable collection."));
+                out.put("safeFixes", List.of("Use public let fields and immutable values, or keep identity equality.",
+                        "Pass a List or Map snapshot when the type argument must be data."));
+                out.put("relatedCodes", List.of(Codes.CONFORM_SOURCE, Codes.NUM_CONVERSION));
+            }
             case Codes.CONFORM_SOURCE, Codes.CONFORM_TARGET -> {
                 out.put("whyMatters", "conform declares, next to the class, the one contract, Java interface or Java class it stands for; the checker matches every required method exactly instead of adapting anything.");
                 out.put("commonCauses", List.of("The left name is not a class declared in this module (imported, dependency or value name): there is no retroactive conformance.",
-                        "The class is generic, or is itself a contract: neither conforms in the 0.8 language.",
+                        "A contract cannot conform. A generic class can conform only to Data.",
                         "The target alias is not an imported public Java interface, or the interface is generic, sealed or an annotation.",
                         "A Java class is named without parentheses, an interface with them, the class is final, generic or sealed, or the named fields select no public or protected constructor."));
                 out.put("safeFixes", List.of("Declare conform in the same file as a non-generic class with method bodies.",

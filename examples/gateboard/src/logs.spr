@@ -11,6 +11,8 @@ class Gate:
     let failed: Bool
     let output: String = ""
 
+conform Gate to Data
+
 class Run:
     let file: String
     let gates: List[Gate]
@@ -18,6 +20,8 @@ class Run:
     let failed: Int
     let wall: Int?
     let workers: Int?
+
+conform Run to Data
 
 # Parse only the runner's decimal units and bound the arithmetic below.
 func duration(value: String) -> Int?:

@@ -9,6 +9,8 @@ generic K, V:
         let key: K
         let value: V
 
+conform Entry to Data
+
 # Every key with its value, in the map's order, which is the order of
 # insertion. The value has the map's value type, so for a Map[String, Int] it
 # is not nullable: for entry in maps.entries(stock) uses entry.value without a

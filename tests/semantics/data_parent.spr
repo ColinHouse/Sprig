@@ -1,0 +1,4 @@
+class Problem:
+    let message: String
+conform Problem to Data
+conform Problem to Error(message)

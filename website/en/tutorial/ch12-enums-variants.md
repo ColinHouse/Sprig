@@ -47,7 +47,7 @@ true
 - `case Shape.Circle as c:` binds the matched `Shape` value to `c`, so the branch can use `c.radius`. When you do not need the fields, leave out `as`, as in `case Shape.Dot:`.
 - The name bound by `as` is read-only: writing `c = ...` inside gives `SPR-NAME-LET-ASSIGN`, whose message says to declare it with `var` (you rarely need to; the binding only names the value).
 - `match shape:` at the top of a function is the **statement** form; each branch uses `return`. The three branches compute `3.14159`, `6.0` and `0.0`.
-- The last line, `true`: a variant compares by **content**. `Shape.Rect(width=2.0, height=3.0)` equals another `Rect` with the same fields. That is the opposite of the classes in the previous chapter, which compare by identity.
+- The last line, `true`: a variant compares by **content**. `Shape.Rect(width=2.0, height=3.0)` equals another `Rect` with the same fields. A plain class compares by identity. A Data class compares its fields.
 - Because all cases share the type `Shape`, they fit in one `List[Shape]` and can be passed as arguments.
 
 ::: tip Coming from another language?

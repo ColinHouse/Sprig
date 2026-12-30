@@ -1,4 +1,8 @@
 {
+  "feature.dataClasses": [
+    "tests/runtime/76_data.spr",
+    "tests/runtime/77_data_factories.spr"
+  ],
   "feature.variants": [
     "tests/runtime/05_variants.spr",
     "tests/visitor/ast_visitor.spr"

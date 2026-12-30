@@ -113,6 +113,7 @@ public final class Codes {
     public static final String CLASS_ABSTRACT = "SPR-CLASS-ABSTRACT";
 
     // CONFORM (foreign JVM nominal contract)
+    public static final String CONFORM_DATA = "SPR-CONFORM-DATA";
     public static final String CONFORM_SOURCE = "SPR-CONFORM-SOURCE";
     public static final String CONFORM_TARGET = "SPR-CONFORM-TARGET";
     public static final String CONFORM_MEMBER = "SPR-CONFORM-MEMBER";

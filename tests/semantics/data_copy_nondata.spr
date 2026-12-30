@@ -1,0 +1,7 @@
+generic T:
+    class Box:
+        let item: T
+
+conform Box to Data
+let x = Box[MutableList[Int]](item=[])
+print(x.with(item=[]))

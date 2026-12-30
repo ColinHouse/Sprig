@@ -387,6 +387,13 @@ def list_mutation_probe():
                       proc.stdout + proc.stderr)
 
 
+def data_value_probe():
+    jar = ROOT / "build" / "sprig-compiler.jar"
+    probe = ROOT / "tests" / "correctness" / "DataValueProbe.java"
+    proc = subprocess.run(["java", "-cp", str(jar), str(probe)], capture_output=True, text=True, timeout=30)
+    check("cycle-equality-and-hash", proc.returncode == 0, proc.stderr[:1200])
+
+
 def javac_json_probe():
     with tempfile.TemporaryDirectory(prefix="sprig-json-probe-") as temp:
         jar = ROOT / "build" / "sprig-compiler.jar"
@@ -758,6 +765,7 @@ def main():
         if name == "json-run-success":
             check("json-run-carries-program-output", data.get("programOutput", "").strip() == "14")
 
+    data_value_probe()
     javac_json_probe()
     javac_cache_probe()
     javac_cache_classpath_directory_probe()

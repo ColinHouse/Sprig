@@ -106,7 +106,7 @@ false
 
 | 能力 | 允许 | 满足的类型 |
 |---|---|---|
-| `Equatable` | `==`、`!=` | 所有类型（类按身份，variant 按内容，和平时一样） |
+| `Equatable` | `==`、`!=` | 所有类型（普通类按身份，Data 类和 variant 按内容） |
 | `Comparable` | `<`、`<=`、`>`、`>=`、排序 | `Int`、`Int32`、`Float`、`Float32`、`Decimal`、`BigInt`、`String` |
 
 ### 故意写错：忘了写 `requires`

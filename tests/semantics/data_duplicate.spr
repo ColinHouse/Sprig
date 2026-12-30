@@ -1,0 +1,5 @@
+class Point:
+    let x: Int
+
+conform Point to Data
+conform Point to Data

@@ -84,6 +84,7 @@ final class RepairHints {
             Map.entry(Codes.RUNTIME_ERROR, new Hint("errors", "catch-or-declare-the-failing-operation")),
             Map.entry(Codes.RUNTIME_EXCEPTION, new Hint("errors", "catch-or-declare-the-failing-operation")),
             Map.entry(Codes.CLI_OPTION, new Hint("agents", "use-documented-command-arguments")),
+            Map.entry(Codes.CONFORM_DATA, new Hint("conform", "use-public-immutable-data-fields")),
             Map.entry(Codes.CONFORM_SOURCE, new Hint("conform", "declare-conform-next-to-a-local-non-generic-class")),
             Map.entry(Codes.CONFORM_TARGET, new Hint("conform", "import-a-public-non-generic-java-interface")),
             Map.entry(Codes.CONFORM_MEMBER, new Hint("conform", "match-the-java-signature-exactly")),

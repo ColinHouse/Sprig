@@ -55,7 +55,8 @@ final class GenericUses {
                         : base instanceof sprig.compiler.types.ListType l ? List.of(l.getClass(), l.mutable)
                         : base instanceof sprig.compiler.types.MapType m ? List.of(m.getClass(), m.mutable)
                         : base instanceof FunctionType ? FunctionType.class : base;
-                return List.of(head, type.isNullable(), MapKeys.floatingPart(type) != null);
+                return List.of(head, type.isNullable(), StructuralTypes.floatingPart(type) != null,
+                        StructuralTypes.nonDataPart(type) != null);
             }).toList());
         }
     }
@@ -67,6 +68,7 @@ final class GenericUses {
     private final Map<Decl, Set<Use>> usesIn = new IdentityHashMap<>();
     /** The map literals inside each generic declaration keyed by one of its type parameters. */
     private final Map<Decl, Set<ParameterUse>> keysIn = new IdentityHashMap<>();
+    private final Map<Decl, Set<ParameterUse>> copiesIn = new IdentityHashMap<>();
     private final Map<Decl, Set<ParameterUse>> javaArguments = new IdentityHashMap<>();
     /** The uses in the module being checked, verified when it is done. */
     private final Set<Use> pending = new LinkedHashSet<>();
@@ -99,6 +101,13 @@ final class GenericUses {
         if (type instanceof TypeParameterType parameter && parameter.owner != null) {
             javaArguments.computeIfAbsent(parameter.owner, ignored -> new LinkedHashSet<>())
                     .add(new ParameterUse(type, module, span));
+        }
+    }
+
+    void copy(Type type, Module module, Span span) {
+        Decl owner = parameterOwner(type);
+        if (owner != null) {
+            copiesIn.computeIfAbsent(owner, ignored -> new LinkedHashSet<>()).add(new ParameterUse(type, module, span));
         }
     }
 
@@ -172,6 +181,11 @@ final class GenericUses {
                 if (actual.isNullable()) {
                     out.add(TypeRefResolver.nullableJavaArgument(actual, argument.module(), argument.span()));
                 }
+            }
+            for (ParameterUse copy : copiesIn.getOrDefault(decl, Set.of())) {
+                Type actual = Substitution.apply(copy.type(), bindings);
+                String pathToField = StructuralTypes.nonDataPart(actual);
+                if (pathToField != null) out.add(StructuralTypes.problem(actual, pathToField, copy.module(), copy.span()));
             }
             for (ParameterUse key : keysIn.getOrDefault(decl, Set.of())) {
                 Type actual = Substitution.apply(key.type(), bindings);

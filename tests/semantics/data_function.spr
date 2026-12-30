@@ -1,0 +1,3 @@
+class Job:
+    let run: fn() -> Int
+conform Job to Data

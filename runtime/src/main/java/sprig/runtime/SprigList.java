@@ -171,6 +171,13 @@ public class SprigList<T> implements Iterable<T> {
             return false;
         }
         if (items.size() != that.items.size()) return false;
+        if (this instanceof SprigMutableList<?> || that instanceof SprigMutableList<?>) {
+            return DataValues.equal(this, that, () -> equalContents(that));
+        }
+        return equalContents(that);
+    }
+
+    private boolean equalContents(SprigList<?> that) {
         for (int i = 0; i < items.size(); i++) {
             if (!SprigRuntime.equalsValue(items.get(i), that.items.get(i))) return false;
         }
@@ -179,6 +186,10 @@ public class SprigList<T> implements Iterable<T> {
 
     @Override
     public int hashCode() {
+        return this instanceof SprigMutableList<?> ? DataValues.hash(this, this::hashContents) : hashContents();
+    }
+
+    private int hashContents() {
         int hash = 1;
         for (T item : items) hash = 31 * hash + SprigRuntime.hashValue(item);
         return hash;

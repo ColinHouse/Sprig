@@ -4140,26 +4140,7 @@ public final class TypeChecker {
             }
             diagnostics.add(named);
         }
-        Set<String> provided = new HashSet<>();
-        for (Expr.Arg arg : call.args) {
-            if (arg.name == null) {
-                checkExpr(arg.value, null);
-                continue;
-            }
-            Decl.Field field = findField(decl, arg.name);
-            if (field == null) {
-                diagnostics.add(Diagnostic.error(Codes.CALL_UNKNOWN_FIELD, Phase.TYPE,
-                        "Class " + decl.name + " has no field '" + arg.name + "'", module.uri, arg.value.span));
-                checkExpr(arg.value, null);
-                continue;
-            }
-            if (!provided.add(arg.name)) {
-                diagnostics.add(Diagnostic.error(Codes.CALL_DUPLICATE_FIELD, Phase.TYPE,
-                        "Duplicate constructor field '" + arg.name + "'", module.uri, arg.value.span));
-            }
-            Type fieldType = Substitution.apply(field.type, map);
-            checkArgument(arg.value, fieldType, inference, "field '" + arg.name + "'");
-        }
+        Set<String> provided = checkFields(decl, call, map, inference, false);
         Set<Type> omittedDefaultEffects = new LinkedHashSet<>();
         for (Decl.Field field : decl.fields) {
             // Positional arguments were reported once above; the fields they
@@ -4178,6 +4159,44 @@ public final class TypeChecker {
             }
         }
         requireHandled(new ArrayList<>(omittedDefaultEffects), call.span);
+    }
+
+    private Set<String> checkFields(Decl.ClassDecl decl, Expr.Call call, Map<TypeParameterType, Type> map,
+                                    Inference inference, boolean copy) {
+        Set<String> provided = new HashSet<>();
+        for (Expr.Arg arg : call.args) {
+            if (arg.name == null) {
+                checkExpr(arg.value, null);
+                continue;
+            }
+            Decl.Field field = findField(decl, arg.name);
+            if (field == null) {
+                diagnostics.add(Diagnostic.error(Codes.CALL_UNKNOWN_FIELD, Phase.TYPE,
+                        "Class " + decl.name + " has no field '" + arg.name + "'", module.uri, arg.value.span));
+                checkExpr(arg.value, null);
+                continue;
+            }
+            if (!provided.add(arg.name)) {
+                diagnostics.add(Diagnostic.error(Codes.CALL_DUPLICATE_FIELD, Phase.TYPE,
+                        "Duplicate " + (copy ? "" : "constructor ") + "field '" + arg.name + "'", module.uri, arg.value.span));
+            }
+            Type fieldType = Substitution.apply(field.type, map);
+            checkArgument(arg.value, fieldType, inference, "field '" + arg.name + "'");
+        }
+        return provided;
+    }
+
+    private Type checkCopy(ClassType owner, Expr.Call call) {
+        String path = StructuralTypes.nonDataPart(owner);
+        if (path != null) diagnostics.add(StructuralTypes.problem(owner, path, module, call.span));
+        if (probing == 0) genericUses.copy(owner, module, call.span);
+        if (call.args.isEmpty() || call.hasPositionalArgs()) {
+            diagnostics.add(Diagnostic.error(call.args.isEmpty() ? Codes.CALL_ARITY : Codes.CALL_NAMED_REQUIRED,
+                    Phase.TYPE, "Use .with(field=value) to replace one or more fields of " + owner.display(),
+                    module.uri, call.span));
+        }
+        checkFields(owner.decl, call, Substitution.forClass(owner), null, true);
+        return owner;
     }
 
     private static String firstFieldSnippet(Decl.ClassDecl decl) {
@@ -4664,6 +4683,9 @@ public final class TypeChecker {
     }
 
     private ResolvedField classMember(ClassType classType, Expr.FieldAccess access, boolean forCall) {
+        if (classType.decl.data != null && access.name.equals("with")) {
+            return builtin(access, "Data.with", classType, classType);
+        }
         Map<TypeParameterType, Type> map = classType.args.isEmpty()
                 ? Map.of() : Substitution.forClass(classType);
         for (Decl.Field field : classType.decl.fields) {
@@ -4918,6 +4940,7 @@ public final class TypeChecker {
     private Type checkBuiltinMethod(ResolvedField field, Expr.Call call) {
         String id = field.builtinId;
         Type receiver = field.receiverType;
+        if ("Data.with".equals(id)) return checkCopy((ClassType) receiver, call);
         if (id == null) {
             checkArgsUnchecked(call);
             return NativeType.ERROR;

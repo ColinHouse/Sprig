@@ -129,6 +129,8 @@ public abstract class Decl extends Node {
          * conform to it with {@code conform C to Contract}.
          */
         public boolean contract;
+        /** An explicit, local conform declaration enables structural equality. */
+        public Conform data;
         /** Verified Sprig contracts this class conforms to; emitted in its interface list. */
         public final java.util.Set<ClassDecl> conformedContracts = new java.util.LinkedHashSet<>();
         /** Verified foreign JVM interfaces emitted in this class's interface list. */
@@ -189,6 +191,10 @@ public abstract class Decl extends Node {
         public Class<?> target;
         /** A Sprig contract class as the target; then {@link #target} is null. */
         public ClassDecl contractTarget;
+
+        public boolean dataTarget() {
+            return targetModuleAlias == null && targetAlias.equals("Data");
+        }
 
         public Conform(String sourceName, String targetAlias, List<String> superArguments, String parentAlias) {
             super(sourceName + " to " + targetAlias);

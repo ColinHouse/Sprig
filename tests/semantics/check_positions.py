@@ -38,6 +38,11 @@ FIXED = {
     "declared key type or narrowed case is the subject": """
         float_key_nested float_key_forward float_key_recursive float_key_case
     """,
+    "a Data conformance, key signature or named copy of a declared record": """
+        data_reserved data_var data_identity data_variant
+        data_function data_foreign data_parent data_duplicate
+        data_with_collision data_generic_key data_float_key data_forward_key
+    """,
     "return, reachability, loop or throw rule needs its enclosing control flow": """
         wrong_return no_truthiness unreachable break_outside missing_return return_outside
         while_true_break_missing_return unit_return_value throw_plain_class expected_argument_wins

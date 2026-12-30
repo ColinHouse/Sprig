@@ -1,0 +1,60 @@
+generic T:
+    class Box:
+        let value: T
+
+        func next() -> Box[T]:
+            return Box[T](value=value)
+
+conform Box to Data
+
+generic T:
+    variant Choice:
+        Item(value: T)
+        Empty
+
+generic T:
+    func wrap(value: T, copy: Bool = true) -> Box[T]:
+        let boxed = Box(value=value)
+        if copy:
+            return boxed.next()
+        return boxed
+
+generic U:
+    func wrap_many(values: List[U]) -> Box[List[U]]:
+        return wrap(values)
+
+generic T:
+    func choose(v: T) -> Choice[T]:
+        return Choice[T].Item(value=v)
+
+generic T:
+    func replace(box: Box[T], value: T) -> Box[T]:
+        return box.with(value=value)
+
+generic T:
+    class Factory:
+        let input: T
+        func pack() -> Box[T]:
+            return wrap(input)
+
+let xs: MutableList[Int] = [7]
+let view: List[Int] = xs
+let box = wrap(view)
+let choice = choose(view)
+let many = wrap_many([view])
+let from_method = Factory(input=view).pack()
+let replaced = replace(box, view)
+let fn_wrap: fn(List[Int], Bool) -> Box[List[Int]] = wrap[List[Int]]
+let ref = fn_wrap(view, false)
+let same = wrap(xs)
+let map = {box: 11}
+xs.append(9)
+print(box.value)
+print(choice == Choice[List[Int]].Item(value=[7]))
+print(many.value)
+print(from_method.value)
+print(replaced.value)
+print(ref.value)
+print(map[Box[List[Int]](value=[7])])
+same.value.append(10)
+print(xs)

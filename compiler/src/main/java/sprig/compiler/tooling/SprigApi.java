@@ -121,6 +121,7 @@ public final class SprigApi {
             List<Map<String, Object>> methods = new ArrayList<>();
             for (Decl.Func method : clazz.methods) methods.add(function(source, method));
             if (clazz.contract) item.put("contract", true);
+            if (clazz.data != null) item.put("data", true);
             item.put("fields", fields);
             item.put("methods", methods);
         } else if (decl instanceof Decl.EnumDecl enums) {

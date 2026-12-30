@@ -58,8 +58,37 @@ public final class ConformanceChecker {
 
     public void check(Module module) {
         for (Decl decl : module.decls) {
-            if (decl instanceof Decl.Conform conform) {
-                check(module, conform);
+            if (decl instanceof Decl.Conform conform && !conform.dataTarget()) check(module, conform);
+        }
+        // Check the full class, including a superclass declared after the Data edge.
+        for (Decl decl : module.decls) {
+            if (decl instanceof Decl.Conform edge && edge.dataTarget() && source(module, edge)) {
+                checkData(module, edge);
+            }
+        }
+    }
+
+    private void checkData(Module module, Decl.Conform edge) {
+        Decl.ClassDecl owner = edge.source;
+        String issue = null;
+        if (owner.data != edge) issue = "duplicate conformance";
+        else if (edge.classTarget() || edge.parentAlias != null) issue = "write 'conform " + owner.name + " to Data'";
+        else if (owner.superclass != null) issue = "a Data class cannot extend a Java class";
+        else if (owner.methods.stream().anyMatch(method -> method.name.equals("with"))) {
+            issue = "'with' is the copy operation on a Data class";
+        }
+        if (issue != null) {
+            diagnostics.add(Diagnostic.error(Codes.CONFORM_DATA, Phase.TYPE, owner.name + ": " + issue,
+                    module.uri, edge.span));
+            return;
+        }
+        for (Decl.Field field : owner.fields) {
+            String path = field.mutable ? "a var field" : field.name.equals("with") ? "the reserved copy method name"
+                    : StructuralTypes.nonDataPart(field.type);
+            if (path != null) {
+                diagnostics.add(Diagnostic.error(Codes.CONFORM_DATA, Phase.TYPE,
+                        owner.name + "." + field.name + " prevents Data conformance: " + path,
+                        module.uri, field.span).withHint("Use public let fields of data types, or remove the Data conformance."));
             }
         }
     }
@@ -572,7 +601,7 @@ public final class ConformanceChecker {
                             + "class that holds it and forwards the contract's methods, and conform that class."));
             return false;
         }
-        if (!classDecl.typeParams.isEmpty()) {
+        if (!classDecl.typeParams.isEmpty() && !conform.dataTarget()) {
             diagnostics.add(Diagnostic.error(Codes.CONFORM_SOURCE, Phase.TYPE,
                     "Generic class '" + classDecl.name + "' cannot conform to '" + conform.targetAlias
                             + "': a generic class neither conforms to a contract nor declares a foreign JVM conformance "

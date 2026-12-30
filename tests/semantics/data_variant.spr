@@ -1,0 +1,5 @@
+variant Link:
+    More(to: MutableList[Int])
+class Node:
+    let next: Link
+conform Node to Data

@@ -30,6 +30,8 @@ class Member:
     let key: String
     let value: Value
 
+conform Member to Data
+
 # Validate the complete object before returning, including duplicates after a match.
 # To read typed fields with paths and kind checks, use "@std/json_codec.spr".
 func find_member(value: Value, key: String) -> Lookup throws Error:

@@ -574,6 +574,8 @@ final class SymbolIndex {
                 return null;
             }
             List<Decl.Field> fields = switch (call.kind) {
+                case BUILTIN_METHOD -> "Data.with".equals(call.builtinId) && call.receiverType instanceof ClassType owner
+                        ? owner.decl.fields : List.of();
                 case CLASS_CTOR -> call.classDecl == null ? List.of() : call.classDecl.fields;
                 case VARIANT_CTOR -> call.variantCase == null ? List.of() : call.variantCase.fields;
                 default -> List.of();

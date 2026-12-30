@@ -116,7 +116,7 @@ Details by type:
 | `/` | two `Int`/`Int32`/`BigInt` | **not allowed**, see "Deliberate mistakes" |
 | `/` | two `Decimal` | **not allowed**; use `a.divide(b, scale, roundingMode)` |
 | `==` `!=` | numbers, `Bool`, `String`, enum, variant, lists, maps | compare by value |
-| `==` `!=` | class objects | compare by identity: only the same object is equal, even when fields match (Chapter 11) |
+| `==` `!=` | class objects | compare by identity by default, by fields for `Data` (Chapter 11) |
 | `< <= > >=` | numbers, `String` | `String` compares by UTF-16 code units; numbers never mix `Int` and `Float` implicitly |
 | `in` | `List`, `Map`, `String` | finds an element in a list, a key in a map, or a substring in a string; uses `==` |
 | `and` `or` `not` | `Bool` | short-circuit; there is no "nonzero is true" |

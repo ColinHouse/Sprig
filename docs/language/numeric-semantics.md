@@ -167,7 +167,7 @@ round-trip decimal formatting; it does not round away `0.1 + 0.2` error.
 
 `Map` and `MutableMap` reject `Float` and `Float32` keys. The same rule
 applies recursively to the parts compared by value, including list elements,
-map keys and values, and every variant payload. A nullable float still counts.
+map keys and values, Data fields and every variant payload. A nullable float still counts.
 An identity class may have floating fields, and a type argument that is never
 stored in a field does not count. A key must still work when constructed
 again, even when a float could be NaN. Use an `Int` in a chosen unit or a

@@ -30,7 +30,8 @@ new behavior gets a new code. See also `sprig explain <code>`.
 | SPR-CONFORM-MEMBER | A class method does not exactly match the Java method it witnesses or overrides, or a required abstract method is missing. |
 | SPR-CONFORM-OVERLOAD | The Java interface requires overloaded abstract methods, which Sprig classes cannot represent. |
 | SPR-CONFORM-PARENT | The parent view of a class that extends a Java class only calls inherited methods; it is not a value, has no fields and cannot reach abstract methods. |
-| SPR-CONFORM-SOURCE | The conform source must be a non-generic Sprig class with method bodies, declared in this module; there is no retroactive conformance and a contract never conforms. |
+| SPR-CONFORM-DATA | A Data class needs public let fields of data types. A copy or a structural key needs data type arguments too. |
+| SPR-CONFORM-SOURCE | Declare conformance in the module of a concrete Sprig class. A generic class can conform only to Data. |
 | SPR-CONFORM-TARGET | The conform target must be an imported public, non-generic, non-sealed Java interface, or with parentheses a public, non-final, non-generic Java class (or the built-in `Error`, which makes an error class) whose constructor the named fields select. |
 | SPR-JVM-AMBIGUOUS | The Java overload is ambiguous for these argument types. |
 | SPR-JVM-CLASS | The imported Java class could not be loaded, or it lives in the unnamed package. |

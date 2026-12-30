@@ -47,7 +47,7 @@ true
 - `case Shape.Circle as c:` 在匹配成功时把这一路的 `Shape` 值绑定到 `c`，分支里就能用 `c.radius`。不需要访问字段时可以省略 `as`，像 `case Shape.Dot:`。
 - `as` 绑定的名字是只读的：在里面写 `c = ...` 会报 `SPR-NAME-LET-ASSIGN`，提示你用 `var` 声明（但这里通常不需要改，绑定只是给值起个名字）。
 - `match shape:` 在函数体开头，是**语句**形式的 match；每个分支用 `return` 返回。三个分支分别算出 `3.14159`、`6.0`、`0.0`。
-- 最后一行 `true`：variant 的值按**内容**比较。`Shape.Rect(width=2.0, height=3.0)` 和另一个同样字段的 `Rect` 相等。这和上一章的类正好相反——类比的是身份。
+- 最后一行 `true`：variant 的值按**内容**比较。`Shape.Rect(width=2.0, height=3.0)` 和另一个同样字段的 `Rect` 相等。普通类默认比较身份，Data 类会逐个比较字段。
 - 因为所有情况共享类型 `Shape`，它们能放进同一个列表 `List[Shape]`，也能作为参数传递。
 
 ::: tip 学过其他语言？

@@ -34,7 +34,7 @@ import sprig.runtime.SprigError;
  */
 public final class NameResolver {
     private static final Set<String> RESERVED_TYPE_NAMES = Set.of(
-            "Int", "Int32", "Float", "Float32", "Decimal", "BigInt", "Bool", "String", "Unit", "Error",
+            "Int", "Int32", "Float", "Float32", "Decimal", "BigInt", "Bool", "String", "Unit", "Error", "Data",
             "List", "MutableList", "Map", "MutableMap");
 
     private final Diagnostics diagnostics;
@@ -75,12 +75,23 @@ public final class NameResolver {
         collectTopVars(module);
         declareImports(module);
         declareExports(module);
-        // A map in an earlier signature may use a later variant as its
+        for (Decl decl : module.decls) {
+            if (decl instanceof Decl.Conform edge && edge.dataTarget()) {
+                Symbol symbol = scope.types.get(edge.sourceName);
+                if (symbol != null && symbol.module == module && symbol.decl instanceof Decl.ClassDecl owner
+                        && owner.data == null) owner.data = edge;
+            }
+        }
+        // A map in an earlier signature may use a later structural type as its
         // key. Give the structural equality check every payload type before
         // validating signatures in source order, including mutually recursive ones.
         TypeRefResolver preview = new TypeRefResolver(new Diagnostics());
         for (Decl decl : module.decls) {
-            if (decl instanceof Decl.VariantDecl variant) {
+            if (decl instanceof Decl.ClassDecl owner && owner.data != null) {
+                Map<String, Type> params = new HashMap<>();
+                for (String name : owner.typeParams) params.put(name, new TypeParameterType(owner, name));
+                for (Decl.Field field : owner.fields) field.type = preview.resolve(module, field.typeRef, params);
+            } else if (decl instanceof Decl.VariantDecl variant) {
                 Map<String, Type> params = new HashMap<>();
                 for (String name : variant.typeParams) params.put(name, new TypeParameterType(variant, name));
                 for (Decl.VariantCase branch : variant.cases) {
