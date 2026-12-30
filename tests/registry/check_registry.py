@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 import subprocess
 import tempfile
+import tomllib
 
 ROOT = Path(__file__).resolve().parents[2]
 SPRIG = ROOT / "bin" / ("sprig.cmd" if os.name == "nt" else "sprig")
@@ -35,6 +36,29 @@ def git(repo, *args):
 
 def body(result):
     return json.loads(result.stdout)
+
+
+def check_repository(packages):
+    # The registry accepts new packages in index-only PRs. Compare the search
+    # result with every checked-in entry, not a frozen count from one release.
+    entries = {p.stem: tomllib.loads(p.read_text(encoding="utf-8"))
+               for p in (ROOT / "registry/packages").glob("*.toml")}
+    names = sorted(p["name"] for p in packages)
+    check("repository-registry-lists-libraries",
+          {"cli", "http", "json-codec", "sqlite", "web"} <= set(names)
+          and names == sorted(entries), names)
+
+    def pins(releases):
+        return sorted((r["version"], r.get("tag"), r.get("branch"), r.get("rev")) for r in releases)
+
+    for package in packages:
+        name = package["name"]
+        entry = entries[name]
+        expected = entry["package"]
+        check("repository-source-" + name,
+              package["git"] == expected["git"] and package["subdir"] == expected.get("subdir", "."), package)
+        check("repository-releases-" + name,
+              pins(package["releases"]) == pins(entry["release"]), package)
 
 
 def main():
@@ -335,9 +359,8 @@ def main():
         (own / "sprig.toml").write_text(f'[project]\nname = "own"\n\n[[registry]]\nname = "sprig"\npath = "{(ROOT / "registry").as_posix()}"\n',
                                         encoding="utf-8")
         listing = sprig(own, "search", "--json", env=env)
-        names = sorted(p["name"] for p in body(listing)["packages"])
-        check("repository-registry-lists-libraries", listing.returncode == 0
-              and names == ["cli", "http", "json-codec", "sqlite", "web"], listing.stdout + listing.stderr)
+        check("repository-registry-search", listing.returncode == 0, listing.stdout + listing.stderr)
+        check_repository(body(listing)["packages"])
     print(f"registry: {PASSED} checks passed")
     return 0
 
