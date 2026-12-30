@@ -1072,5 +1072,13 @@
   {"file": "bytes_from_text.spr", "expected_diagnostic": "SPR-TYPE-MISMATCH", "status": "implemented", "source": "#262: bytes from text"},
   {"file": "bytes_bad_index.spr", "expected_diagnostic": "SPR-TYPE-MISMATCH", "status": "implemented", "source": "#262: bytes bad index"},
   {"file": "bytes_bad_slice.spr", "expected_diagnostic": "SPR-CALL-ARITY", "status": "implemented", "source": "#262: bytes bad slice"},
-  {"file": "bytes_cannot_order.spr", "expected_diagnostic": "SPR-TYPE-OPERAND", "status": "implemented", "source": "#262: bytes cannot order"}
+  {"file": "bytes_cannot_order.spr", "expected_diagnostic": "SPR-TYPE-OPERAND", "status": "implemented", "source": "#262: bytes cannot order"},
+  {"file": "lambda_no_target.spr", "expected_diagnostic": "SPR-TYPE-LAMBDA-PARAMETER", "status": "implemented", "source": "#315: lambda no target"},
+  {"file": "lambda_names_repeat.spr", "expected_diagnostic": "SPR-NAME-DUPLICATE", "status": "implemented", "source": "#315: lambda names repeat"},
+  {"file": "lambda_context_arity.spr", "expected_diagnostic": "SPR-TYPE-MISMATCH", "status": "implemented", "source": "#315: lambda context arity"},
+  {"file": "lambda_context_result.spr", "expected_diagnostic": "SPR-TYPE-MISMATCH", "status": "implemented", "source": "#315: lambda context result"},
+  {"file": "lambda_context_nullable.spr", "expected_diagnostic": "SPR-TYPE-NULLABLE", "status": "implemented", "source": "#315: lambda context nullable"},
+  {"file": "lambda_generic_unresolved.spr", "expected_diagnostic": "SPR-TYPE-LAMBDA-PARAMETER", "status": "implemented", "source": "#315: lambda generic unresolved"},
+  {"file": "lambda_context_mutable.spr", "expected_diagnostic": "SPR-TYPE-CAPTURE", "status": "implemented", "source": "#315: lambda context mutable"},
+  {"file": "lambda_context_explicit.spr", "expected_diagnostic": "SPR-TYPE-MISMATCH", "status": "implemented", "source": "#315: lambda context explicit"}
 ]

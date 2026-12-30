@@ -570,6 +570,20 @@ def check_workspace(directory):
     check("rename-refuses-shared-name", function.get("error", {}).get("code") == -32803
           and "Only local variables and parameters" in function["error"]["message"], function)
 
+    inferred = directory / "inferred.spr"
+    callback = 'let sizes = ["tea"].map(fn(word) => word.length())\n'
+    client.open(inferred, callback)
+    use = callback.index("word.")
+    decl = callback.index("word")
+    info = hover_text(client, inferred, 0, use + 1)
+    check("hover-contextual-lambda", "word: String" in (info or ""), info)
+    labels = completion_labels(client, inferred, 0, use + len("word."))
+    check("completion-contextual-lambda", "length" in labels and "substring" in labels, labels)
+    response = client.at("textDocument/rename", inferred, 0, decl, newName="drink")
+    changes = response.get("result", {}).get("changes", {}).get(uri(inferred), [])
+    check("rename-contextual-lambda",
+          sorted(e["range"]["start"]["character"] for e in changes) == [decl, use], response)
+
     check("shutdown-exit", client.stop() == 0, "".join(client.stderr))
     unclean = Client(directory)
     initialize(unclean, directory)

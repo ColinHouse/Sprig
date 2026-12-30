@@ -16,6 +16,7 @@ import sprig.compiler.types.ListType;
 import sprig.compiler.types.MapType;
 import sprig.compiler.types.NativeType;
 import sprig.compiler.types.NullableType;
+import sprig.compiler.types.Substitution;
 import sprig.compiler.types.Type;
 import sprig.compiler.types.TypeParameterType;
 import sprig.compiler.types.VariantCaseType;
@@ -51,11 +52,10 @@ final class TypeArgumentInference {
     /** What the checker knows about the arguments of the call. */
     interface Arguments {
         /**
-         * The type of an argument or of a part of one, checked without an
-         * expected type; null when checking it reported an error, which makes
-         * it no evidence.
+         * Type one part of an argument. A contextual lambda may have known
+         * inputs, but no expected result. An error supplies no evidence.
          */
-        Type typeOf(Expr part);
+        Type typeOf(Expr argument, Expr part, List<Type> inputs);
 
         /** Whether a written nullable type argument for the parameter would be accepted. */
         boolean acceptsNullable(String parameter, Type argument);
@@ -128,6 +128,8 @@ final class TypeArgumentInference {
     private final Map<String, Failure> silent = new LinkedHashMap<>();
     private final Set<String> poisoned = new LinkedHashSet<>();
     private final Set<String> mentioned = new LinkedHashSet<>();
+    private record Pending(Expr argument, Expr.Lambda lambda, FunctionType target, String source) {}
+    private final List<Pending> pending = new ArrayList<>();
     /** The top-level argument being read. */
     private Expr current;
 
@@ -192,7 +194,20 @@ final class TypeArgumentInference {
             silent(declared, source + " holds only null or empty literals", Silence.NOTHING);
             return;
         }
-        Type type = typed ? value.type : arguments.typeOf(value);
+        if (!typed && value instanceof Expr.Lambda lambda && lambda.needsContext()) {
+            if (target instanceof FunctionType fn && fn.params.size() == lambda.params.size()) {
+                for (int i = 0; i < lambda.params.size(); i++) {
+                    Decl.Param param = lambda.params.get(i);
+                    if (!param.contextual) bind(fn.params.get(i), param.type, source, true, false);
+                }
+                if (mentionsParameter(fn.result)) {
+                    pending.add(new Pending(current, lambda, fn, source));
+                }
+            }
+            // Never infer the inputs of a callback by inspecting its body.
+            return;
+        }
+        Type type = typed ? value.type : arguments.typeOf(current, value, null);
         if (type == null) {
             poison(declared);
             return;
@@ -306,7 +321,42 @@ final class TypeArgumentInference {
                 Silence.MISFIT);
     }
 
+    /**
+     * First gather independent evidence, including arguments after the
+     * callback. A resolved callback can then supply its result to another
+     * callback. Visit each body at most once in this probe. A cycle without
+     * independent input stays unresolved.
+     */
     Solution solve(Type result, Type expected) {
+        Solution solution = solveBounds(result, expected);
+        while (!pending.isEmpty()) {
+            Map<TypeParameterType, Type> known = new LinkedHashMap<>();
+            for (int i = 0; i < parameters.size(); i++) {
+                String name = parameters.get(i);
+                Type type = solution.arguments.get(i);
+                known.put(new TypeParameterType(owner, name), type == null ? unknown(name) : type);
+            }
+            boolean progressed = false;
+            for (var iterator = pending.iterator(); iterator.hasNext();) {
+                Pending item = iterator.next();
+                List<Type> inputs = item.target.params.stream().map(t -> Substitution.apply(t, known)).toList();
+                if (inputs.stream().anyMatch(TypeArgumentInference::containsUnknown)) continue;
+                current = item.argument;
+                if (arguments.typeOf(current, item.lambda, inputs) == null) {
+                    poison(item.target.result);
+                } else {
+                    part(item.target.result, item.lambda.body, "the result of the lambda in " + item.source, true);
+                }
+                iterator.remove();
+                progressed = true;
+            }
+            if (!progressed) break;
+            solution = solveBounds(result, expected);
+        }
+        return solution;
+    }
+
+    private Solution solveBounds(Type result, Type expected) {
         // Use a separate set of bounds so conflicts, numeric literals and
         // nullable arguments keep their original evidence and diagnostics.
         TypeArgumentInference context = new TypeArgumentInference(owner, arguments);

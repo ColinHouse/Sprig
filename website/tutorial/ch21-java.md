@@ -178,19 +178,21 @@ BOB
 ```
 
 - `names.sort(fn(a: String, b: String) => a.length() - b.length())`：`sort` 要一个 `Comparator`，lambda 抄起比较的工作。`a.length()` 是 `Int`；lambda 返回 `Int`，编译器把它收窄成 Java 接口要求的 `int`，运行时检查范围。
-- **lambda 的参数类型必须写出来**，而且要接口的形状完全一致；这是和 Sprig 自己函数值（类型能推断）不一样的地方。下一小节的错误会现场演示。
+- 直接把 lambda 传给 Java 时，每个参数都要标类型。Sprig 需要先知道这些类型才能选择 Java 重载。
 - `names.forEach(fn(n: String) => print(n.toUpperCase()))`：`forEach` 要一个 `Consumer`，lambda 每次收一个元素，打印它的大写形式。返回 `void` 的接口接受任何结果，所以这里的 `Unit` 没问题。
 
-**故意写错：lambda 参数没写类型。**
+**故意写错（main）——省掉 Java 回调参数的类型。**
 
 <<< @/snippets/book/ch21_lambda_types.spr
 
 ```text
-SPR-SYNTAX-ERROR [SYNTAX] main.spr:4:16: Parameters have explicit types; write 'a: Type'
-  hint: Replace Type with the type of a, as in 'fn(n: Int) => n * 2'; a lambda's parameter types are written even when the call fixes them.
+SPR-TYPE-LAMBDA-PARAMETER [TYPE] main.spr:4:15: Cannot infer the type of lambda parameter 'a'
+  hint: Write 'a: Type' or give the lambda a function type, as in 'let twice: fn(Int) -> Int = fn(n) => n * 2'.
+SPR-TYPE-LAMBDA-PARAMETER [TYPE] main.spr:4:18: Cannot infer the type of lambda parameter 'b'
+  hint: Write 'b: Type' or give the lambda a function type, as in 'let twice: fn(Int) -> Int = fn(n) => n * 2'.
 ```
 
-报错停在第一个逗号：编译器在参数表里等的是 `名字: 类型`，看到 `,` 就断了，所以说的是 `a` 缺类型。给 `a` 和 `b` 各补上 `: String` 就好。
+给 `a` 和 `b` 各补一个 `: String` 就可以了。用 v0.11.0-beta.1 时，解析器会停在第一个没标类型的参数上，改法是一样的。
 
 ### 可变参数
 
@@ -207,7 +209,7 @@ notes.txt
 `String.format("%s-%d", "order", 7)` 里两个尾随实参按元素类型检查，由编译器打包成数组；`format("no arguments")` 一个不传也合法。Java 的 `Paths.get("home", "ada", "notes.txt")` 同样。
 
 ::: tip 学过其他语言？
-如果你写过 Java：Sprig 的 lambda 在这里就是 Java 的函数式接口实例，省掉了匿名内部类的仪式；但参数类型不能省略，因为编译器不做这方面的推断。接口最多三个抽象方法参数，超了就写不了。
+这里可以用 Sprig 函数值实现 Java 函数式接口，接口方法最多接收八个参数。
 :::
 
 ## 21.6 集合和数组

@@ -53,6 +53,10 @@ def main():
         assert invoke('fmt','--check',path).returncode==0
         # A parameter default still has spaces around '=', including when a
         # nested constructor takes a named field or the type ends in ')'.
+        path.write_text('let plus:fn(Int,Int)->Int=fn(a,b:Int)=>a+b\n')
+        contextual = 'let plus: fn(Int, Int) -> Int = fn(a, b: Int) => a + b\n'
+        result=invoke('fmt',path)
+        assert result.returncode==0 and path.read_text()==contextual, repr(path.read_text()) + result.stderr
         path.write_text('func show(p:P=P(x = -1),f:(fn(Int)->Int)?=null)->Unit:\n    print(p)\n')
         defaults = 'func show(p: P = P(x=-1), f: (fn(Int) -> Int)? = null) -> Unit:\n    print(p)\n'
         result=invoke('fmt',path)

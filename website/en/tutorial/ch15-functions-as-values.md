@@ -23,7 +23,7 @@ The smallest example: give "multiply by 2" a name.
 
 Line by line:
 
-- `fn(n: Int) => n * 2` is a function value. After `fn` come the parameters, and they must have types; after `=>` comes **one expression**, whose value is the function's result. There is no multi-line lambda body: write a named function for real logic, or bind an if expression to a `let` (section 15.4).
+- `fn(n: Int) => n * 2` is a function value. Here you give `n` its type in the parameter list. After `=>` comes **one expression**, whose value is the function's result. There is no multi-line lambda body: write a named function for real logic, or bind an if expression to a `let` (section 15.4).
 - It is assigned to `double`. From then on `double` is an ordinary variable: store it, pass it.
 - `double(21)` calls it like any function and prints `42`.
 
@@ -34,18 +34,31 @@ let greet = fn() => "hi"
 let add = fn(a: Int, b: Int) => a + b
 ```
 
-The type of a function value is written `fn(parameter types) -> result type`; the two above are `fn() -> String` and `fn(Int, Int) -> Int`. Parameter types cannot be left out — the compiler does not guess:
+The two function types are `fn() -> String` and `fn(Int, Int) -> Int`. Write the parameter types inside the parentheses and the result type after `->`.
 
-### Deliberate mistake: a lambda parameter without a type
+### When can you leave out a type?
+
+If you built Sprig from `main`, try this shorter form. With v0.11.0-beta.1, keep `name: String` and `n: Int` in the two lambdas.
+
+<<< @/snippets/book/ch15_context.spr
+
+```text
+[Lee, Ari]
+42
+```
+
+`names` already contains strings, so `filter` gives `name` the type `String`. The annotation on `twice` gives `n` its type before Sprig checks `n * 2`. A list of nullable strings would give you a nullable parameter. You would still have to handle `null`.
+
+### Deliberate mistake on main — no input type
 
 <<< @/snippets/book/ch15_untyped_param.spr
 
 ```text
-SPR-SYNTAX-ERROR [SYNTAX] main.spr:1:15: Parameters have explicit types; write 'n: Type'
-  hint: Replace Type with the type of n, as in 'fn(n: Int) => n * 2'; a lambda's parameter types are written even when the call fixes them.
+SPR-TYPE-LAMBDA-PARAMETER [TYPE] main.spr:1:14: Cannot infer the type of lambda parameter 'n'
+  hint: Write 'n: Type' or give the lambda a function type, as in 'let twice: fn(Int) -> Int = fn(n) => n * 2'.
 ```
 
-Reading the error: it never even reaches type checking — parsing fails first, because `n` in `fn(n)` needs a `:` and a type after it. `main.spr:1:15` points at the incomplete parameter, and the hint shows what to write. The fix is `fn(n: Int) => n + 1`.
+The binding `inc` gives no function type. Sprig will not guess what `n` is from `n + 1`. Write `fn(n: Int) => n + 1` or give `inc` the type `fn(Int) -> Int`. On v0.11.0-beta.1 you get a syntax error here and need the first fix.
 
 ## 15.2 Functions as parameters and results
 

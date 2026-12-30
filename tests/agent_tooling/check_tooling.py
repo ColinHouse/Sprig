@@ -367,6 +367,9 @@ def main():
     explanation = obj(run("explain", "SPR-TYPE-NULLABLE", "--json"))
     check("explain", explanation["known"] and explanation["goodExample"]
           and explanation["documentationTopic"] == "nullability")
+    contextual = obj(run("explain", "SPR-TYPE-LAMBDA-PARAMETER", "--json"))
+    check("explain-lambda-parameter", contextual["known"] and contextual["badExample"]
+          and "fn(n: Int)" in (contextual["goodExample"] or ""), contextual)
     local_date = obj(run("api", "java.time.LocalDate", "--json"))
     check("api-jdk", local_date["className"] == "java.time.LocalDate"
           and any(m["name"] == "of" for m in local_date["staticMethods"]))

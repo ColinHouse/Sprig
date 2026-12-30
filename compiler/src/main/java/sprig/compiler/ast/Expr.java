@@ -261,5 +261,9 @@ public abstract class Expr extends Node {
             this.params = List.copyOf(params);
             this.body = body;
         }
+
+        public boolean needsContext() {
+            return params.stream().anyMatch(param -> param.contextual);
+        }
     }
 }

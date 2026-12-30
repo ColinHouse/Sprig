@@ -1,0 +1,5 @@
+let names = ["Mira", "Lee", "Ari"]
+print(names.filter(fn(name) => name.length() == 3))
+
+let twice: fn(Int) -> Int = fn(n) => n * 2
+print(twice(21))

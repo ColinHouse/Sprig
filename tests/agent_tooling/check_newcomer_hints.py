@@ -205,9 +205,9 @@ CASES = [
     ("one-line-if", "func f() -> Bool:\n    if true: return false\n    return true\n", "SPR-SYNTAX-ERROR", "no one-line if"),
     ("dot-dot-range", "for i in 0..3:\n    print(i)\n", "SPR-SYNTAX-ERROR", "range(start, stop)"),
     # A parameter without its type, the way most languages write a lambda.
-    ("lambda-parameter-type", "let xs = [1, 2]\nprint(xs.map(fn(n) => n * 2))\n", "SPR-SYNTAX-ERROR",
-     "Parameters have explicit types; write 'n: Type' Replace Type with the type of n, as in 'fn(n: Int) => n * 2'"),
-    ("lambda-later-parameter-type", "let add = fn(a: Int, b) => a + b\n", "SPR-SYNTAX-ERROR", "write 'b: Type'"),
+    ("lambda-parameter-type", "let twice = fn(n) => n * 2\n", "SPR-TYPE-LAMBDA-PARAMETER",
+     "Cannot infer the type of lambda parameter 'n' Write 'n: Type'"),
+    ("lambda-later-parameter-type", "let add = fn(a: Int, b) => a + b\n", "SPR-TYPE-LAMBDA-PARAMETER", "Write 'b: Type'"),
     ("function-parameter-type", "func add(a, b) -> Int:\n    return a + b\n", "SPR-SYNTAX-ERROR",
      "Parameters have explicit types; write 'a: Type' Replace Type with the type of a, as in "
      "'func add(a: Int, b: Int) -> Int:'"),

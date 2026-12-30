@@ -34,6 +34,8 @@ public abstract class Decl extends Node {
         public Symbol symbol;
         public Type type;
         public Span nameSpan;
+        // Synthetic parameters for bound methods have no typeRef but already have a type.
+        public boolean contextual;
 
         public Expr defaultExpr;
 

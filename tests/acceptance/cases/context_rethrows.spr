@@ -1,0 +1,16 @@
+func read(number: Int) -> String throws Error:
+    if number < 0:
+        throw Error("negative")
+    return "ok"
+
+func run_one(transform: fn(Int) -> String throws Error) -> String rethrows:
+    return transform(-1)
+
+func pure() -> String:
+    return run_one(fn(n) => "value=" + n)
+
+print(pure())
+try:
+    print(run_one(fn(n) => read(n)))
+catch failure: Error:
+    print(failure.message)

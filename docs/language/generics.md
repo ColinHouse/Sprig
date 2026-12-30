@@ -88,9 +88,15 @@ is never looked into.
 - **No information.** `null`, `[]`, `{}`, a literal that holds only those, and a
   `Unit` result say nothing. A non-empty list or map literal passed for
   `List[T]` or `Map[K, V]` infers from its elements, each on its own.
-- **Lambdas.** Lambda parameters are always annotated. A lambda is typed
-  without an expected type; its parameter types bind exactly and its body
-  binds the function type's result flexibly.
+- **Lambdas.** A written parameter type binds exactly. An omitted one takes
+  the type at the same position in a known function type of the same arity.
+  For `lists.sort_by(orders, fn(o) => o.cents)`, the list supplies the type
+  of `o`. Argument order does not matter. The checker gathers independent
+  evidence first, including any immediate expected result. Once all inputs
+  are known, the body can supply a result type to this call, even when
+  another callback needs that result as input. It never constrains its own
+  inputs. A cycle without independent evidence needs an annotation.
+  The result binds flexibly, just as for an annotated lambda.
 - **Nullability.** A parameter written `T?` matched against `X` or `X?` binds
   `T = X`. A bare `T` matched against `X?` binds `T = X?` only if an explicit
   `[X?]` would be accepted (see the nullability rule below); otherwise

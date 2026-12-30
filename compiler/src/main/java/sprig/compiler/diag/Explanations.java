@@ -223,6 +223,16 @@ public final class Explanations {
                 out.put("commonCauses", List.of("A lambda or fn type has more than eight parameters."));
                 out.put("safeFixes", List.of("Group parameters into a class or variant, then pass one value."));
             }
+            case Codes.TYPE_LAMBDA_PARAMETER -> {
+                out.put("whyMatters", "A lambda can take its parameter types from a known function type or list element. Sprig never guesses them from the body.");
+                out.put("commonCauses", List.of("A lambda is stored without a function type.",
+                        "The call has unresolved type arguments or a Java overload still has to be chosen."));
+                out.put("safeFixes", List.of("Annotate the parameter, as in fn(n: Int) => n + 1.",
+                        "Give the binding a function type, as in let inc: fn(Int) -> Int = fn(n) => n + 1."));
+                out.put("badExample", "let inc = fn(n) => n + 1");
+                out.put("goodExample", "let inc = fn(n: Int) => n + 1");
+                out.put("relatedCodes", List.of(Codes.TYPE_FUNCTION_ARITY, Codes.TYPE_MISMATCH));
+            }
             case Codes.TYPE_CAPTURE -> {
                 out.put("whyMatters", "A lambda captures the locals of its function by value, so it may only capture let bindings; top-level variables are shared, not captured.");
                 out.put("confusedWith", List.of("Java effectively-final captures", "JavaScript closures over let"));

@@ -197,5 +197,7 @@ primaryExpression
 listLiteral: LBRACK (expression (COMMA expression)* COMMA?)? RBRACK;
 mapLiteral: LBRACE (mapEntry (COMMA mapEntry)* COMMA?)? RBRACE;
 mapEntry: expression COLON expression;
-lambdaExpression: FN LPAREN parameters? RPAREN FAT_ARROW expression;
+// Only lambdas can take their inputs from the enclosing function type.
+lambdaExpression: FN LPAREN (lambdaParameter (COMMA lambdaParameter)* COMMA?)? RPAREN FAT_ARROW expression;
+lambdaParameter: IDENT (COLON typeRef)? (ASSIGN expression)?;
 literal: INT | FLOAT | STRING | TEXT_BLOCK | TRUE | FALSE | NULL;

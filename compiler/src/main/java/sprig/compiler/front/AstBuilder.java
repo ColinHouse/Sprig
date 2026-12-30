@@ -723,17 +723,17 @@ public final class AstBuilder {
 
     private Expr buildLambda(SprigParser.LambdaExpressionContext ctx) {
         List<Decl.Param> params = new ArrayList<>();
-        if (ctx.parameters() != null) {
-            for (SprigParser.ParameterContext param : ctx.parameters().parameter()) {
-                Decl.Param p = new Decl.Param(param.IDENT().getText(), buildTypeRef(param.typeRef()));
-                if (param.expression() != null) {
-                    diagnostics.add(Diagnostic.error(Codes.CALL_DEFAULT, Phase.TYPE,
-                            "Lambda parameters cannot have defaults", uri, span(param.expression()))
-                            .withHint("Use a named function for trailing defaults."));
-                }
-                p.nameSpan = span(param.IDENT());
-                params.add(p);
+        for (SprigParser.LambdaParameterContext param : ctx.lambdaParameter()) {
+            TypeRef type = param.typeRef() == null ? null : buildTypeRef(param.typeRef());
+            Decl.Param p = new Decl.Param(param.IDENT().getText(), type);
+            p.contextual = type == null;
+            if (param.expression() != null) {
+                diagnostics.add(Diagnostic.error(Codes.CALL_DEFAULT, Phase.TYPE,
+                        "Lambda parameters cannot have defaults", uri, span(param.expression()))
+                        .withHint("Use a named function for trailing defaults."));
             }
+            p.nameSpan = span(param.IDENT());
+            params.add(p);
         }
         Expr.Lambda lambda = new Expr.Lambda(params, buildExpression(ctx.expression()));
         lambda.span = span(ctx);

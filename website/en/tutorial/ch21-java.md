@@ -178,19 +178,21 @@ BOB
 ```
 
 - `names.sort(fn(a: String, b: String) => a.length() - b.length())`: `sort` wants a `Comparator` and the lambda does the comparing. `a.length()` is an `Int`; the lambda returns `Int`, and the compiler narrows it to the `int` the Java interface requires, checking the range at run time.
-- **Lambda parameter types must be written** and must match the interface exactly. That differs from Sprig's own function values, whose types can be inferred; the mistake below shows what happens.
+- When you pass a lambda directly to Java, write each parameter type. Sprig needs those types to choose a Java overload.
 - `names.forEach(fn(n: String) => print(n.toUpperCase()))`: `forEach` wants a `Consumer`; the lambda takes one element per call and prints it upper-cased. An interface returning `void` accepts any result, so the `Unit` here is fine.
 
-**Deliberate mistake: a lambda parameter without a type.**
+**Deliberate mistake on main — leaving out Java callback types.**
 
 <<< @/snippets/book/ch21_lambda_types.spr
 
 ```text
-SPR-SYNTAX-ERROR [SYNTAX] main.spr:4:16: Parameters have explicit types; write 'a: Type'
-  hint: Replace Type with the type of a, as in 'fn(n: Int) => n * 2'; a lambda's parameter types are written even when the call fixes them.
+SPR-TYPE-LAMBDA-PARAMETER [TYPE] main.spr:4:15: Cannot infer the type of lambda parameter 'a'
+  hint: Write 'a: Type' or give the lambda a function type, as in 'let twice: fn(Int) -> Int = fn(n) => n * 2'.
+SPR-TYPE-LAMBDA-PARAMETER [TYPE] main.spr:4:18: Cannot infer the type of lambda parameter 'b'
+  hint: Write 'b: Type' or give the lambda a function type, as in 'let twice: fn(Int) -> Int = fn(n) => n * 2'.
 ```
 
-The parser stops at the first comma: it was waiting for `name: type` and saw `,` instead, so the message is about `a`. Write `: String` after both `a` and `b` and it compiles.
+Write `: String` after both `a` and `b`. With v0.11.0-beta.1, the parser stops at the first untyped parameter. You can use the same fix.
 
 ### Variadic arguments
 
@@ -207,7 +209,7 @@ notes.txt
 In `String.format("%s-%d", "order", 7)` each trailing argument is checked against the element type and packed into an array by the compiler; `format("no arguments")` passes none, which is legal too. The same works for Java's `Paths.get("home", "ada", "notes.txt")`.
 
 ::: tip Coming from another language?
-If you know Java: a Sprig lambda here is an instance of the Java functional interface, without the anonymous-class ceremony. Parameter types cannot be omitted, because the compiler does not infer this direction. An interface with more than three abstract parameters cannot be used.
+You can use a Sprig function value here for a Java functional interface with up to eight parameters.
 :::
 
 ## 21.6 Collections and arrays

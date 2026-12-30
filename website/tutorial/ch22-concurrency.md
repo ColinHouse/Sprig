@@ -168,7 +168,7 @@ caught: channel is closed
 
 ## 动手练习
 
-**练习 1（简单）。** 用 `parallel_map` 把 `[1, 2, 3]` 的每个数翻倍，打印结果。提示：lambda 的参数类型要写 `fn(n: Int) => ...`。
+**练习 1（简单）。** 用 `parallel_map` 把 `[1, 2, 3]` 的每个数翻倍，打印结果。提示：用 v0.11.0-beta.1 时写 `fn(n: Int) => ...`。
 
 ::: details 参考答案
 <<< @/snippets/book/ch22_ex_double.spr

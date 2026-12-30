@@ -168,7 +168,7 @@ If you know JavaScript or Python, think of `spawn` as submitting a task. The `aw
 
 ## Exercises
 
-**Exercise 1 (easy).** Use `parallel_map` to double each number in `[1, 2, 3]` and print the result. Hint: the lambda parameter type must be written: `fn(n: Int) => ...`.
+**Exercise 1 (easy).** Use `parallel_map` to double each number in `[1, 2, 3]` and print the result. Hint: on v0.11.0-beta.1, write `fn(n: Int) => ...`.
 
 ::: details Answer
 <<< @/snippets/book/ch22_ex_double.spr
