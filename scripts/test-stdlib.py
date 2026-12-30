@@ -481,6 +481,21 @@ def main():
         'sum: expected 4, got 5',
         'flag: expected true, got false',
         r'body: expected "a\nb", got "a\r\nb\t\"q\"\\"',
+        '  at line 1, column 2',
+        'pair: expected [[1, 2], [3, 0]], got [[1, 2], [3, 4]]',
+        '  at [1][1]: expected 0, got 4',
+        'pair: expected [1, 2], got [1]',
+        '  at [1]: expected 2, got <missing> (sizes 2 and 1)',
+        'pair: expected {a: 2}, got {a: 1}',
+        '  at ["a"]: expected 2, got 1',
+        'pair: expected {a: 1}, got {b: 1}',
+        '  at ["a"]: expected 1, got <missing>',
+        'pair: expected {a: 2}, got {a: 2, b: 3}',
+        '  at ["b"]: expected <missing>, got 3 (sizes 1 and 2)',
+        'pair: expected Point(x=1), got Point(x=1)',
+        '  same display; class instances compare by identity',
+        r'body: expected "title\n🌱ac", got "title\n🌱ab"',
+        '  at line 2, column 3',
     ], repr(helpers_result.stdout)
     check_process_io(launcher)
     check_automation(launcher)

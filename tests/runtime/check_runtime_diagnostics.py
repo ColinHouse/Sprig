@@ -27,6 +27,10 @@ def verify(name, ok, detail=""):
 
 
 CASES = {
+    "assert-compare": (
+        'let it = 1\nlet want = 4\nassert(it + 2 == want)\n',
+        "SPR-RUNTIME-ERROR", "Uncaught Error: assertion failed: it + 2 == want\n  it + 2 = 3\n  want = 4",
+        "sprig-error", 3),
     "overflow": (
         "let big: Int = 9223372036854775807\nprint(big + 1)\n",
         "SPR-RUNTIME-EXCEPTION", "Numeric error: Int addition overflow", "checked-arithmetic", 2),

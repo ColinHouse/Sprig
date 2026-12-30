@@ -1774,6 +1774,15 @@ public final class Main {
             String className = colon < 0 ? rest : rest.substring(0, colon).trim();
             if (className.isEmpty()) return null;
             String message = colon < 0 ? null : rest.substring(colon + 2).trim();
+            String continuation = SprigRuntime.FAILURE_PREFIX + " |";
+            if (message != null && stderr.contains(continuation)) {
+                StringBuilder joined = new StringBuilder(message);
+                for (String detail : lines) {
+                    if (detail.startsWith(continuation))
+                        joined.append('\n').append(detail.substring(continuation.length()).replace("\r", ""));
+                }
+                message = joined.toString();
+            }
             List<RuntimeFrame> frames = new ArrayList<>();
             for (String frameLineText : lines) {
                 if (!frameLineText.startsWith(SprigRuntime.FRAME_PREFIX)) continue;

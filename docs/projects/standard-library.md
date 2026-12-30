@@ -97,11 +97,16 @@ refused. Keep the tree free of concurrent writes during removal.
 
 `equal_int(actual, expected, what)`, `equal_bool` and `equal_text` do nothing
 when the two values are equal. Otherwise they throw an `Error` whose message
-names both values, such as `total: expected 4, got 5`; the built-in `assert`
-reports only that an assertion failed. `what` says which value was checked.
+names both values, such as `total: expected 4, got 5`. `what` says which
+value was checked. `assert` shows the failed condition and, for a comparison,
+the value of each nonliteral operand.
 `equal_text` shows both texts quoted and escapes backslashes, double quotes,
 line feeds (`\n`), carriage returns (`\r`) and tabs (`\t`), so a difference in
-line endings or surrounding spaces is visible.
+line endings or surrounding spaces is visible. The next line points to the
+first difference, counting lines and Unicode code points from one. `equal`
+uses zero-based indices and map keys for nested values. A missing key is
+distinct from a key storing `null`. Two class instances can display the same
+fields and still differ by identity.
 They are ordinary functions that declare `throws Error`.
 
 File text always uses UTF-8. `write_utf8` replaces existing file content,

@@ -74,7 +74,12 @@ is a result value; an empty command, failure to start, invalid UTF-8 output,
 or a 30-second child-process timeout raises `Error`. Child processes inherit
 the test's environment and project working directory.
 
-A failed `assert` reports only that an assertion failed. `equal_int`,
+When `assert(price + tax == total)` fails, you see the condition, the value
+of `price + tax` and the value of `total`. With `assert(condition, message)`,
+your message comes first. The comparison evaluates each side once, left to
+right. The failure report omits values already spelled out as literals.
+
+`equal_int`,
 `equal_bool` and `equal_text` compare two values and, when they differ, throw
 an `Error` that names both, so the test report shows what went wrong:
 
@@ -86,8 +91,8 @@ testing.equal_int(2 + 2, 4, "sum")
 testing.equal_text("tea x" + quantity, "tea x2", "order line")
 ```
 
-The second check fails with `order line: expected "tea x2", got "tea x3"`. The
-third argument says which value was checked. See the
+The second check fails with `order line: expected "tea x2", got "tea x3"`
+followed by `at line 1, column 6`. The third argument says which value was checked. See the
 [standard library](../projects/standard-library.md) for the exact text format.
 
 A thrown `Error` ends the program, so the checks above stop at the first

@@ -63,7 +63,7 @@ Sprig 的 36 个关键字：
 |---|---|---|
 | `print(value)` | 打印一个值并换行 | 只收一个参数；`print(a, b)` 是 `SPR-CALL-ARITY`；`null` 也能打印 |
 | `range(stop)`、`range(start, stop)`、`range(start, stop, step)` | 返回 `List[Int]` | `stop` 不含在内；`step` 可以是负数；直接写在 `for` 后面时不会真的建出列表 |
-| `assert(condition)`、`assert(condition, message)` | 条件为 `false` 时抛出 `Error` | 在测试和排查时很有用；`message` 省略时是 `assertion failed` |
+| `assert(condition)`、`assert(condition, message)` | 条件为 `false` 时抛出 `Error` | 失败时显示条件和比较两边的值 |
 
 <<< @/snippets/book/appendix_c_builtins.spr
 

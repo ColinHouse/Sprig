@@ -1,0 +1,44 @@
+# The message runs after the comparison, once, even on success.
+func mark(value: Int) -> Int:
+    print(value)
+    return value
+
+func explain() -> String:
+    print("message")
+    return "sum"
+
+try:
+    assert(mark(1) + 2 == mark(4), explain())
+catch problem: Error:
+    print(problem.message)
+assert(mark(5) == 5, explain())
+let price = 135
+try:
+    assert(price >= 150)
+catch problem: Error:
+    print(problem.message)
+try:
+    assert(-price == 10)
+catch problem: Error:
+    print(problem.message)
+try:
+    assert(false and mark(7) == 7 or price < 100)
+catch problem: Error:
+    print(problem.message)
+
+let expected = [1000]
+let actual = [1000]
+assert(actual[0] == expected[0])
+let small: Int32 = 1000
+assert(small in expected)
+let words: String? = null
+assert(words == null)
+try:
+    assert("🌱" != "🌱")
+catch problem: Error:
+    print(problem.message)
+try:
+    let verify = fn(n: Int) => assert(n < 0)
+    verify(4)
+catch problem: Error:
+    print(problem.message)

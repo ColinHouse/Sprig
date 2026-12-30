@@ -1,2 +1,3 @@
 greeting: expected "Hi, Ada!", got "Hello, Ada!"
+  at line 1, column 2
 sum: expected 4, got 3

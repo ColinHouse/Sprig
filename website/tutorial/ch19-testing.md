@@ -42,8 +42,11 @@ ok rejects text
 
 ```text
 greeting: expected "Hi, Ada!", got "Hello, Ada!"
+  at line 1, column 2
 sum: expected 4, got 3
 ```
+
+最后一行标出了第一个不同的字符。行和列都从 1 开始数。比较列表或映射时，`equal` 会给你下标或键，比如 `[1][0]` 或 `["title"]`。如果 `assert(price + tax == total)` 失败，你会看到 `price + tax` 和 `total` 各自的值。两边各算一次。
 
 消息的格式是 `说明: expected 期望值, got 实际值`。`equal_text` 会把两边都加上引号、把换行和制表符转义，所以行尾多了个空格、Windows 的 `\r\n` 和 Unix 的 `\n` 这类看不见的差别也能一眼认出来。`equal_int`、`equal_bool`、`equal_text` 和 `equal`（任何支持 `==` 的值，包括列表和映射）是一个系列，用法相同。
 
@@ -54,6 +57,7 @@ $ sprig test --filter failing
 FAIL failing.spr
 ok two plus two
 FAIL greeting: greeting: expected "Hi, Ada!", got "Hello, Ada!"
+  at line 1, column 2
 1 passed, 1 failed
   Program exited with status 1
 
@@ -242,6 +246,7 @@ ok rejects empty
 
 ```text
 greeting: expected "Hi, Ada!", got "Hello, Ada!"
+  at line 1, column 2
 ```
 
 :::

@@ -1,6 +1,7 @@
 # Test facilities are ordinary functions; cases remain ordinary Sprig programs.
 import "@std/process.spr" as process
 import sprig.runtime.SprigRuntime as SprigRuntime
+import sprig.runtime.TestDifference as TestDifference
 import sprig.runtime.test.HostTest as HostTest
 
 export process.ProcessResult
@@ -76,20 +77,21 @@ func equal_bool(actual: Bool, expected: Bool, what: String) -> Unit throws Error
         throw Error(what + ": expected " + expected + ", got " + actual)
 
 # Both texts are shown quoted with \\, \", \n, \r and \t escaped, so a
-# difference in line endings or surrounding spaces is visible.
+# difference in line endings or surrounding spaces is visible. The first
+# differing line and column count from one, by Unicode code point.
 func equal_text(actual: String, expected: String, what: String) -> Unit throws Error:
     if actual != expected:
         let wanted = expected.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t")
         let found = actual.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t")
-        throw Error(what + ": expected \"" + wanted + "\", got \"" + found + "\"")
+        throw Error(what + ": expected \"" + wanted + "\", got \"" + found + "\"" + TestDifference.detail(actual, expected))
 
 # Any value that supports ==, lists and maps included; both values are shown
-# the way print shows them.
+# the way print shows them. A nested difference names its index or key.
 generic T:
     func equal(actual: T, expected: T, what: String) -> Unit throws Error:
         requires T: Equatable
         if actual != expected:
-            throw Error(what + ": expected " + shown[T](expected) + ", got " + shown[T](actual))
+            throw Error(what + ": expected " + shown[T](expected) + ", got " + shown[T](actual) + TestDifference.detail(actual, expected))
 
 # Internal: the text print shows for a value, for equal's failure message;
 # callers use value.toString(), which gives the same text.

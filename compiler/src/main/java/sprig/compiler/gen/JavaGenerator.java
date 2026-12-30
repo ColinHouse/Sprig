@@ -1879,9 +1879,11 @@ public final class JavaGenerator {
     }
 
     private String emitBinary(Expr.Binary binary) {
+        return emitBinary(binary, emitExpr(binary.left), emitExpr(binary.right), false);
+    }
+
+    private String emitBinary(Expr.Binary binary, String left, String right, boolean captured) {
         String op = binary.op;
-        String left = emitExpr(binary.left);
-        String right = emitExpr(binary.right);
         if (op.equals("and")) {
             return "(" + left + " && " + right + ")";
         }
@@ -1892,7 +1894,7 @@ public final class JavaGenerator {
             Type rightType = binary.right.type == null ? null : binary.right.type.nonNull();
             Type expected = rightType instanceof MapType map ? map.key
                     : rightType instanceof ListType list ? list.element : NativeType.STRING;
-            left = convertedExpression(binary.left, expected);
+            left = convert(left, binary.left.type, expected);
             // Runtime helpers keep Sprig's left-to-right operand evaluation;
             // `right.contains(left)` would evaluate the container first.
             if (rightType instanceof MapType) {
@@ -1910,12 +1912,12 @@ public final class JavaGenerator {
             }
             if (binary.comparisonType != null) {
                 String call = runtime + ".SprigRuntime.equalsValue("
-                        + convertedExpression(binary.left, binary.comparisonType) + ", "
-                        + convertedExpression(binary.right, binary.comparisonType) + ")";
+                        + convert(left, binary.left.type, binary.comparisonType) + ", "
+                        + convert(right, binary.right.type, binary.comparisonType) + ")";
                 return wrapNegate(negate, call);
             }
             Type base = binary.left.type == null ? null : binary.left.type.nonNull();
-            Symbol accumulator = comparedWithEmptyText(binary);
+            Symbol accumulator = captured ? null : comparedWithEmptyText(binary);
             if (accumulator != null) {
                 return wrapNegate(negate, localName(accumulator) + ".isEmpty()");
             }
@@ -2228,8 +2230,10 @@ public final class JavaGenerator {
      * Nullable adapters preserve null and evaluate their argument exactly once.
      */
     private String convertedExpression(Expr value, Type target) {
-        String code = emitExpr(value);
-        Type source = value.type;
+        return convert(emitExpr(value), value.type, target);
+    }
+
+    private String convert(String code, Type source, Type target) {
         if (source == null || target == null) return code;
         if (source.nonNull() == NativeType.INT32 && target.nonNull() == NativeType.INT) {
             return source.isNullable()
@@ -2410,18 +2414,57 @@ public final class JavaGenerator {
                 }
                 yield sb.append(')').toString();
             }
-            case "assert" -> {
-                StringBuilder sb = new StringBuilder(runtime + ".SprigRuntime.assertTrue(");
-                for (int i = 0; i < call.args.size(); i++) {
-                    if (i > 0) {
-                        sb.append(", ");
-                    }
-                    sb.append(emitExpr(call.args.get(i).value));
-                }
-                yield sb.append(')').toString();
-            }
+            case "assert" -> emitAssertion(call);
             default -> "null";
         };
+    }
+
+    /** A switch expression gives the two operands locals, even inside an
+     * expression lambda. The comparison finishes before the optional message
+     * runs. Only a failed assertion allocates a record or renders a value. */
+    private String emitAssertion(Expr.Call call) {
+        Expr condition = call.args.get(0).value;
+        String check = runtime + ".SprigRuntime";
+        String failure = "new " + check + ".AssertionFailure(" + assertionText(condition);
+        String result;
+        if (condition instanceof Expr.Binary b && Set.of("==", "!=", "<", "<=", ">", ">=", "in").contains(b.op)) {
+            StringBuilder block = new StringBuilder("switch (0) { default -> { ");
+            String left = captureOperand(block, b.left);
+            String right = captureOperand(block, b.right);
+            String comparison = emitBinary(b, left, right, true);
+            result = block + "yield " + comparison + " ? null : " + failure
+                    + operandDetails(b.left, left) + operandDetails(b.right, right) + "); } }";
+        } else {
+            result = "(" + emitExpr(condition) + ") ? null : " + failure + ", null, null, null, null)";
+        }
+        String message = call.args.size() == 2 ? emitExpr(call.args.get(1).value) : "null";
+        return check + ".checkAssertion(" + result + ", " + message + ")";
+    }
+
+    private String captureOperand(StringBuilder block, Expr expr) {
+        if (expr instanceof Expr.NullLit) return "null";
+        String name = freshTemp("operand");
+        block.append("var ").append(name).append(" = ").append(emitExpr(expr)).append("; ");
+        return name;
+    }
+
+    private String operandDetails(Expr expr, String name) {
+        if (expr instanceof Expr.NullLit || expr instanceof Expr.IntLit || expr instanceof Expr.FloatLit
+                || expr instanceof Expr.StringLit || expr instanceof Expr.BoolLit
+                || expr instanceof Expr.Unary unary && (unary.operand instanceof Expr.IntLit
+                        || unary.operand instanceof Expr.FloatLit)) return ", null, null";
+        return ", " + assertionText(expr) + ", " + name;
+    }
+
+    private String assertionText(Expr expr) {
+        Span span = expr.span;
+        String text = currentModule.source;
+        if (text == null || span == null || span.startOffset < 0) return "null";
+        int start = text.offsetByCodePoints(0, span.startOffset);
+        int length = span.endOffset - span.startOffset;
+        // Bound a single generated string constant even for generated input.
+        int end = text.offsetByCodePoints(start, Math.min(length, 4096));
+        return quote(text.substring(start, end) + (length > 4096 ? "..." : ""));
     }
 
     private String emitBuiltinMethod(Expr.Call call, ResolvedCall resolved) {

@@ -113,3 +113,25 @@ try:
     test.equal_text("a\r\nb\t\"q\"\\", "a\nb", "body")
 catch problem: Error:
     print(problem.message)
+
+class Point:
+    let x: Int
+
+generic T:
+    func difference(actual: T, expected: T) -> Unit:
+        requires T: Equatable
+        try:
+            test.equal(actual, expected, "pair")
+        catch problem: Error:
+            print(problem.message)
+
+difference([[1, 2], [3, 4]], [[1, 2], [3, 0]])
+difference([1], [1, 2])
+difference({"a": 1}, {"a": 2})
+difference({"b": 1}, {"a": 1})
+difference({"a": 2, "b": 3}, {"a": 2})
+difference(Point(x=1), Point(x=1))
+try:
+    test.equal_text("title\n🌱ab", "title\n🌱ac", "body")
+catch problem: Error:
+    print(problem.message)
