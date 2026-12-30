@@ -205,6 +205,18 @@ A top-level `var` is different: it is not a function local but **module state**,
 
 The second call is not `2`: the top-level `var` is shared, and `peek` reads its current value every time. Under concurrency several tasks read and write it at once, and then it needs a lock or a dedicated counter — chapter 22.
 
+### Keep a multi-line helper where you use it
+
+<<< @/snippets/book/ch15_local.spr
+
+```text
+[0, 2, 10]
+```
+
+`limit` can read the parameter `high` from `clamp`. You can call `limit` recursively inside its body or pass it to `map` after the declaration. The name goes out of scope at the end of the block.
+
+Like a lambda, a local function can read earlier `let` bindings. It cannot read or assign an outer local `var`. Save the current value in a `let` first if you need a snapshot.
+
 ## 15.6 Function values that can fail
 
 A lambda that calls a `throws Error` function has that clause in its own type. Places that accept such values must say so, and `rethrows` lets the caller decide:

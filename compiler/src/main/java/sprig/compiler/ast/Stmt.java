@@ -9,6 +9,16 @@ import sprig.compiler.types.Type;
 /** Statements. */
 public abstract class Stmt extends Node {
 
+    public static final class LocalFunction extends Stmt {
+        public final Decl.Func function;
+
+        public LocalFunction(Decl.Func function) {
+            this.function = function;
+            function.local = true;
+            span = function.span;
+        }
+    }
+
     /** {@code let x = e} / {@code var x: T = e}. */
     public static final class VarDecl extends Stmt {
         public boolean modulePrivate;

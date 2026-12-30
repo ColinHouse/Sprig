@@ -23,6 +23,7 @@ public final class Symbol {
     public Decl decl;
     public Decl.ClassDecl owner;
     public boolean mutable;
+    public Decl.Func lexicalFunction; // declaring body of a local binding
     public boolean privateBinding;
 
     public boolean modulePrivate() {

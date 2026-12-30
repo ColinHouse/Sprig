@@ -1,0 +1,3 @@
+func outer() -> Unit:
+    func bad() -> Int:
+        pass

@@ -67,6 +67,7 @@ public abstract class Decl extends Node {
          * of its own.
          */
         public boolean rethrows;
+        public boolean local; // named function declared in a block
         public ClassDecl owner; // non-null for methods
         /** Declared without a body: a requirement of a contract class. */
         public boolean abstractMethod;

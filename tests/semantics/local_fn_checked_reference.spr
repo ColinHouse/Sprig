@@ -1,0 +1,5 @@
+import java.io.IOException as IOException
+func outer() -> Unit:
+    func read() -> Int throws IOException:
+        throw IOException()
+    let f = read

@@ -637,7 +637,9 @@ public final class TypeRefResolver {
     private void collectStatements(List<Stmt> body, List<TypeRef> refs) {
         if (body == null) return;
         for (Stmt stmt : body) {
-            if (stmt instanceof Stmt.VarDecl v) {
+            if (stmt instanceof Stmt.LocalFunction local) {
+                collectFunctionRefs(local.function, refs);
+            } else if (stmt instanceof Stmt.VarDecl v) {
                 if (v.typeRef != null) refs.add(v.typeRef);
                 collectExpr(v.init, refs);
             } else if (stmt instanceof Stmt.Assign a) {

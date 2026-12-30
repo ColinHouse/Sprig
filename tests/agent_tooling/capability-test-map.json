@@ -1,4 +1,7 @@
 {
+  "feature.localFunctions": [
+    "tests/runtime/78_local_functions.spr"
+  ],
   "feature.privateDeclarations": [
     "tests/semantics/check_visibility.py"
   ],

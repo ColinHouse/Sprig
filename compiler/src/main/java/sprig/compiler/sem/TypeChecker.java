@@ -183,9 +183,14 @@ public final class TypeChecker {
     /** v0.8 lexical generic parameters of the declaration being checked. */
     private Map<String, Type> activeTypeParams = Map.of();
     /** What generic bodies infer and the generic uses made, checked again with type arguments. */
-    private final GenericUses genericUses = new GenericUses();
+    private final GenericUses genericUses;
 
     public TypeChecker(Diagnostics diagnostics) {
+        this(diagnostics, new GenericUses());
+    }
+
+    private TypeChecker(Diagnostics diagnostics, GenericUses genericUses) {
+        this.genericUses = genericUses;
         this.diagnostics = diagnostics;
         this.reported = diagnostics;
         this.typeResolver = new TypeRefResolver(diagnostics);
@@ -453,6 +458,10 @@ public final class TypeChecker {
     private final Set<Stmt.Requires> leadingRequirements = new HashSet<>();
 
     private void checkFunction(Decl.Func func, Decl.ClassDecl owner) {
+        checkFunction(func, owner, null);
+    }
+
+    private void checkFunction(Decl.Func func, Decl.ClassDecl owner, TypeChecker enclosing) {
         for (int i = 0; i < func.throwsTypes.size() && i < func.throwsRefs.size(); i++) {
             Type declared = func.throwsTypes.get(i);
             if (declared != null && declared != NativeType.ERROR && !Semantics.isErrorType(declared)) {
@@ -480,7 +489,21 @@ public final class TypeChecker {
         caughtStack.clear();
         tryThrown.clear();
         escaping = new ArrayList<>();
-        narrowing.push(new HashMap<>());
+        Map<Symbol, Type> captured = new HashMap<>();
+        if (enclosing != null) {
+            // Only immutable lexical facts survive a later call. No enclosing
+            // loop, assignment history, try handler or effect crosses the boundary.
+            for (var frame : enclosing.narrowing) {
+                frame.forEach((symbol, type) -> {
+                    if (!symbol.mutable) captured.putIfAbsent(symbol, type);
+                });
+            }
+            if (enclosing.currentFunction != null) {
+                func.equatableParams.addAll(enclosing.currentFunction.equatableParams);
+                func.comparableParams.addAll(enclosing.currentFunction.comparableParams);
+            }
+        }
+        narrowing.push(captured);
         for (Decl.Param param : func.params) {
             if (param.defaultExpr != null) checkParameterDefault(func, param);
         }
@@ -539,7 +562,11 @@ public final class TypeChecker {
     }
 
     private void checkStmt(Stmt stmt) {
-        if (stmt instanceof Stmt.VarDecl varDecl) {
+        if (stmt instanceof Stmt.LocalFunction local) {
+            TypeChecker body = new TypeChecker(diagnostics, genericUses);
+            body.module = module;
+            body.checkFunction(local.function, currentClass, this);
+        } else if (stmt instanceof Stmt.VarDecl varDecl) {
             checkVarDecl(varDecl);
         } else if (stmt instanceof Stmt.Assign assign) {
             checkAssign(assign);
@@ -1182,6 +1209,11 @@ public final class TypeChecker {
 
     /** Only leading function clauses may grant equality capability. */
     private void checkRequires(Stmt.Requires requires) {
+        if (currentFunction != null && currentFunction.local) {
+            diagnostics.add(Diagnostic.error(Codes.GENERIC_CONSTRAINT, Phase.TYPE,
+                    "Declare requirements on the enclosing generic declaration", module.uri, requires.span));
+            return;
+        }
         if (currentFunction != null && !leadingRequirements.contains(requires)) {
             diagnostics.add(Diagnostic.error(Codes.GENERIC_CONSTRAINT, Phase.TYPE,
                     "requires must appear before all other statements in the function body",
@@ -3190,10 +3222,10 @@ public final class TypeChecker {
                 }
             } else if (Semantics.isJvmChecked(effect)) {
                 diagnostics.add(Diagnostic.error(Codes.FLOW_THROWS, Phase.FLOW,
-                        "A lambda cannot throw " + effect.display() + "; only Error crosses a function value",
+                        "A function value cannot throw " + effect.display() + "; only Error crosses a function value",
                         module.uri, lambda.span)
-                        .withHint("Call it from a named function that declares 'throws " + effect.display()
-                                + "' or handles it with try/catch, and pass a lambda that calls that function."));
+                        .withHint("Call it directly inside a function that declares 'throws " + effect.display()
+                                + "', or pass a local function that handles the exception with try/catch."));
             }
         }
         // A written target supplies the result type while constructing a lambda;

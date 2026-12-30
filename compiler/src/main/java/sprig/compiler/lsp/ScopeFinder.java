@@ -15,7 +15,10 @@ import sprig.compiler.ast.TypeRef;
  */
 final class ScopeFinder {
     /** A local name visible at the placeholder. */
-    record Binding(String name, String detail, boolean parameter) {
+    record Binding(String name, String detail, boolean parameter, boolean function) {
+        Binding(String name, String detail, boolean parameter) {
+            this(name, detail, parameter, false);
+        }
     }
 
     private final String placeholder;
@@ -128,7 +131,12 @@ final class ScopeFinder {
         if (found != null) {
             return;
         }
-        if (stmt instanceof Stmt.VarDecl varDecl) {
+        if (stmt instanceof Stmt.LocalFunction local) {
+            Decl.Func outer = currentFunction;
+            scope.add(new Binding(local.function.name, Describe.functionLine(local.function), false, true));
+            function(local.function, currentTypeParams);
+            currentFunction = outer;
+        } else if (stmt instanceof Stmt.VarDecl varDecl) {
             typeRef(varDecl.typeRef);
             expr(varDecl.init);
             scope.add(new Binding(varDecl.name, (varDecl.mutable ? "var " : "let ") + varDecl.name

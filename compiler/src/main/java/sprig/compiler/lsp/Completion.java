@@ -356,7 +356,7 @@ final class Completion {
             List<ScopeFinder.Binding> visible = finder.visible;
             for (int i = visible.size() - 1; i >= 0; i--) {
                 ScopeFinder.Binding binding = visible.get(i);
-                add(binding.name(), VARIABLE, binding.detail(), "0");
+                add(binding.name(), binding.function() ? FUNCTION : VARIABLE, binding.detail(), "0");
             }
             if (finder.classDecl != null && finder.function != null) {
                 for (Decl.Field field : finder.classDecl.fields) {

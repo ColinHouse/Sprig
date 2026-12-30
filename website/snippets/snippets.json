@@ -195,6 +195,7 @@
     "book/ch15_fn_type.spr",
     "book/ch15_lambda.spr",
     "book/ch15_lists.spr",
+    "book/ch15_local.spr",
     "book/ch15_nullable_fn.spr",
     "book/ch15_return_fn.spr",
     "book/ch15_throws.spr",

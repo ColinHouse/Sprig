@@ -1130,7 +1130,7 @@ public final class JavaGenerator {
     private String signature(Decl.Func func, Decl.ClassDecl owner, int arity, boolean shaped) {
         StringBuilder sig = new StringBuilder();
         if (!func.modulePrivate) sig.append("public ");
-        if (owner == null) sig.append("static ");
+        if (owner == null && !func.local) sig.append("static ");
         sig.append(func.returnType == NativeType.UNIT ? "void" : javaType(func.returnType));
         sig.append(' ').append(owner == null ? fnName(func) : methodName(func)).append(shaped ? "$data(" : "(");
         if (shaped) sig.append(shapes(true, false)).append(arity > 0 ? ", " : "");
@@ -1211,8 +1211,49 @@ public final class JavaGenerator {
     // Statements
     // ------------------------------------------------------------------
 
+    // Let javac capture final locals for us. Direct calls still have named,
+    // statically typed methods, including their checked throws and full arity.
+    private final Set<Decl.Func> activeLocalFunctions = new java.util.HashSet<>();
+
+    private String localClass(Decl.Func func) {
+        return "$local$" + localName(func.symbol);
+    }
+
+    private void emitLocalFunction(JavaWriter w, Decl.Func func) {
+        String type = localClass(func);
+        Type outerReturn = currentReturnType;
+        currentReturnType = func.returnType;
+        lambdaDepth++;
+        activeLocalFunctions.add(func);
+        markTextAccumulators(func.body, 0, new HashMap<>());
+        w.map(func.span);
+        w.open("final class " + type);
+        for (int arity = func.requiredArity(); arity < func.params.size(); arity++) {
+            Decl.Param next = func.params.get(arity);
+            w.map(next.defaultExpr.span);
+            w.open(signature(func, null, arity, false));
+            List<String> args = new ArrayList<>();
+            for (int i = 0; i < arity; i++) args.add(localName(func.params.get(i).symbol));
+            args.add(convertedExpression(next.defaultExpr, next.type));
+            w.line((func.returnType == NativeType.UNIT ? "" : "return ")
+                    + fnName(func) + "(" + String.join(", ", args) + ");");
+            w.close();
+        }
+        w.map(func.span);
+        w.open(signature(func, null, func.params.size(), false));
+        for (Stmt child : func.body) emitStmt(w, child);
+        w.close();
+        w.close();
+        w.line("final " + type + " " + localName(func.symbol) + " = new " + type + "();");
+        activeLocalFunctions.remove(func);
+        lambdaDepth--;
+        currentReturnType = outerReturn;
+    }
+
     private void emitStmt(JavaWriter w, Stmt stmt) {
-        if (stmt instanceof Stmt.VarDecl varDecl) {
+        if (stmt instanceof Stmt.LocalFunction local) {
+            emitLocalFunction(w, local.function);
+        } else if (stmt instanceof Stmt.VarDecl varDecl) {
             w.map(varDecl.span);
             if (textAccumulators.contains(varDecl.symbol)) {
                 w.line("final " + runtime + ".TextAccumulator " + localName(varDecl.symbol)
@@ -2288,7 +2329,10 @@ public final class JavaGenerator {
     }
 
     private String fnCall(Module module, String name, Expr.Call call) {
-        return moduleClassName(module) + "." + shapedCall(name, call, positionalArgs(call));
+        Decl.Func func = call.resolved.methodDecl;
+        String receiver = !func.local ? moduleClassName(module)
+                : activeLocalFunctions.contains(func) ? localClass(func) + ".this" : localName(func.symbol);
+        return receiver + "." + shapedCall(name, call, positionalArgs(call));
     }
 
     // ------------------------------------------------------------------

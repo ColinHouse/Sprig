@@ -205,6 +205,18 @@ SPR-TYPE-CAPTURE [TYPE] main.spr:3:16: Lambda captures mutable local 'counter'
 
 注意第二次不是 `2`：顶层 `var` 是共享的，`peek` 每次都读当前值。并发执行时多个任务会同时读写它，那时需要锁或专用计数器——第 22 章讲。
 
+### 把多行逻辑留在用到它的地方
+
+<<< @/snippets/book/ch15_local.spr
+
+```text
+[0, 2, 10]
+```
+
+`limit` 读得到 `clamp` 的参数 `high`。你可以在 `limit` 的函数体里递归调用它，也可以在声明之后把它交给 `map`。离开这个代码块，名字就不可用了。
+
+和 lambda 一样，局部函数可以读前面的 `let`，不能读写外层的局部 `var`。如果你需要的是现在的值，先用 `let` 存一份。
+
 ## 15.6 会失败的函数值
 
 lambda 里调用了 `throws Error` 的函数，它自己的类型就带上 `throws Error`。接收这种函数值的地方要在类型里写出来，而 `rethrows` 让抛不抛由调用者决定：

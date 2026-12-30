@@ -282,7 +282,13 @@ public final class NameResolver {
                         "Duplicate parameter '" + param.name + "'", module.uri, func.span));
             }
         }
-        if (owner == null) {
+        if (func.local) {
+            Symbol symbol = new Symbol(Symbol.Kind.FUNCTION, func.name, NativeType.ERROR);
+            symbol.decl = func;
+            symbol.module = module;
+            symbol.span = func.nameSpan;
+            func.symbol = symbol;
+        } else if (owner == null) {
             Symbol existing = module.scope.functions.get(func.name) != null
                     ? module.scope.functions.get(func.name) : module.scope.types.get(func.name);
             if (existing != null) {
@@ -545,7 +551,11 @@ public final class NameResolver {
     }
 
     private void resolveFunctionBody(Module module, Decl.Func func, Decl.ClassDecl owner) {
-        Scope scope = new Scope(null, module, func, owner);
+        resolveFunctionBody(module, func, owner, null);
+    }
+
+    private void resolveFunctionBody(Module module, Decl.Func func, Decl.ClassDecl owner, Scope parent) {
+        Scope scope = new Scope(parent, module, func, owner);
         for (Decl.Param param : func.params) {
             if (owner != null && hasField(owner, param.name)) {
                 diagnostics.add(Diagnostic.error(Codes.NAME_FIELD_SHADOW, Phase.NAME,
@@ -587,7 +597,29 @@ public final class NameResolver {
     }
 
     private void resolveStmt(Module module, Scope scope, Stmt stmt) {
-        if (stmt instanceof Stmt.VarDecl varDecl) {
+        if (stmt instanceof Stmt.LocalFunction local) {
+            Decl.Func func = local.function;
+            if (scope.enclosingFunction() == null) {
+                diagnostics.add(Diagnostic.error(Codes.SYNTAX_ERROR, Phase.SYNTAX,
+                        "A local function needs an enclosing function or method", module.uri, func.nameSpan));
+            }
+            declareFunction(module, func, null);
+            func.typeParamTypes.putAll(bodyTypeParams);
+            resolveFunctionTypes(module, func);
+            Symbol existing = scope.findLocal(func.name);
+            if (existing != null) {
+                diagnostics.add(Diagnostic.error(Codes.NAME_DUPLICATE, Phase.NAME,
+                        "Duplicate local name '" + func.name + "'", module.uri, func.nameSpan)
+                        .withRelated("First declared here", existing.span));
+            } else if (scope.enclosingClass() != null && hasField(scope.enclosingClass(), func.name)) {
+                diagnostics.add(Diagnostic.error(Codes.NAME_FIELD_SHADOW, Phase.NAME,
+                        "Local function shadows field '" + func.name + "'", module.uri, func.nameSpan));
+            } else {
+                // Insert only when reached, before resolving the body for recursion.
+                scope.locals.put(func.name, func.symbol);
+            }
+            resolveFunctionBody(module, func, scope.enclosingClass(), scope);
+        } else if (stmt instanceof Stmt.VarDecl varDecl) {
             if (varDecl.symbol == null) {
                 if (varDecl.typeRef != null) {
                     typeResolver.resolve(module, varDecl.typeRef, bodyTypeParams);
@@ -730,6 +762,7 @@ public final class NameResolver {
                     .withRelated("Field declared here", fieldSpan(owner, name)));
         }
         Symbol symbol = new Symbol(Symbol.Kind.LOCAL, name, type);
+        symbol.lexicalFunction = scope.enclosingFunction();
         symbol.mutable = mutable;
         symbol.module = module;
         symbol.span = span;
@@ -870,6 +903,12 @@ public final class NameResolver {
             return;
         }
         Symbol symbol = scope.resolve(name.name);
+        if (symbol != null && symbol.kind == Symbol.Kind.LOCAL && symbol.mutable
+                && symbol.lexicalFunction != scope.enclosingFunction()) {
+            diagnostics.add(Diagnostic.error(Codes.TYPE_CAPTURE, Phase.TYPE,
+                    "Local function captures mutable local '" + name.name + "'", module.uri, name.span)
+                    .withHint("Pass it as an argument or capture a let binding instead."));
+        }
         if (symbol == null) {
             symbol = module.scope.types.get(name.name);
         }

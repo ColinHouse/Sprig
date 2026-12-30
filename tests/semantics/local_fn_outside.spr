@@ -1,0 +1,3 @@
+if true:
+    func bad() -> Int:
+        return 1

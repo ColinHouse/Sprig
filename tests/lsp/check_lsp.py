@@ -704,6 +704,35 @@ def check_line_endings(directory):
         stop_quietly(client)
 
 
+def check_local_function(directory):
+    path = directory / "local.spr"
+    source = ("func outer(offset: Int) -> Int:\n"
+              "    let base = offset + 1\n"
+              "    func add(x: Int) -> Int:\n"
+              "        return base + x\n"
+              "    return add(2)\n")
+    client = Client(directory)
+    try:
+        initialize(client, directory)
+        client.open(path, source)
+        check("local-function-clean", client.wait_diagnostics(path) == [])
+        hover = hover_text(client, path, 4, 12)
+        check("local-function-hover", hover and "func add(x: Int)" in hover, hover)
+        result = client.at("textDocument/definition", path, 3, 16)["result"]
+        check("local-function-capture", result and result["range"]["start"]["line"] == 1, result)
+        result = client.at("textDocument/references", path, 2, 10,
+                           context={"includeDeclaration": True})["result"]
+        check("local-function-references", sorted(r["range"]["start"]["line"] for r in result) == [2, 4], result)
+        client.change(path, source.replace("add(2)", "ad"), 2)
+        labels = completion_labels(client, path, 4, 13)
+        check("local-function-complete", "add" in labels and "x" not in labels, labels)
+        client.change(path, source.replace("base + x", "ba"), 3)
+        labels = completion_labels(client, path, 3, 17)
+        check("local-function-inside", "base" in labels and "offset" in labels and "add" in labels, labels)
+    finally:
+        stop_quietly(client)
+
+
 def check_public_completions(directory):
     path = directory / "use_priv.spr"
     library = directory / "private_module.spr"
@@ -1368,6 +1397,7 @@ def main():
         check_line_endings(line_endings)
         quick_fixes = Path(temp).resolve() / "quick fixes"
         quick_fixes.mkdir()
+        check_local_function(quick_fixes)
         check_public_completions(quick_fixes)
         check_constructor_completion(quick_fixes)
         check_quick_fixes(quick_fixes)

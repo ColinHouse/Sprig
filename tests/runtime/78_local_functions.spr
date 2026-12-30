@@ -1,0 +1,67 @@
+import java.io.IOException as IOException
+
+class Prefix:
+    let text: String
+
+    func builder(extra: String?) -> fn(Int) -> String:
+        if extra != null:
+            let mark = "!"
+            func render(n: Int) -> String:
+                func suffix() -> String:
+                    return mark + extra
+                if n == 0:
+                    return text + suffix()
+                return render(n - 1) + "."
+            return render
+        return fn(i: Int) => text
+
+generic T:
+    func constant(value: T) -> fn() -> T:
+        func result() -> T:
+            return value
+        return result
+
+func example(start: Int) -> Int:
+    func walk(x: Int, step: Int=2) -> Int:
+        if x <= 0:
+            return start
+        return step + walk(x - 1)
+    func apply(body: fn(Int, Int) -> Int throws Error) -> Int rethrows:
+        return body(3, 4)
+    return walk(2) + apply(walk)
+
+func wide() -> Int:
+    func sum(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int, i: Int) -> Int:
+        return a + b + c + d + e + f + g + h + i
+    return sum(1, 2, 3, 4, 5, 6, 7, 8, 9)
+
+func read() -> String:
+    func fail() -> String throws IOException:
+        throw IOException("bad data")
+    try:
+        return fail()
+    catch err: IOException:
+        return "caught"
+
+func each() -> Unit:
+    let jobs: MutableList[fn() -> Int] = []
+    for number in [1, 2]:
+        let digit: Int? = number
+        if digit != null:
+            func copy() -> Int:
+                var local: Int? = digit
+                if local != null:
+                    return local
+                return 0
+            jobs.append(copy)
+    for job in jobs:
+        print(job())
+
+let f = Prefix(text="ok").builder("yes")
+print(f(2))
+let s = constant("captured")
+print(s())
+print(example(10))
+print(wide())
+print(read())
+each()

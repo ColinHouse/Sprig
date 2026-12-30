@@ -43,6 +43,12 @@ FIXED = {
         data_function data_foreign data_parent data_duplicate
         data_with_collision data_generic_key data_float_key data_forward_key
     """,
+    "nested function visibility, capture, flow and placement": """
+        local_captures_var local_writes_var local_forward_call local_late_capture
+        local_outside_block local_shadows_arg local_body_throws local_call_throws
+        local_break local_missing_return local_fn_no_body local_fn_outside
+        local_fn_checked_reference
+    """,
     "return, reachability, loop or throw rule needs its enclosing control flow": """
         wrong_return no_truthiness unreachable break_outside missing_return return_outside
         while_true_break_missing_return unit_return_value throw_plain_class expected_argument_wins

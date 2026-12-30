@@ -1054,5 +1054,18 @@
   {"file": "data_copy_positional.spr", "expected_diagnostic": "SPR-CALL-NAMED-REQUIRED", "status": "implemented", "source": "#255: data copy positional"},
   {"file": "data_copy_wrong.spr", "expected_diagnostic": "SPR-TYPE-MISMATCH", "status": "implemented", "source": "#255: data copy wrong"},
   {"file": "data_copy_unknown.spr", "expected_diagnostic": "SPR-CALL-UNKNOWN-FIELD", "status": "implemented", "source": "#255: data copy unknown"},
-  {"file": "data_copy_duplicate.spr", "expected_diagnostic": "SPR-CALL-DUPLICATE-FIELD", "status": "implemented", "source": "#255: data copy duplicate"}
+  {"file": "data_copy_duplicate.spr", "expected_diagnostic": "SPR-CALL-DUPLICATE-FIELD", "status": "implemented", "source": "#255: data copy duplicate"},
+  {"file": "local_captures_var.spr", "expected_diagnostic": "SPR-TYPE-CAPTURE", "status": "implemented", "source": "#256: local captures var"},
+  {"file": "local_writes_var.spr", "expected_diagnostic": "SPR-TYPE-CAPTURE", "status": "implemented", "source": "#256: local writes var"},
+  {"file": "local_forward_call.spr", "expected_diagnostic": "SPR-NAME-UNRESOLVED", "status": "implemented", "source": "#256: local forward call"},
+  {"file": "local_late_capture.spr", "expected_diagnostic": "SPR-NAME-UNRESOLVED", "status": "implemented", "source": "#256: local late capture"},
+  {"file": "local_outside_block.spr", "expected_diagnostic": "SPR-NAME-UNRESOLVED", "status": "implemented", "source": "#256: local outside block"},
+  {"file": "local_shadows_arg.spr", "expected_diagnostic": "SPR-NAME-DUPLICATE", "status": "implemented", "source": "#256: local shadows arg"},
+  {"file": "local_body_throws.spr", "expected_diagnostic": "SPR-FLOW-THROWS", "status": "implemented", "source": "#256: local body throws"},
+  {"file": "local_call_throws.spr", "expected_diagnostic": "SPR-FLOW-THROWS", "status": "implemented", "source": "#256: local call throws"},
+  {"file": "local_break.spr", "expected_diagnostic": "SPR-FLOW-BREAK", "status": "implemented", "source": "#256: local break"},
+  {"file": "local_missing_return.spr", "expected_diagnostic": "SPR-FLOW-MISSING-RETURN", "status": "implemented", "source": "#256: local missing return"},
+  {"file": "local_fn_no_body.spr", "expected_diagnostic": "SPR-SYNTAX-ERROR", "status": "implemented", "source": "#256: local fn no body"},
+  {"file": "local_fn_outside.spr", "expected_diagnostic": "SPR-SYNTAX-ERROR", "status": "implemented", "source": "#256: local fn outside"},
+  {"file": "local_fn_checked_reference.spr", "expected_diagnostic": "SPR-FLOW-THROWS", "status": "implemented", "source": "#256: local fn checked reference"}
 ]

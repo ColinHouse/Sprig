@@ -136,7 +136,7 @@ tryStatement
     | TRY COLON suite FINALLY COLON suite
     ;
 catchClause: CATCH IDENT COLON typeRef (COMMA typeRef)* COLON suite;
-suite: NEWLINE INDENT (NEWLINE | statement)+ DEDENT;
+suite: NEWLINE INDENT (NEWLINE | statement | functionDefinition)+ DEDENT;
 
 // Statement match retains its existing suites. A branch names one enum case
 // or variant case, with an optional binding of the entire payload, or several

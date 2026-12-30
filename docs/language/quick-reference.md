@@ -58,6 +58,15 @@ method that satisfies a Sprig contract may offer defaults on the concrete type.
 `sprig api --json` marks these parameters with `hasDefault: true`.
 A function value always takes every declared parameter.
 
+A `func` inside a function or method is visible in its own body and to the
+rest of that block. It can call itself, read earlier `let` bindings and
+parameters (including their narrowed types), use fields and call enclosing
+methods. Pass a mutable local as an argument or save a `let` first.
+The local function inherits enclosing type parameters and constraints.
+It has its own return, loop and error handling rules. Put `requires` on
+the enclosing generic function. Local functions cannot declare their own
+type parameters, exports or access modifiers.
+
 A function, module function or method name without a call is a function value
 (`items.map(shout)`, `counter.bump`, `lists.sum`; a generic one writes its type
 arguments, `identity[Int]`); `print` is one where a `fn(T) -> Unit` is expected

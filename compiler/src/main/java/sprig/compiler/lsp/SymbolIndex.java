@@ -63,7 +63,7 @@ final class SymbolIndex {
 
         /** Locals and parameters are visible only inside one function, lambda or block. */
         boolean local() {
-            return kind == Kind.LOCAL || kind == Kind.PARAM;
+            return kind == Kind.LOCAL || kind == Kind.PARAM || node instanceof Decl.Func func && func.local;
         }
 
         /** Identifies the same declaration across separate compilations of the same text. */
@@ -348,7 +348,12 @@ final class SymbolIndex {
         }
 
         private void statement(Stmt stmt) {
-            if (stmt instanceof Stmt.VarDecl varDecl) {
+            if (stmt instanceof Stmt.LocalFunction local) {
+                String outer = container;
+                declareFunction(module, local.function, Kind.FUNCTION, outer);
+                walkFunction(local.function, local.function.name);
+                container = outer;
+            } else if (stmt instanceof Stmt.VarDecl varDecl) {
                 typeRef(varDecl.typeRef);
                 // The resolver binds the name before its initializer, so do the same.
                 if (!byNode.containsKey(varDecl)) {

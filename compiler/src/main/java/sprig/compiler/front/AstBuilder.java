@@ -308,8 +308,12 @@ public final class AstBuilder {
 
     private List<Stmt> buildSuite(SprigParser.SuiteContext ctx) {
         List<Stmt> body = new ArrayList<>();
-        for (SprigParser.StatementContext stmt : ctx.statement()) {
-            body.add(buildStatement(stmt));
+        for (var child : ctx.children) {
+            if (child instanceof SprigParser.StatementContext stmt) {
+                body.add(buildStatement(stmt));
+            } else if (child instanceof SprigParser.FunctionDefinitionContext func) {
+                body.add(new Stmt.LocalFunction(requireBody(buildFunction(func))));
+            }
         }
         return body;
     }
