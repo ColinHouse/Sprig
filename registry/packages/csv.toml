@@ -1,0 +1,12 @@
+[package]
+name = "csv"
+description = "Read and write CSV tables with optional headers and custom delimiters"
+git = "https://github.com/ColinHouse/Sprig.git"
+subdir = "libraries/sprig-csv"
+license = "Apache-2.0"
+owners = ["ColinHouse"]
+
+[[release]]
+version = "0.11.0-beta.1"
+tag = "v0.11.0-beta.1"
+rev = "05f8ac8532abc6abc3ede22b1a1793efbfa09746"
