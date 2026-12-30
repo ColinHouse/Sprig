@@ -20,7 +20,8 @@ def main():
     if not vitepress.is_file() or os.environ.get("DOCS_FORCE_INSTALL"):
         commands.append([npm, "--prefix", str(ROOT / "website"), "ci"])
     commands += [[npm, "--prefix", str(ROOT / "website"), "run", "docs:build"],
-                 [sys.executable, str(ROOT / "scripts/internal/check-doc-links.py")]]
+                 [sys.executable, str(ROOT / "scripts/internal/check-doc-links.py")],
+                 [sys.executable, str(ROOT / "scripts/internal/check-built-links.py")]]
     for command in commands:
         result = subprocess.run(command, cwd=ROOT)
         if result.returncode:

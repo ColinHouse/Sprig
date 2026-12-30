@@ -1,0 +1,10 @@
+import "@web/web.spr" as web
+
+func progress(writer: web.EventWriter) -> Unit throws Error:
+    writer.send("Started", "progress", "1")
+    writer.send("Finished", "progress", "2")
+
+let app = web.App(title="Progress")
+app.get("/events", fn(req: web.Request) => web.sse(progress))
+app.run(0)
+print("http://127.0.0.1:" + app.port() + "/events")

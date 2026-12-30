@@ -37,6 +37,8 @@ The v0.11.0-beta.1 SDK includes the released first-party packages and their docu
 examples. They remain experimental Beta APIs; check each package guide and the
 installed SDK's capabilities before adopting them.
 
-`sprig-csv` is new in the v0.9.0-beta.1 SDK. Depend on it by path; it is not in
-the registry yet. See its package guide and runnable
-[`examples/csv`](../examples/csv/README.md) project.
+The public index has six packages at `0.11.0-beta.1`. In your project,
+run `sprig add cli`, `sprig add csv`, `sprig add http`, `sprig add json-codec`,
+`sprig add sqlite` or `sprig add web` for the ones you need. See the
+[CSV example](../examples/csv/README.md) for a complete project.
+[`sprig-ui`](sprig-ui/README.md) ships with the SDK. Add it by path.

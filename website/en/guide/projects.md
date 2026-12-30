@@ -39,12 +39,12 @@ sprig build                  # generates Java and class files
 sprig build --bundle         # also a directory with its own Java runtime, for a machine without a JDK
 sprig test                   # runs the tests under tests/
 sprig project                # shows project information
-sprig run path/to/file.spr   # a file you name explicitly always wins
+sprig run src/main.spr       # a file you name explicitly always wins
 ```
 
 `sprig project --json` reports the project's root, name, version, entry point, lock status and dependencies, so scripts and AI assistants don't have to parse TOML themselves.
 
-Each `.spr` file under `tests/` is an ordinary program, and `sprig test` runs each one in its own JVM. Files under `tests/compile_fail/` are supposed to fail to compile, and a `.expect.toml` file next to each one lists the expected error codes. See [testing projects](/en/reference/tooling/testing).
+`sprig test` finds `.spr` files under `tests/`. Each ordinary test runs in its own JVM. Put programs you expect the compiler to reject under `tests/compile_fail/`, with a matching `.expect.toml` file listing the expected codes. See [testing projects](/en/reference/tooling/testing).
 
 ## More than one entry point
 
@@ -60,16 +60,16 @@ Run it with `sprig run --bin server`; `sprig check --bin server` and `sprig buil
 
 ## Adding dependencies
 
-The easiest way is `sprig add`. It edits `sprig.toml` and updates the lock file right away:
+From the project root, run the commands for the packages you need. The first assumes you have a sibling `math` package from [Chapter 18](/en/tutorial/ch18-modules-projects). You can skip that line to try just Git and Maven.
 
 ```bash
-sprig add math --path ../math                                     # a Sprig package in a local directory
-sprig add math --git https://example.com/math.git --branch main   # a Sprig package in a Git repository
-sprig add --jvm org.apache.commons:commons-text:1.12.0            # a Java library from Maven
-sprig remove math
+sprig add math --path ../math
+sprig add http --git https://github.com/ColinHouse/Sprig.git \
+  --tag v0.11.0-beta.1 --subdir libraries/sprig-http
+sprig add --jvm org.apache.commons:commons-text:1.12.0
 ```
 
-`add` and `remove` only touch the dependency block in question and leave the rest of `sprig.toml` as it was.
+`sprig add` writes the dependency into `sprig.toml` and updates `sprig.lock`. To drop the Git dependency later, run `sprig remove http`. The other dependency blocks stay in place.
 
 You can also edit `sprig.toml` by hand and run `sprig resolve` afterwards. The three kinds of dependency look like this:
 
@@ -84,9 +84,10 @@ path = "../math"
 # A Git repository: pick one of branch, tag or rev; subdir is optional and
 # names the package's directory inside the repository
 [[dependency]]
-name = "math"
-git = "https://example.com/math.git"
-branch = "main"
+name = "http"
+git = "https://github.com/ColinHouse/Sprig.git"
+tag = "v0.11.0-beta.1"
+subdir = "libraries/sprig-http"
 ```
 
 ```toml
@@ -101,13 +102,28 @@ version = "1.12.0"
 
 ### Adding from a registry
 
-Without `--path`, `--git` or `--jvm`, `sprig add` looks the name up in a package registry:
+In the directory with your `sprig.toml`, try these commands. Your first lookup in the public index needs Git and network access.
 
-```bash
-sprig search json            # what the registries list, with the latest version
-sprig add json-codec         # written as an ordinary Git dependency (git, tag, subdir); the lock pins the commit as usual
-sprig add json-codec --version 0.7.1-beta.1
+```sh
+sprig search csv
+sprig add csv
+sprig api @csv/csv.spr --json
 ```
+
+Look for `csv` in `sprig.toml`. It now points to a Git repository, tag and subdirectory. The lock file records the exact commit. Commit both files so others can resolve the same dependencies.
+
+| What you need | Run in the project | Import in your program |
+|---|---|---|
+| Command-line options | `sprig add cli` | `import "@cli/cli.spr" as cli` |
+| CSV tables | `sprig add csv` | `import "@csv/csv.spr" as csv` |
+| HTTP client | `sprig add http` | `import "@http/http.spr" as http` |
+| JSON fields | `sprig add json-codec` | `import "@json-codec/codec.spr" as codec` |
+| Database access | `sprig add sqlite` | `import "@sqlite/sqlite.spr" as sqlite` |
+| HTTP server | `sprig add web` | `import "@web/web.spr" as web` |
+
+Add just the packages you need. To pin the version used here, use `sprig add csv --version 0.11.0-beta.1` on the first add. If the name already exists, check its current source first. To switch versions, run `sprig remove csv` and add it again with the version you want. Review the manifest and lock changes together.
+
+The SDK includes `sprig-ui`. Add it by path as in [Chapter 25](/en/tutorial/ch25-local-ui). Import modules under `@std/` directly.
 
 A registry is only an index: a directory with one `packages/NAME.toml` per package naming its Git repository, subdirectory and the tag of each release. It is not a new way to fetch code; after `add` the manifest holds the full Git dependency and `check`/`run` never consult the registry again. A project declares its registries with `[[registry]]` tables, each with a `name` plus a local `path` or a Git `url` (`--registry` takes that name); without any, the default is the `registry/` directory of the Sprig repository, which lists the first-party libraries.
 
@@ -135,15 +151,16 @@ A dependency lists, in its own `sprig.toml`, which modules other packages may im
 name = "math"
 version = "0.1.0"
 language = "0.8"
+entry = "src/vector.spr"
 exports = ["vector.spr"]
 ```
 
-In your project, import them with `@` and the dependency's name:
+With `math` as a dependency, put this in `src/main.spr`. The name after `@` is the name you used with `sprig add`. Run `sprig run` to see the result.
 
-```sprig
-import "@math/vector.spr" as vector
+<<< @/snippets/book/ch18_dep/consumer/src/main.spr
 
-print(vector.length_squared(3, 4))
+```text
+25
 ```
 
 Only modules listed in `exports` can be imported. Paths are normalized first, so `..` can't take you outside the dependency's source directory.

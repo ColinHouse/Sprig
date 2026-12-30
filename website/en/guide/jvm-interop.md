@@ -99,7 +99,7 @@ Imported Java classes and generic methods can take concrete type arguments, like
 
 In Sprig, a Java array is a value you hold as a whole. You can receive it, check it for `null` and pass it unchanged to another Java method that expects a compatible array. You can't create, index, modify or loop over it in Sprig. There's no array syntax, and such code is rejected before javac runs, with `SPR-SYNTAX-ERROR` or `SPR-TYPE-OPERAND`. Overload resolution tells `byte[]`, `int[]`, `String[]` and `Object[]` apart, and whether one array type can be passed as another follows the JVM's own rules.
 
-Binary data usually comes as `byte[]`, and `sprig.runtime.jvm.HostBytes` converts it:
+For a `byte[]`, take an immutable copy with `Bytes.fromJava`. Here you can inspect the UTF-8 bytes in hex after a round trip through a Java array.
 
 <<< @/snippets/guide/jvm_bytes.spr
 
@@ -110,12 +110,13 @@ Binary data usually comes as `byte[]`, and `sprig.runtime.jvm.HostBytes` convert
 
 | Method | What it does |
 |---|---|
-| `HostBytes.utf8(text)` | Encodes a string as UTF-8 bytes |
-| `HostBytes.utf8String(bytes)` | Decodes UTF-8 bytes into a string; invalid UTF-8 is a runtime error |
-| `HostBytes.length(bytes)` | The number of bytes, as an `Int` |
-| `HostBytes.hex(bytes)` | The bytes as a lowercase hex string |
+| `bytes.from_utf8(text)` | Encode text as `Bytes` using UTF-8 |
+| `bytes.to_utf8_or_null(data)` | Decode text, returning `null` for malformed UTF-8 |
+| `data.length()` | Count the bytes as an `Int` |
+| `data.byte_at(0)` | Read the first byte as an `Int` from 0 to 255. Check for empty input first |
+| `bytes.to_hex(data)` | Write two lowercase hex digits per byte |
 
-You always call these conversions yourself; Sprig never converts implicitly.
+`toJava()` and `fromJava` both copy the bytes. Java code can modify its array without changing `data`.
 
 ## Callbacks and varargs
 

@@ -1,8 +1,8 @@
 # Web 与 SQLite
 
-SDK 里带着两个库：写 HTTP 服务的 `libraries/sprig-web`，和操作 SQLite 数据库的 `libraries/sprig-sqlite`。还有几个用到它们的示例项目：`examples/mini_web`、`examples/sqlite`、`examples/sqlite_migrations` 和 `examples/ledger`。
+想看两个程序怎么通信，试试下面的进度通知。想跑一个完整项目，SDK 里的 `examples/ledger` 用 HTTP 接收请求，用 SQLite 保存账目。
 
-这些都是实验性的示例，用来展示 Sprig 能做到什么程度，不是可以直接用于生产环境的框架。
+解压 SDK，在它的根目录打开终端。`examples/` 下的项目使用同一个 SDK 里的库。
 
 ## 用 Sprig 写本地界面
 
@@ -14,11 +14,11 @@ cd examples/gateboard
 
 打开终端打印的地址。点 **Failed** 只看失败项，展开一行就能复制报错。**Open log** 可以选文件，也可以直接粘贴 `python3 scripts/test.py` 的输出。用 **Compare** 打开上一次的日志，点 **Slower** 就能看哪些检查变慢了。
 
-这个例子用的是 `main` 上的 [sprig-ui](https://github.com/ColinHouse/Sprig/tree/main/libraries/sprig-ui)。在 `view` 函数里用 `events.button` 把按钮和消息连起来，在 `update` 里用 `match` 处理消息、返回新的状态。页面由本机的 Sprig 进程渲染，浏览器提交表单时，`req.form()` 读取 URL 编码的字段。同名字段取第一个，和网址里的查询参数分开。传 `serve_docs=false` 可以关闭自动提供的 `/docs` 和 `/openapi.json`。
+Gateboard 使用 SDK 自带的 [sprig-ui](https://github.com/ColinHouse/Sprig/tree/v0.11.0-beta.1/libraries/sprig-ui)。跟着[第 25 章](/tutorial/ch25-local-ui)写一个计数器，就能看到按钮如何发送消息、`update` 如何更新界面。按 Ctrl+C 停掉 Gateboard，回到 SDK 根目录。
 
 ## 跑起记账后端
 
-`examples/ledger` 是一个完整的记账后端，有 HTTP 接口和 SQLite 存储，还会自动生成接口文档。在已经构建好的 Sprig 仓库根目录下运行：
+`examples/ledger` 包含记账接口、SQLite 存储和自动生成的接口文档。从 SDK 根目录运行下面三条 Sprig 命令。
 
 ```bash
 cd examples/ledger
@@ -76,24 +76,75 @@ app.get("/", fn(req: web.Request) => root(req))
 - 请求体不是合法的 JSON 时，`req.json()` 会抛出 `Error`；`web.json_response` 遇到写不成 JSON 的值，也会抛出 `Error`。客户端只需要知道“请求不对”时，就像上面的 `echo` 一样声明 `throws Error`，让它抛出去；要告诉对方具体哪里不对，就自己返回一个 400 的 `Response`。不要只为了返回一个笼统的 400 或 500 去捕获错误，服务器会做这件事。
 - 请求格式不对时返回 400（`req.json()` 解析失败、处理函数又把错误抛了出去，也是 400），找不到路由时返回 404，处理函数抛出的其他错误，返回一个受控的 500。
 
+用浏览器提交普通表单时，`req.form()` 读取 URL 编码的表单字段。同名字段取第一个，和网址里的查询参数分开。接收二进制文件时，在 `web.Route` 上设 `binary_body=true`，然后用 `req.body_bytes()` 取出 `Bytes`。同样的大小限制仍然生效。
+
+## 让客户端逐条收到进度
+
+打开一个新终端，找一个存放自己项目的目录。下面用两个程序试试服务器发送事件（SSE）。`sprig add` 第一次下载依赖需要联网。
+
+```sh
+sprig init events
+cd events
+sprig add web
+sprig add http
+```
+
+把发送端保存成 `src/server.spr`。每次 `send` 都会立即发出一条消息。端口写 `0`，让系统选一个空闲端口。
+
+<<< @/snippets/guide/events/src/server.spr
+
+运行 `sprig run src/server.spr`。复制终端里打印的完整网址，保留末尾的 `/events`。发送端保持运行。在第二个终端进入同一个项目，把接收端保存成 `src/client.spr`。
+
+<<< @/snippets/guide/events/src/client.spr
+
+把示例中的网址换成你复制的地址。
+
+```sh
+sprig run src/client.spr -- http://127.0.0.1:8080/events
+```
+
+```text
+Started
+Finished
+200
+```
+
+第一条消息让回调返回 `http.Next.More`。收到 `Finished` 后，`http.Next.Stop` 结束读取，程序打印响应的状态码。把条件里的 `"Finished"` 改成 `"Started"`，再跑一次客户端，你会少看到一行。客户端不会自动重连。试完后，在第一个终端按 Ctrl+C。
+
 ## 接口文档
 
 OpenAPI 文档来自你明确写出的 `Schema`、`FieldSchema`、`QueryParameter` 这些值，库不会去反射任意的类。这些描述只是文档，请求里的值仍然要在处理函数里自己校验。注册路由时，重复的查询参数和互相冲突的路径模板会直接报错。
 
-完整的行为说明见 [`libraries/sprig-web/README.md`（英文）](https://github.com/ColinHouse/Sprig/blob/main/libraries/sprig-web/README.md)。运行 `sprig resolve` 之后，可以用 `sprig api @web/app.spr --json` 查看这个库所有接口的签名。
+`web.App` 的 `serve_docs=false` 会关闭 `/docs` 和 `/openapi.json`。在装了 `web` 的项目里，运行 `sprig api @web/web.spr --json` 查看公开接口。更多细节见 [sprig-web 使用说明](https://github.com/ColinHouse/Sprig/blob/v0.11.0-beta.1/libraries/sprig-web/README.md)。
 
 ## SQL 写在明处
 
 SQLite 库通过 Maven 拿到固定版本的 `org.xerial:sqlite-jdbc:3.46.1.0`，具体文件记录在锁文件里。
 
-- SQL 语句就是你写的普通字符串，算作可信的应用代码。用户提供的值一律通过预编译语句的参数传进去。参数只有四种，写作 `sqlite.int(id)`、`sqlite.text(name)`、`sqlite.bool(done)` 和 `sqlite.Parameter.Null`。这不是 SQL 沙箱。
+在刚才的 `events` 项目里运行 `sprig add sqlite`。把下面的代码保存成 `src/blob.spr`。
+
+```sprig
+import "@sqlite/sqlite.spr" as sqlite
+import "@std/bytes.spr" as bytes
+
+let db = sqlite.open("parcels.sqlite")
+let sql = "SELECT ? AS content"
+print(db.check(sql))
+let data = bytes.from_hex("00ff")
+let rows = db.query(sql, [sqlite.blob(data)])
+print(bytes.to_hex(rows.blob(0, "content")))
+```
+
+运行 `sprig run src/blob.spr`。`check` 只准备语句，返回参数位数 `1`。`query` 真正执行查询，读回来的十六进制是 `00ff`。这里没有把字节当成文本解码。
+
+- SQL 由你写，外部传进来的值放在 `?` 对应的参数里。可以用 `sqlite.int(id)`、`sqlite.text(name)`、`sqlite.bool(done)`、`sqlite.blob(data)` 或 `sqlite.Parameter.Null`。空 BLOB 的长度为 0，和 SQL 的 `NULL` 有区别。
 - 每个 SQL 字符串只能写一条语句。末尾带分号或注释没关系；多写一条会直接报错，不会被悄悄跳过。有多条语句的脚本，写成迁移文件。
 - 查询返回的是带类型的结果快照，已经和数据库连接断开。连接、语句和结果集用完都会关闭。单次查询的结果最多 10,000 行，超过会报错；结果会整个读进内存。
 - `Database.batch` 在一个事务里执行一组语句，任何一条失败就全部回滚。查询（包括 `INSERT ... RETURNING`）失败时，它写进去的数据也会回滚。
 - `sqlite.transaction(database, callback)` 支持“读取、检查、写入”：回调接收 `Transaction`，它的 `query` 和 `execute` 共用一个连接，能看到前面尚未提交的写入。成功后提交并返回回调结果；回调抛出 `Error` 或 SQL 操作失败会回滚，保留 JDBC 原因和原始错误。即使回调捕获 SQL 操作的错误，也不会提交。
 - 事务只在同步回调内部、同一线程上有效；回调结束后使用会抛出 `Error`。不支持嵌套事务和保存点。回调里始终使用传入的 `Transaction`：直接调用数据库本身的方法（`database.query`、`execute`、`batch`）会立刻抛出 `Error`，因为那会另开一个连接，看不到事务里还没提交的写入。回调没有返回值时，用 `sqlite.transaction_run(database, callback)`。已脱离连接的 `Rows` 可以返回并继续读取。
 - 不能自行执行 `BEGIN`、`COMMIT` 等事务控制语句；提交、回滚和资源关闭由库管理。可运行的例子见[账户转账](https://github.com/ColinHouse/Sprig/blob/main/examples/sqlite/src/transfer.spr)。
-- 没有 ORM，不会把 REAL 自动转成 Int，也不支持 BLOB 和 Decimal 参数。查询结果里只要有 REAL 或 BLOB 的值，整个查询就会报错；想读这个值的话，在 SQL 里写 `CAST(price * 100 AS INTEGER)`。只支持普通的数据库文件，不支持 `:memory:` 内存数据库。
+- 查询结果里含有 REAL 值，整个查询会报错。存金额时可以像账本一样用整数表示分。这里没有 Decimal 参数，只支持普通数据库文件，`:memory:` 不可用。
 
 ### 数据库迁移（实验性）
 
@@ -108,7 +159,7 @@ SQLite 库通过 Maven 拿到固定版本的 `org.xerial:sqlite-jdbc:3.46.1.0`�
 
 ## 限制
 
-这是一个同步、单用户的示例，没有登录认证、会话、连接池和异步处理，也没有考虑公网部署。请求体和查询结果都会整个读进内存。类型检查能保证类型正确，但保证不了业务规则和数值计算是对的。
+账本示例供单人本地使用。它不做身份验证，也没有连接池。请求体和查询结果要能放进内存。类型检查能检查参数类型，账户余额能不能透支要由你写规则。
 
 ## 怎么验证的
 

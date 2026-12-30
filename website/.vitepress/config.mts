@@ -1,11 +1,19 @@
-import { defineConfig } from 'vitepress'
+import { existsSync, readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { defineConfig, type HeadConfig } from 'vitepress'
 
 // GitHub Pages project site: https://colinhouse.github.io/Sprig/.
 // The deployment workflow passes DOCS_BASE from actions/configure-pages, so
 // this default is only a local fallback. A custom domain should use DOCS_BASE=/.
 const base = process.env.DOCS_BASE ?? '/Sprig/'
 
-const SITE = 'https://colinhouse.github.io/Sprig/'
+// The package version advances before publication. Use the same published
+// tag as the compiler's releaseStatus until the download is available.
+const catalog = readFileSync(new URL('../../compiler/src/main/resources/sprig/compiler/tooling/catalog.properties', import.meta.url), 'utf8')
+const published = /^releaseStatus=.*latest published (v[^\s;]+)/m.exec(catalog)?.[1]
+if (!published) throw new Error('Expected the latest published SDK in catalog.properties')
+
+const SITE = 'https://colinhouse.github.io' + base
 const REPO = 'https://github.com/ColinHouse/Sprig'
 
 const zhSearchTranslations = {
@@ -33,7 +41,39 @@ export default defineConfig({
   base,
   cleanUrls: true,
   lastUpdated: true,
-  srcExclude: ['README.md'],
+  transformHead({ pageData, siteConfig, title, head }) {
+    const path = pageData.relativePath
+    if (path === '404.md' || head.some(([_, attrs]) => attrs['http-equiv'] === 'refresh')) {
+      return [['meta', { name: 'robots', content: 'noindex' }]]
+    }
+
+    const url = (file: string) => SITE + file.replace(/(^|\/)index\.md$/, '$1').replace(/\.md$/, '')
+    const zh = path.replace(/^en\//, '')
+    const en = 'en/' + zh
+    const translation = path === zh ? en : zh
+    if (siteConfig.pages.includes(translation)) {
+      head.push(
+        ['link', { rel: 'alternate', hreflang: 'zh-CN', href: url(zh) }],
+        ['link', { rel: 'alternate', hreflang: 'en-US', href: url(en) }],
+        ['link', { rel: 'alternate', hreflang: 'x-default', href: url(zh) }]
+      )
+    }
+    return [
+      ['link', { rel: 'canonical', href: url(path) }],
+      ['meta', { property: 'og:title', content: title }],
+      ['meta', { property: 'og:url', content: url(path) }]
+    ]
+  },
+  srcExclude: ['README.md', 'assets/brand/README.md'],
+  // VitePress prefixes normal links with the deployment base. Browsers
+  // follow legacy chapter refresh URLs directly from the HTML head.
+  transformPageData(page) {
+    for (const [tag, attrs] of page.frontmatter.head ?? []) {
+      if (tag === 'meta' && attrs['http-equiv'] === 'refresh') {
+        attrs.content = attrs.content.replace(/^0; url=\/(?!\/)/, '0; url=' + base)
+      }
+    }
+  },
   // Reference/Project pages are generated from the authoritative root
   // documents by website/scripts/sync-reference.mjs (gitignored).
   rewrites: {
@@ -45,19 +85,44 @@ export default defineConfig({
     ['link', { rel: 'icon', type: 'image/png', sizes: '32x32', href: `${base}favicon-32.png` }],
     ['link', { rel: 'icon', type: 'image/png', sizes: '16x16', href: `${base}favicon-16.png` }],
     ['link', { rel: 'apple-touch-icon', sizes: '180x180', href: `${base}apple-touch-icon.png` }],
-    ['link', { rel: 'alternate', hreflang: 'zh-CN', href: SITE }],
-    ['link', { rel: 'alternate', hreflang: 'en-US', href: `${SITE}en/` }],
-    ['link', { rel: 'alternate', hreflang: 'x-default', href: SITE }],
     ['meta', { property: 'og:type', content: 'website' }],
-    ['meta', { property: 'og:title', content: 'Sprig' }],
     ['meta', { property: 'og:site_name', content: 'Sprig' }],
     ['meta', { property: 'og:image', content: `${SITE}og-image.png` }],
-    ['meta', { property: 'og:url', content: SITE }],
     ['meta', { name: 'twitter:card', content: 'summary' }],
     ['meta', { name: 'theme-color', content: '#4c5165' }]
   ],
   markdown: {
-    languageAlias: { sprig: 'python', spr: 'python' }
+    languageAlias: { sprig: 'python', spr: 'python' },
+    // VitePress has one Markdown renderer for both locales. Localize the
+    // button while rendering the fence so the server and client agree.
+    config(md) {
+      // A language switch keeps the chapter, but its fragment has to use
+      // the translated heading. Let the same Markdown parser assign both
+      // sets of IDs (including duplicate suffixes and inline code).
+      md.core.ruler.push('translated-sections', ({ tokens, env }) => {
+        const file: string = env.relativePath
+        const head: HeadConfig[] = env.frontmatter?.head ?? []
+        if (!file || head.some(([tag, attrs]) => tag === 'meta' && attrs['http-equiv'] === 'refresh')) return
+        const other = file.startsWith('en/') ? file.slice(3) : 'en/' + file
+        const path = fileURLToPath(new URL('../' + other, import.meta.url))
+        if (!existsSync(path)) return
+        const source = readFileSync(path, 'utf8').replace(/^---\r?\n[\s\S]*?\n---\r?\n/, '')
+        const headings = (items: typeof tokens) => items.filter(t => t.type === 'heading_open')
+        const here = headings(tokens)
+        // No relativePath on this inner parse, so it never looks up a translation.
+        const there = headings(md.parse(source, { path, realPath: path, includes: [] }))
+        if (here.length !== there.length || here.some((t, i) => t.tag !== there[i].tag)) return
+        env.frontmatter.translatedSections = Object.fromEntries(here.map((t, i) =>
+          [t.attrGet('id'), there[i].attrGet('id')]))
+      })
+      const fence = md.renderer.rules.fence!
+      md.renderer.rules.fence = (...args) => {
+        const html = fence(...args)
+        return args[3].localeIndex === 'root'
+          ? html.replace('<button title="Copy Code"', '<button title="复制代码"')
+          : html
+      }
+    }
   },
   locales: {
     root: {
@@ -67,24 +132,23 @@ export default defineConfig({
       description:
         'Sprig 是一门跑在 JVM 上的静态类型小语言，语法像 Python。写错了，编译器会告诉你错在哪、为什么错、怎么改。当前为实验性 Beta。',
       head: [['meta', { property: 'og:locale', content: 'zh_CN' }]],
-      markdown: {
-        container: {
-          tipLabel: '提示',
-          warningLabel: '注意',
-          dangerLabel: '警告',
-          infoLabel: '说明',
-          detailsLabel: '详细信息'
-        },
-        codeCopyButton: { tooltipText: '复制代码', copiedText: '已复制' }
-      },
       themeConfig: {
+        outline: { level: [2, 3], label: '本页目录' },
+        sidebarMenuLabel: '菜单',
+        returnToTopLabel: '返回顶部',
+        langMenuLabel: '切换语言',
+        darkModeSwitchLabel: '外观',
+        lightModeSwitchTitle: '切换到浅色模式',
+        darkModeSwitchTitle: '切换到深色模式',
+        lastUpdated: { text: '最后更新' },
+        docFooter: { prev: '上一页', next: '下一页' },
         nav: [
           { text: '入门教程', link: '/tutorial/', activeMatch: '^/tutorial' },
           { text: '指南', link: '/guide/getting-started', activeMatch: '^/guide/' },
           { text: '示例', link: '/examples', activeMatch: '^/examples' },
           {
             text: '参考',
-            link: '/reference/index',
+            link: '/reference/',
             activeMatch: '^/reference/'
           },
           { text: '项目', link: '/project/release-status', activeMatch: '^/project/' }
@@ -128,7 +192,8 @@ export default defineConfig({
                 { text: '21. 调用 Java', link: '/tutorial/ch21-java' },
                 { text: '22. 并发', link: '/tutorial/ch22-concurrency' },
                 { text: '23. 工具链与 AI 助手', link: '/tutorial/ch23-tooling' },
-                { text: '24. 综合项目：记账', link: '/tutorial/ch24-project-ledger' }
+                { text: '24. 综合项目：记账', link: '/tutorial/ch24-project-ledger' },
+                { text: '25. 给程序加一个本机网页', link: '/tutorial/ch25-local-ui' }
               ]
             },
             {
@@ -169,7 +234,7 @@ export default defineConfig({
             { text: '示例', items: [{ text: '经过验证的示例', link: '/examples' }] }
           ],
           '/reference/': [
-            { text: '技术参考', items: [{ text: '分类索引', link: '/reference/index' }] }
+            { text: '技术参考', items: [{ text: '分类索引', link: '/reference/' }] }
           ],
           '/project/': [
             {
@@ -185,7 +250,7 @@ export default defineConfig({
           ]
         },
         footer: {
-          message: 'Sprig 采用 Apache-2.0 许可证 · v0.7.1-beta.1 已作为 prerelease 发布',
+          message: `Sprig 采用 Apache-2.0 许可证 · 当前 SDK ${published}`,
           copyright: 'Copyright 2026 ColinHouse and Sprig contributors'
         }
       }
@@ -208,7 +273,7 @@ export default defineConfig({
           { text: 'Examples', link: '/en/examples', activeMatch: '^/en/examples' },
           {
             text: 'Reference',
-            link: '/en/reference/language/feature-status',
+            link: '/en/reference/',
             activeMatch: '^/en/reference/'
           },
           {
@@ -256,7 +321,8 @@ export default defineConfig({
                 { text: '21. Calling Java', link: '/en/tutorial/ch21-java' },
                 { text: '22. Concurrency', link: '/en/tutorial/ch22-concurrency' },
                 { text: '23. Tools and AI assistants', link: '/en/tutorial/ch23-tooling' },
-                { text: '24. Project: an expense tracker', link: '/en/tutorial/ch24-project-ledger' }
+                { text: '24. Project: an expense tracker', link: '/en/tutorial/ch24-project-ledger' },
+                { text: '25. A local web page', link: '/en/tutorial/ch25-local-ui' }
               ]
             },
             {
@@ -298,6 +364,7 @@ export default defineConfig({
           ],
           '/en/reference/': [
             { text: 'Canonical reference', items: [
+              { text: 'Overview', link: '/en/reference/' },
               { text: 'Language and types', link: '/en/reference/language/feature-status' },
               { text: 'JVM', link: '/en/reference/jvm/interop' },
               { text: 'Projects and dependencies', link: '/en/reference/projects/projects' },
@@ -318,8 +385,7 @@ export default defineConfig({
           ]
         },
         footer: {
-          message:
-            'Sprig is licensed under Apache-2.0 · v0.7.1-beta.1 published as a prerelease',
+          message: `Sprig is licensed under Apache-2.0 · Current SDK ${published}`,
           copyright: 'Copyright 2026 ColinHouse and Sprig contributors'
         }
       }

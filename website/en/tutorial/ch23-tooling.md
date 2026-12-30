@@ -47,14 +47,16 @@ Common causes:
 Safe fixes:
   - Wrap the call in try/catch, or add throws to the function signature and propagate.
 Good:
-  func load(path: String) -> String throws Error, IOException:
+  import "@std/files.spr" as files
+  func load(path: String) -> String throws Error:
       return files.read_utf8(path)
 Bad:
+  import "@std/files.spr" as files
   func load(path: String) -> String:
       return files.read_utf8(path)
 ```
 
-`sprig codes` lists every code with a one-line description, and `explain --json` gives the same content in structured form.
+Run `sprig codes` to browse all diagnostics. For a structured explanation that your editor or a script can read, try `sprig explain SPR-FLOW-THROWS --json`.
 
 ## 23.3 Forgotten the syntax? help
 
@@ -115,7 +117,7 @@ declarations:
 
 ## 23.5 Everything has JSON
 
-**Why.** People read prose; editors, scripts and AI assistants read structure. For the error in 23.1, `sprig check --json` gives (in a scratch directory where the file is called `main.spr`):
+Save the program from 23.1 as `main.spr` and run `sprig check main.spr --json`. An editor uses `range` to position the underline. A script can use `code` to decide what to do next. Here `...` stands for the path on your machine.
 
 ```json
 {
@@ -129,7 +131,7 @@ declarations:
       "code": "SPR-NUM-MIXED",
       "phase": "TYPE",
       "severity": "error",
-      "uri": "file:///private/tmp/sprig-probe/ch23/main.spr",
+      "uri": "file:///.../main.spr",
       "range": {"start": {"line": 0, "character": 6}, "end": {"line": 0, "character": 13}},
       "message": "Operator '+' has no implicit conversion between Int and Float",
       "expectedType": "matching numeric families",
@@ -146,17 +148,14 @@ declarations:
 
 Everything the text has, the JSON has more precisely: `range` is the editor's underline position (note that JSON `line` and `character` start at 0 while `sprig check` prints 1-based positions, so the same spot is `1:7` and `"line": 0, "character": 6`), `relatedHelp` names a topic you can read with `sprig help numerics`, and `repair.kind` is a machine-readable fix category.
 
-The other everyday command is `sprig capabilities`, which states once and for all what the language has and lacks:
+Run `sprig capabilities` to check the compiler version, minimum JDK, available commands and built-in types. Here are the first four lines.
 
 ```text
 $ sprig capabilities
 Sprig compiler 0.11.0-beta.1 / language 0.8-dev
 JDK minimum: 21
-Commands: help, version, check, build, run, test, codes, explain, capabilities, api, wrap, doctor, init, resolve, add, remove, search, publish, project, deps, upgrade, fmt, lsp
-Types: Int, Int32, BigInt, Float, Float32, Decimal, Bool, String, Unit
-Implemented: typed functions, one-line class declarations, contract classes (methods without bodies) with conform, function references (named, module and method functions, and print, as values), source function types fn(A) -> R, function types that throw Error, rethrows functions, classes, enums, variants, match statements, match expressions, if expressions, explicit declaration reexports, nullable types, typed catch, local modules, lambdas up to eight parameters, generic blocks with one or more type parameters, explicit Type[Arg] generic uses, type arguments inferred from call arguments and the immediate expected result, Equatable capability, Comparable capability, Sprig function values passed as Java functional interfaces with up to eight parameters, Java varargs calls, declared foreign JVM conformance (conform Class to ImportedInterface), Java class conformance with a parent view, error classes (conform C to Error(message))
-Unsupported: variance, inheritance, Java functional interfaces with more than eight parameters, Java type-variable varargs (T...), varargs declarations in Sprig, annotations, decorators, macros, reflection-based schemas, block lambdas, tuples, destructuring, string interpolation, Char type, async/await, wildcard match, pipeline, operator overloading, arrays
-Use 'sprig help <topic>' for syntax and rules.
+Commands: help, version, check, build, run, test, codes, explain, capabilities, api, wrap, codec, from-json, doctor, init, resolve, add, remove, search, publish, project, deps, upgrade, fmt, lsp
+Types: Int, Int32, BigInt, Float, Float32, Decimal, Bool, String, Bytes, Unit
 ```
 
 `capabilities --json` also attaches alternatives to every missing feature. Asking about tuples (an excerpt of the real output):
@@ -172,7 +171,7 @@ Use 'sprig help <topic>' for syntax and rules.
 }
 ```
 
-Two more commands inspect the environment:
+Run `sprig doctor` to inspect your setup. This example uses macOS and JDK 26. Your vendor, version and paths may differ. Check that `javacAvailable` is `true` and that `javaVersion` meets `jdkMinimum`.
 
 ```text
 $ sprig doctor
@@ -181,18 +180,44 @@ compilerVersion: 0.11.0-beta.1
 languageVersion: 0.8-dev
 jdkMinimum: 21
 javaVersion: 26.0.1
+javaHome: .../Contents/Home
 javaVendor: Oracle Corporation
 javacAvailable: true
 platform: Mac OS X aarch64
-cacheRoot: /Users/wu/.sprig
-...
+cacheRoot: .../.sprig
 ```
 
-`doctor` tells you whether the JDK can compile, whether the `jlink` tool needed for bundling is present, and where the cache lives. Inside a project there is also `sprig project --json` and `sprig deps --json`:
+For a bundle, look under `javaHome` for `bin/jdeps` and `bin/jlink`. The `build --bundle` command checks both tools. Inside a project, `sprig project --json` shows the entry point and whether the lock file is current. Use `sprig deps --json` for dependency details.
 
 ```text
 $ sprig project --json
-{"schemaVersion":1,"command":"project","exitCode":0,"project":{"schemaVersion":1,"root":".../demo","name":"demo","version":"0.1.0","language":"0.8","source":"src","entry":"src/main.spr","binaries":[],"exports":[],"manifest":".../demo/sprig.toml","lockfile":".../demo/sprig.lock","lockStatus":"current","sprigDependencies":[],"jvmDependencies":[],"dependencyResolution":"not-needed","generatedPackage":"sprig.user.demo","cacheRoot":"/Users/wu/.sprig","gitAvailable":true}}
+{
+  "schemaVersion": 1,
+  "command": "project",
+  "exitCode": 0,
+  "project": {
+    "schemaVersion": 1,
+    "root": ".../demo",
+    "name": "demo",
+    "version": "0.1.0",
+    "language": "0.8",
+    "source": "src",
+    "entry": "src/main.spr",
+    "binaries": [],
+    "exports": [],
+    "manifest": ".../demo/sprig.toml",
+    "lockfile": ".../demo/sprig.lock",
+    "lockStatus": "current",
+    "sprigDependencies": [],
+    "jvmDependencies": [],
+    "dependencyResolution": "not-needed",
+    "resolvedSprigDependencies": 0,
+    "resolvedJvmDependencies": 0,
+    "generatedPackage": "sprig.user.demo",
+    "cacheRoot": ".../.sprig",
+    "gitAvailable": true
+  }
+}
 ```
 
 ## 23.6 Formatting: fmt
@@ -207,9 +232,9 @@ print(add(1,  2))
 
 ```text
 $ sprig fmt --check messy.spr
-Would format /private/tmp/sprig-probe/fmt/messy.spr
+Would format .../messy.spr
 $ sprig fmt messy.spr
-Formatted /private/tmp/sprig-probe/fmt/messy.spr
+Formatted .../messy.spr
 ```
 
 Result:
@@ -235,36 +260,39 @@ Syntax:
   sprig lsp --classpath build/classes/java/main
 Rules:
   - Language Server Protocol over standard input and output, for any LSP client
-  - diagnostics, hover, go to definition, references, document symbols, completion, formatting, rename and quick fixes come from the same parser, resolver and checker as sprig check
+  - diagnostics, hover, go to definition, references, document symbols, completion, signature help, semantic tokens, formatting, rename and quick fixes come from the same parser, resolver and checker as sprig check
   - a file inside a sprig.toml project uses that project's locked dependencies and classpath, and nothing is resolved or downloaded
   - unsaved buffers of open files are read instead of the files on disk
   - on syntax errors hover, definition and references can use unchanged lines of the last checked version, and the outline keeps the last version that parsed
+  - signature help checks a temporary completed call and supports missing closing parentheses, nested calls and strings containing commas
+  - Sprig declaration signatures and public Java overload candidates are shown, with placeholder names for unnamed Java parameters
+  - semantic tokens classify resolved names and clear on syntax or name-resolution errors
   - rename checks local names and declarations within one project by reanalyzing the edits together
   - a quick fix is a code action that applies one of the suggestedEdits of a diagnostic under the cursor, computed from the current text, never from diagnostics the client sends
-  - references search the open files and the files of the same project that mention the name
+  - references search the open files and the files of the same project that mention the name, and warn when the 200-file analysis limit makes the results incomplete
   - positions use UTF-16 code units, as LSP requires
 Example (Sprig source repository): docs/tooling/lsp.md
 ```
 
-VS Code users get all of it from the repository's Sprig extension. Because the command line and the editor share one compiler, an editor error and `sprig check` always agree.
+After you [set up VS Code](/en/guide/editor), type `(` after a function name. The hint shows the active parameter and advances as you type commas. The editor reads unsaved changes. The command line checks the file on disk.
 
 ## 23.8 Shipping: build --bundle
 
-**Why.** `sprig run` compiles on every start and expects Java on the machine. To hand a program to someone else, `sprig build --bundle` puts the program, the Sprig runtime, the locked dependencies and a trimmed Java runtime (built by `jlink`) into one directory.
+`sprig run` requires a JDK. When the inputs are unchanged, it can reuse the compiled program. To share it with someone who doesn’t have Java, use `sprig build --bundle`. It puts your program, the Sprig runtime, locked dependencies and a Java runtime trimmed by `jlink` in one directory.
 
-Write a `hello.spr`, then:
+Save `print("hello from a bundle")` as `hello.spr`. Here’s the output on macOS with JDK 26. File sizes depend on your platform and JDK.
 
 ```text
 $ sprig build hello.spr --bundle --archive
-Built hello.spr -> /private/tmp/sprig-probe/bundle/sprig-build
-  Java sources: /private/tmp/sprig-probe/bundle/sprig-build/java
-  Classes:      /private/tmp/sprig-probe/bundle/sprig-build/classes
+Built hello.spr -> .../sprig-build
+  Java sources: .../sprig-build/java
+  Classes:      .../sprig-build/classes
   Main class:   sprig.user.$M_hello
-  Bundle:       /private/tmp/sprig-probe/bundle/sprig-build/hello
-    run it with /private/tmp/sprig-probe/bundle/sprig-build/hello/bin/hello (or hello.cmd on Windows)
-    lib/ 34 KB; runtime/ 57 MB, modules java.base
+  Bundle:       .../sprig-build/hello
+    run it with .../sprig-build/hello/bin/hello (or hello.cmd on Windows)
+    lib/ 47 KB; runtime/ 57 MB, modules java.base
     the bundle runs only on Mac OS X aarch64, the platform that built it
-  Archive:      /private/tmp/sprig-probe/bundle/sprig-build/hello.zip
+  Archive:      .../sprig-build/hello.zip
 ```
 
 The output directory looks like this:
@@ -290,7 +318,7 @@ A few limits to know:
 
 - The program is checked and compiled first; on an error nothing is written and the bundling process never runs it.
 - A runtime image runs **only** on the OS and CPU architecture that built it (a bundle built on Linux x86-64 will not run on macOS or ARM Linux); build once per platform.
-- Bundling needs a full JDK (with `jdeps`, `jlink` and `jmods/`), and `sprig doctor` tells you in advance if one is missing; without it you get `SPR-BUNDLE-TOOLS` with the fix.
+- Use a full JDK with `jdeps` and `jlink`. The linker needs either `jmods/` or a linkable JDK 24+ runtime image. A missing tool gives `SPR-BUNDLE-TOOLS`. If the tools are present but the image cannot be built, see [bundle diagnostics](/en/reference/projects/bundle).
 - `--archive` also writes a zip for distribution (24 MB in the example above); without it you get the directory alone.
 - Cross-platform bundling, GraalVM native images and installers are out of scope.
 
@@ -324,14 +352,14 @@ Example (Sprig source repository): docs/tooling/agent-guide.md
 
 A few practical lessons:
 
-- **Make the assistant ask the compiler first.** Run `sprig capabilities --json` and the relevant `sprig help topic --json` before writing; it will not smuggle in another language's syntax (an `async` or a tuple, say).
-- **Repair with `check --json` output.** The code, `range` and `hint` are enough to locate and fix a problem; for a code you do not recognize, `explain --json`.
-- **Write tests, compile-fail tests included.** Chapter 19 showed how "the compiler should reject this" becomes an assertion too; every deliberate mistake in this book is verified that way.
-- **Know the upgrade command.** `sprig upgrade --check` asks whether a newer version exists; for a source checkout like this book's, it says plainly that it is not a managed install:
+- **Ask the assistant to consult your compiler.** Start with `sprig capabilities --json`, then look up the feature you need. Before reading a binary file, for instance, run `sprig help bytes --json` to see the types and examples.
+- **Use the diagnostics.** Run `sprig check --json`, find the source using `range` and look for a `hint`. If the code is unfamiliar, ask about it directly, for example with `sprig explain SPR-FLOW-THROWS --json`.
+- **Test code that should fail to compile.** Chapter 19 uses `compile_fail` to check for a specific diagnostic code. Keep one of these examples alongside a test that runs the correct program.
+- **Check how you installed the SDK.** With a managed installation, run `sprig upgrade --check` to check for updates and `sprig upgrade` to install one. For a manual installation, [download the new ZIP](/en/guide/getting-started) and update `PATH`. Here is what the upgrade check prints for a manually extracted SDK.
 
 ```text
 $ sprig upgrade --check
-sprig upgrade: this is a source checkout; update it with Git and rebuild with scripts/build.sh
+sprig upgrade: this SDK is an unmanaged extracted ZIP; use scripts/install-sprig.sh to create a managed installation
 ```
 
 ## Summary
@@ -351,7 +379,7 @@ sprig upgrade: this is a source checkout; update it with Git and rebuild with sc
 ```text
 $ sprig explain SPR-TYPE-CAPTURE
 SPR-TYPE-CAPTURE: A lambda captures a var local; copy it into a let binding first.
-Why it matters: Lambdas capture immutable bindings, avoiding shared mutable state surprises.
+Why it matters: A lambda captures the locals of its function by value, so it may only capture let bindings; top-level variables are shared, not captured.
 Common causes:
   - A lambda body reads a var local.
 Safe fixes:

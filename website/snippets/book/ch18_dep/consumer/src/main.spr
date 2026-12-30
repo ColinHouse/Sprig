@@ -1,0 +1,3 @@
+import "@math/vector.spr" as vector
+
+print(vector.squared_length(3, 4))

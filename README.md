@@ -8,7 +8,7 @@ tools, automation and application code. Agent-friendly should also mean
 review-friendly: inspectable source, explicit signatures, compiler queries and
 structured diagnostics help people verify what changed.
 
-The latest published SDK is [v0.10.0-beta.1](https://github.com/ColinHouse/Sprig/releases/tag/v0.10.0-beta.1); it requires a separate JDK 21 or newer. Linux and macOS are release-supported. Windows is an experimental preview. Sprig uses a Java stage-0 compiler and is not self-hosted. Check the [release status](docs/releases/validation.md) and installed `sprig capabilities --json` for the exact implemented feature set.
+The latest published SDK is [v0.11.0-beta.1](https://github.com/ColinHouse/Sprig/releases/tag/v0.11.0-beta.1); it requires a separate JDK 21 or newer. Linux and macOS are release-supported. Windows is an experimental preview. Sprig uses a Java stage-0 compiler and is not self-hosted. Check the [release status](docs/releases/validation.md) and installed `sprig capabilities --json` for the exact implemented feature set.
 
 ## A first look
 
@@ -58,7 +58,8 @@ SPR-TYPE-NULLABLE [TYPE] unchecked.spr:4:12: Cannot access 'getDayOfWeek' on a v
 
 - [Install the SDK](https://colinhouse.github.io/Sprig/en/guide/getting-started) and the [VS Code extension](https://marketplace.visualstudio.com/items?itemName=ColinHouse.sprig-language)
 - [Beginner tutorial](https://colinhouse.github.io/Sprig/en/tutorial/)
-- [中文教程](https://colinhouse.github.io/Sprig/tutorial)
+- [中文教程](https://colinhouse.github.io/Sprig/tutorial/)
+- [Compare two test logs with Gateboard](examples/gateboard/README.md) or [build a browser counter](https://colinhouse.github.io/Sprig/en/tutorial/ch25-local-ui)
 - [Try the local Task Tracker](examples/task-tracker/README.md)
 - [Browse application examples](examples/README.md) and [first-party libraries](libraries/README.md)
 - [Gradle/JVM and Fabric integration](website/guide/gradle.md) with a runnable SDK starter
@@ -72,6 +73,11 @@ cd hello
 sprig resolve
 sprig run
 ```
+
+To try a local interface, open the SDK directory, switch to `examples/gateboard`
+and run `../../bin/sprig resolve --offline` and `../../bin/sprig run`. Open the
+printed loopback URL. Choose **Failed** to inspect a row in the sample, or use
+**Open log** and **Compare** with two runs of `scripts/test.py`.
 
 ## Build from source
 

@@ -1,6 +1,6 @@
 # 并发
 
-Sprig 没有 `async`/`await` 这类语法，也没有"带颜色"的函数。并发是自带的模块 `@std/concurrent.spr`，用 Sprig 写成，底下一小层 Java 内核（`sprig.runtime.concurrent`）。任务跑在 JDK 21 的虚拟线程上：一万个会阻塞的任务和十个一样便宜，普通的阻塞代码（Java 的 `HttpClient.send`、JDBC、文件读写）放进任务里原样就能跑。示例项目 `examples/parallel_words` 用到了它的每一部分。
+用 `@std/concurrent.spr` 让几项工作同时进行。`spawn` 默认使用 JDK 21 的虚拟线程。任务里可以直接调用阻塞式接口，比如 Java 的 `HttpClient.send`。如果要限制同时运行的任务数，就用线程池。
 
 ## 作用域：每个任务都有主人
 
@@ -20,8 +20,8 @@ print(concurrent.scope(count_all))
 ```
 
 - `concurrent.scope(body)` 新建一个 `Scope`，把它交给 `body` 运行，返回 `body` 的结果。`body` 通常是按名字传入的具名函数，因为 lambda 只能写一个表达式。
-- `spawn(s, work)` 在这个作用域拥有的一条虚拟线程上运行 `fn() -> T`，返回 `Task[T]`。类型参数按通常的规则推断：这里从 lambda 的结果得到 `Int`。
-- **离开作用域时会等所有任务结束**，不管有没有 `await`。没有任务能活过启动它的那个函数。
+- `spawn(s, work)` 在属于 `s` 的虚拟线程上运行 `fn() -> T`，返回 `Task[T]`。上例的 `Int` 来自 lambda 的返回值。`T` 不能是可空类型。任务可能查不到记录时，可以像[第 22 章](/tutorial/ch22-concurrency)那样返回一个变体。
+- **作用域结束前会等每个任务退出**。即使一个辅助函数提交了任务就返回，拥有任务的 `scope` 也要等到任务体结束。
 - **第一个失败会取消其他兄弟任务**，并由 `scope()` 作为 `Error` 重新抛出，所以 `scope` 声明了 `throws Error`。在这次失败之后才启动的任务同样会被取消，而且不会开始运行。就算 body 是因为在等一个被这次失败取消掉的任务才失败的，你拿到的也是那个失败，而不是 "task was cancelled"。任务里的失败也会由那个任务的 `await()` 报出来；在那里接住它并不能撤销作用域的失败。要容忍某个任务失败，就在任务体里处理掉，比如返回 `Ok`/`Failed` 这样的 variant。`await_or(fallback)` 并不会容忍失败：任务失败或被取消时它给出兜底值，而且没有 `throws` 子句，所以一个任务体可以用它等另一个任务，但作用域照样会失败。
 - 主动取消的任务（`task.cancel()`、`s.cancel_all()`、线程池的 `shutdown_now()`）不算失败。取消会中断任务的线程，在阻塞点生效：`sleep`、`await`、通道的 `receive`、尊重中断的 Java I/O。一个从不阻塞的循环会跑到头。所以 `cancel()` 之后 `is_done()` 马上就是 `true`，哪怕任务体还在跑、要到下一个阻塞点才停；作用域照样会等任务体结束。
 - 没有不属于作用域的 `spawn`：任务永远属于启动它的那个作用域，body 返回之后再启动任务会报 `Error`。
@@ -131,7 +131,7 @@ print(gate.await_within(1000))
 
 ## 为什么不是 async/await
 
-`async` 会给函数染色：`async` 函数只能在另一个 `async` 函数里 `await`，代码库从此分成两半。语言选择它，是因为运行时没有便宜的线程。JDK 21 起 JVM 有了虚拟线程，阻塞变得便宜，任务就只是"在别处运行的一个函数"。Sprig 和 Java、Go 一样走这条路：不加语法，不给函数染色，结构来自作用域而不是类型系统。
+普通函数就能启动任务，`await()` 也是普通方法。把耗时的调用交给 `spawn`，等到确实需要返回值时再调 `await()`。如果每启动一个任务就立刻等它结束，这些任务仍会按顺序执行。
 
 ## 还没有的
 

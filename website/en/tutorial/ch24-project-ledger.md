@@ -1,6 +1,6 @@
 # 24. Project: an expense tracker
 
-The last chapter teaches no new syntax. It puts the previous 23 chapters together into one complete little program: read a list of expenses, total them by category, and print the grand total. You will see why each part is written the way it is, plus two real compiler errors and one runtime error message.
+You'll put the previous 23 chapters to work in a program that reads a list of expenses, totals them by category and prints the grand total. You will see why each part is written the way it is, plus two real compiler errors and one runtime error message.
 
 In this chapter you will learn to:
 
@@ -268,7 +268,7 @@ func main() -> Unit throws Error:
 Changing only `path` is not enough: the original `main` would run `write_utf8` first, overwrite your file with the sample data, and then the `remove_file` in `finally` would delete it. When reading your own data, leave out `temp_file()`, `write_utf8` and `remove_file`; only a file the program created itself is the program's to delete.
 :::
 
-Previous chapter: [23. Tools and AI assistants](/en/tutorial/ch23-tooling).
+Next, [give your program a local web page](/en/tutorial/ch25-local-ui), or return to [tools and AI assistants](/en/tutorial/ch23-tooling).
 
 To go deeper into the Java boundary: [Appendix F. Java interop in depth](/en/tutorial/appendix-f-advanced-java).
 

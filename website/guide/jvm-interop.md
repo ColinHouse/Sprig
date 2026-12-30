@@ -99,7 +99,7 @@ Java 的 `List`、`Map` 不会自动变成 Sprig 的集合，Sprig 的集合也�
 
 Java 数组在 Sprig 里是一个整体，不能拆开用。你可以接收它、判空、原样传给另一个需要同类数组的 Java 方法，但不能在 Sprig 里创建、索引、修改或遍历它。Sprig 没有数组语法，这些写法在调用 javac 之前就会被拒绝，报 `SPR-SYNTAX-ERROR` 或 `SPR-TYPE-OPERAND`。重载匹配时，`byte[]`、`int[]`、`String[]`、`Object[]` 会被区分开，数组之间能否互相传递按 JVM 的实际规则判断。
 
-二进制数据最常见的形式是 `byte[]`，可以用 `sprig.runtime.jvm.HostBytes` 来转换：
+遇到 `byte[]`，先复制成不可变的 `Bytes`。下面把文本转成 UTF-8，经过一次 Java 数组往返，再按十六进制查看。
 
 <<< @/snippets/guide/jvm_bytes.spr
 
@@ -110,12 +110,13 @@ Java 数组在 Sprig 里是一个整体，不能拆开用。你可以接收它�
 
 | 方法 | 作用 |
 |---|---|
-| `HostBytes.utf8(text)` | 字符串转成 UTF-8 字节 |
-| `HostBytes.utf8String(bytes)` | UTF-8 字节转回字符串；不是合法的 UTF-8 时报运行时错误 |
-| `HostBytes.length(bytes)` | 字节数，返回 `Int` |
-| `HostBytes.hex(bytes)` | 转成小写的十六进制字符串 |
+| `bytes.from_utf8(text)` | 编成 UTF-8，返回 `Bytes` |
+| `bytes.to_utf8_or_null(data)` | 解码为文本，遇到非法 UTF-8 返回 `null` |
+| `data.length()` | 字节数，类型为 `Int` |
+| `data.byte_at(0)` | 第一个字节，取值范围为 0 到 255。先确认数据非空 |
+| `bytes.to_hex(data)` | 每个字节写成两位小写十六进制数 |
 
-转换都要你自己调用，Sprig 不会自动转换。
+`toJava()` 和 `fromJava` 都会复制。Java 代码改动它拿到的数组，原来的 `data` 仍然保持不变。
 
 ## 回调和变长参数
 

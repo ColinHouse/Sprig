@@ -25,7 +25,7 @@ sprig api java.time.LocalDate --json
 2. 写一个能说明问题的小程序，运行 `sprig check --json path/to/file.spr`。
 3. 出错时，读错误码、位置、期望的类型和实际的类型，以及修改提示。还不清楚的话，运行 `sprig explain <错误码> --json`。
 4. 想明白这个错误意味着什么，再动手改。编译器不会替你选择有损的转换，也不会因为你需要就放宽对 Java API 的限制。
-5. 运行 `sprig test --json`（前提是你的 SDK 支持这个命令），再跑相关的测试。给 Sprig 仓库贡献代码时，还要跑完整的贡献检查。最后自己看一遍改动，确认没有把生成的文件提交进去。
+5. 实际运行这个例子。如果在项目里，用 `sprig test --json` 查看测试结果。各测试文件互不依赖时，可以试试 `sprig test --jobs 4 --json`。给 Sprig 仓库贡献代码时，还要跑[贡献检查（英文）](/en/project/contributing)。提交前自己看一遍改动。
 
 JSON 里各个字段的含义见 [Agent 工具参考（英文）](/en/reference/tooling/agent-guide)，所有错误码见[错误码（英文）](/en/reference/tooling/diagnostic-codes)。
 
@@ -51,6 +51,16 @@ JSON 里各个字段的含义见 [Agent 工具参考（英文）](/en/reference/
 `expectedType` 和 `actualType` 说得很清楚：这里需要 `Int`，给的却是 `String`。接下来怎么改，取决于你本来想做什么：要么把值改成整数，要么把变量声明成 `String`。不要只是为了让编译通过，就随手加一个类型转换。
 
 入门教程里也有好几个故意写错的例子，比如[第 3 章](/tutorial/ch03-values)，它们都由文档检查实际验证过。给 Sprig 加新功能时也是这样：既要有能通过的程序，也要有应该被拒绝的程序，测试才能证明编译器真的会拒绝错误的写法。
+
+## 接受修改建议之后还要做什么
+
+把下面的代码保存为 `main.spr`，运行 `sprig check --json main.spr`。
+
+<<< @/snippets/guide/editor_missing_case.spr
+
+在 `diagnostics` 里找到 `SPR-MATCH-NONEXHAUSTIVE`。它的 `suggestedEdits` 会给出修改范围和要插入的代码。这里缺的是 `Status.Busy` 分支。先读一遍建议，再用[编辑器](/guide/editor)补上分支。
+
+现在运行 `sprig run main.spr`。代码已经能通过检查，但运行时会走到 `assert(false, "not handled: Status.Busy")`。你还需要决定忙碌时程序该做什么。如果想显示状态，就把断言换成 `print("busy")`，再跑一次，确认输出了 `busy`。让助手交付修改时，也可以让它把这次运行的输出一起给你。
 
 ## 用 AI 写 Sprig，效果怎么样
 

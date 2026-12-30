@@ -12,7 +12,7 @@ In this chapter you will learn:
 
 ## 14.1 Failure in the type: throws
 
-Some operations fail: text does not parse, a file is missing, the network is down. Sprig does not use hidden exceptions; it puts failure in the **signature**: `-> Int throws Error` reads "returns an `Int`, or fails with an `Error`".
+Numbers can fail to parse, files can go missing and connections can drop. You can declare these errors in the function **signature**. Read `-> Int throws Error` as “returns an `Int` or throws an `Error`.” Runtime failures such as an out-of-bounds index follow a different rule, covered later in this chapter.
 
 <<< @/snippets/book/ch09_errors.spr
 
@@ -112,7 +112,7 @@ SPR-CONFORM-TARGET [TYPE] main.spr:3:1: sprig.runtime.SprigError has no public o
 `code` is an `Int`, and the compiler finds no error constructor accepting it: `SPR-CONFORM-TARGET`. You do not need every word: the position points at the `conform` line, the message says no constructor matches, and the hint tells you to use fields whose types line up. Making it a `String` fixes it.
 :::
 
-### One handler for two errors (`main`)
+### One handler for two errors
 
 <<< @/snippets/book/ch14_multi_catch.spr
 

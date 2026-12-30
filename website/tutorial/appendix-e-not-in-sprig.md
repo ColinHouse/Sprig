@@ -22,7 +22,7 @@ Hello, Ada
 
 ## E.2 async/await 和 Promise
 
-没有 `async`、`await`、`Promise`，也没有"染色函数"：函数要么是普通函数，要么不存在。
+把要并发执行的工作传给 `concurrent.spawn`，再用 `task.await()` 取结果。`await` 在这里是方法名，调用它的函数不需要标 `async`。
 
 替代写法是标准库的 `@std/concurrent`：`spawn` 把普通函数放到 JDK 的虚拟线程上跑，`scope` 负责等所有任务结束。阻塞的 Java 调用（HTTP、JDBC、socket）原样放进任务即可，不需要改写。
 
@@ -151,7 +151,7 @@ SPR-MATCH-UNKNOWN-CASE [TYPE] main.spr:11:14: Match case must be written as Type
 
 ## E.10 数组、varargs 和 Java 函数式接口
 
-- **Sprig 源码里没有数组**。日常用 `List[T]`；需要给 Java 传数组时，Java 数组作为不透明值通过（`byte[]` 有 `HostBytes` 辅助），或者用 `@std/jvm` 的适配器。数组的细节见[附录 F](/tutorial/appendix-f-advanced-java)。
+- **Sprig 没有数组语法。** 一般用 `List[T]`，二进制数据用 `Bytes`。Java 的 `byte[]` 可以用 `Bytes.fromJava(array)` 复制进来，用 `data.toJava()` 复制回去。其他数组可直接传给兼容的 Java 方法。见[第 21 章](/tutorial/ch21-java)。
 - **Sprig 不能声明 varargs**（`func f(xs: Int...)` 不存在），但调用 Java 的 varargs 可以：末尾参数会打包成数组，也可以显式传一个数组。
 - **Java 函数式接口最多支持八个参数**；遇到超过八个参数或类型变量的 varargs（`T...`），要走具名包装或换一个 Java API。
 
@@ -161,13 +161,16 @@ SPR-MATCH-UNKNOWN-CASE [TYPE] main.spr:11:14: Match case must be written as Type
 
 替代写法：想清楚类型参数应该写哪一个；需要转换时写显式的转换函数（第 16 章）。
 
-## E.12 从期望类型推断
+## E.12 根据后面的用法倒推类型
 
-类型参数只从**调用的实参**推断，绝不从"你希望它是什么"（赋值目标、返回值、字段类型）推断。
+<<< @/snippets/book/ch16_expected.spr
 
-- `let box = Box(value=41)` 可以：`41` 说了 `T` 是 `Int`。
-- `let xs: List[Int] = []` 必须写出类型：空的 `[]` 什么都不说。
-- `identity(1)` 从实参推断；说不清时写全 `identity[Int](value=1)`。
+```text
+null
+null
+```
+
+空列表里没有元素，光看 `[]` 猜不出元素类型。第一行调用从左边的 `Int?` 补出 `Int`，第二次直接写 `[Int]`。去掉两处提示，`let first = lists.first([])` 就会报错。后面再写 `print(first)` 也补不上。见[第 16 章](/tutorial/ch16-generics-contracts)。
 
 ## E.13 中央注册表
 

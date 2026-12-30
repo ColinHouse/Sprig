@@ -1,0 +1,8 @@
+class Parcel:
+    let id: Int
+    priv let route: String
+
+let a = Parcel(id=7, route="back")
+let b = Parcel(id=7, route="back")
+print(a)
+print(a == b)

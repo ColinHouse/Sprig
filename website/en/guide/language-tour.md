@@ -49,7 +49,15 @@ Blocks are defined by indentation, as in Python:
 - You create objects with field names: `Hero(name="Ada", health=80)`. Missing, misspelled or repeated fields are compile errors.
 - Inside a method, a field's bare name refers to the current object's field; there's no prefix.
 - Parameters and local variables can't have the same name as a field.
-- `==` on two objects asks whether they're the same object. Two `Point(x=1, y=2)` objects are not `==`, even though every field matches: change one and the other stays as it was. To compare contents, compare the fields you mean (`a.id == b.id`), or use a variant.
+- Ordinary classes compare by identity. To make two points with the same coordinates equal, write `conform Position to Data`. Calling `.with(x=4)` copies the point and replaces one field. The original stays put.
+
+<<< @/snippets/book/ch06_data.spr
+
+```text
+true
+3
+5
+```
 
 ## enum, variant and match
 
@@ -83,7 +91,7 @@ Exhaustive matching pays off when code changes. Add a case to a variant, and eve
 - A list declared with `let` and no type is a `MutableList`. It can be passed where a `List` is expected: the function sees the same list read-only, so a later `append` through the mutable name is visible to it, and `toList()` takes a snapshot when you need one. A `List` never becomes a `MutableList` without `toMutableList()`.
 - Looking up a key in a `Map` gives you a nullable value: `null` when the key isn't there.
 - Indexing, `in`, `get`, `set`, `append`, `sort` and the lambda-taking methods `map`, `filter` and `forEach` all work.
-- Floating-point numbers can't be `Map` keys, because `NaN` and signed zero don't behave consistently under equality and hashing.
+- A `Map` key cannot contain a `Float` or `Float32` compared by value. This rules out `List[Float]` too. Try the [coordinates example in Chapter 9](/en/tutorial/ch09-maps-sets).
 
 To sort by a field, group, total things up or search, use `@std/lists` from the standard library (new in v0.6.0-beta.1):
 
@@ -133,7 +141,7 @@ port must be a number: eighty
 
 - `or_else` returns the value, or the fallback you give it when the value is `null`.
 - `require` returns the value, or throws an `Error` with your message when the value is `null`.
-- Neither needs a type in brackets: like any generic call, it takes the type from the value you pass. (That's newer than v0.7.1-beta.1, where you write `nulls.or_else[Int](...)`.)
+- You can leave out the brackets here because the arguments supply the types.
 
 ## Errors
 
@@ -151,7 +159,7 @@ port must be a number: eighty
 
 <<< @/snippets/generics.spr
 
-Your own classes, variants and functions can go inside a `generic T:` (or `generic K, V:`) block. A call works out the type arguments from its arguments, so `Box(value=42)` is a `Box[Int]` (newer than v0.7.1-beta.1, which needs `Box[Int](value=42)`). When the arguments can't say, as with an empty list, you write them yourself: `lists.first[String]([])`. Generics have no variance. To compare values of a type parameter with `==`, start the function with `requires T: Equatable`; to order them with `<`, use `requires T: Comparable`. The [generics guide](/en/guide/generics) has the details.
+A `generic T:` or `generic K, V:` block can contain classes, variants and functions. `Box(value=42)` infers `Box[Int]` from its argument. Try `let first: Int? = lists.first([])` with an empty list. The expected result supplies the missing `Int`. You can also write `lists.first[Int]([])`. To compare two values of type `T`, use `requires T: Equatable` for equality or `requires T: Comparable` for ordering. See [Generics](/en/guide/generics).
 
 ## Lambdas
 
@@ -159,7 +167,7 @@ Your own classes, variants and functions can go inside a `generic T:` (or `gener
 
 - A lambda is an expression: `fn(x: Int) => x * 2`.
 - It takes 0 to 8 parameters and its body is a single expression. It may call a function that throws `Error`; its type then says so (see Function types below).
-- A lambda can't capture a `var` local; that's rejected with `SPR-TYPE-CAPTURE`. Copy the value into a `let` first.
+- A lambda cannot capture a mutable local. Copy it to a `let` first. For a callback that needs several lines, declare a [local function](/en/tutorial/ch15-functions-as-values) and pass its name.
 - A named function, module function or method without the call parentheses is a function value: `items.map(shout)`, `lists.sum`, `counter.bump`. Its type is the forwarding lambda's, throws clause included. A method reference evaluates its receiver once, when the value is created. A generic function writes its type arguments: `identity[Int]`. `print` is a value only where a `fn(T) -> Unit` is expected, such as `items.forEach(print)`. Java and built-in methods still take a lambda. Function values are not compared with `==`.
 
 <<< @/snippets/function_references.spr
@@ -215,7 +223,7 @@ $[1].id: expected integer, found string
 <<< @/snippets/modules/math_module.spr
 
 - `import "./file.spr" as alias` imports another Sprig file.
-- Imports go at the top of the file, before any declaration or statement.
+- Put imports before declarations and statements. Mark internal declarations with `priv`. For example, `priv var count = 0` keeps `count` in this file.
 - Each module is initialized once. Two modules importing each other (an import cycle) is rejected with `SPR-NAME-IMPORT-CYCLE`.
 - Java classes are imported the same way, with the full class name: `import java.time.LocalDate as LocalDate`.
 - The standard library starts with `@std`, as in `import "@std/json.spr" as json`.
@@ -245,7 +253,7 @@ The all-caps cases of sprig-cli's `OptionKind.FLAG` and sprig-web's `Method.GET`
 
 None of these exist yet:
 
-- inferring type arguments from the expected type, and variance
+- variance for generic types and type inference from later statements
 - inheritance (open polymorphism is a contract class, see [Classes](#classes))
 - tuples and destructuring
 - string interpolation: `"${name}"` is just text. Join with `+` instead: it accepts any value on either side, so `"count " + count` works without `toString()`, and the value appears as `print` would show it. `null`, a value that may be `null` (such as an `Int?`) and a `Unit` result are rejected. A chain evaluates from the left, so `1 + 2 + " items"` is `3 items`.

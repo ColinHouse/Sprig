@@ -70,6 +70,25 @@ def main():
         code, output = run(good)
         check("explicit-roles-pass", code == 0 and "2 passed, 0 failed" in output and "pass build " in output, output)
 
+        # The CLI resolves @imports from the working project, even with an absolute input path.
+        dep = base / "helper"
+        (dep / "src").mkdir(parents=True)
+        (dep / "sprig.toml").write_text('[project]\nname="helper"\nsource="src"\nexports=["value.spr"]\n')
+        (dep / "src/value.spr").write_text('func value() -> Int:\n    return 7\n')
+        project = base / "project docs"
+        inventory(project, executable=("a.spr", "example/src/show.spr"),
+                  import_only=("mod.spr", "example/src/main.spr"), files={
+            "example/sprig.toml": '[project]\nname="demo"\nsource="src"\nentry="src/main.spr"\n'
+                                  '[[dependency]]\nname="helper"\npath="../../helper"\n',
+            "example/src/main.spr": 'import "@helper/value.spr" as lib\nprint(lib.value())\n',
+            "example/src/show.spr": 'import "@helper/value.spr" as lib\nprint(lib.value() + 1)\n',
+            "example/src/show.out": "8\n",
+        })
+        subprocess.run([SPRIG, "resolve", "--offline"], cwd=project / "example", capture_output=True,
+                       text=True, check=True, timeout=60)
+        code, output = run(project)
+        check("project-roles-use-their-own-manifest", code == 0 and "4 passed, 0 failed" in output, output)
+
         parallel = base / "parallel"
         inventory(parallel, executable=("b.spr", "a.spr"), files={
             "b.spr": "print(2)\n", "b.out": "3\n",

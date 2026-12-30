@@ -78,14 +78,14 @@ let cooldown_ticks = 20
 
 every function and method of the mod reads `20`, just as under `sprig test`.
 
-- **Make the first call from the mod's initializer**, as the template does. The top-level statements have then finished before the game's other threads call the mod; while they're still running, a call from another thread doesn't wait for them.
+- **Make the first call from the mod initializer**, as the template does. This ties any startup error to that entry point. Other Java threads that enter the module during startup wait for it to finish.
 - **If a top-level statement throws, the call that started it is what fails**, and Fabric reports it for that entry point. The statements don't run a second time.
 - **Read top-level variables through a Sprig function**, not as a Java field such as `$M_main.cooldown_ticks`: reading a field doesn't run the statements.
 
 [Gradle integration](/en/guide/gradle#calling-from-java) has the full details.
 
-::: tip This describes the `main` branch
-With SDK v0.9.0-beta.1 and earlier, the top-level statements don't run when a Java entry point calls a function directly, and top-level variables are `null` or `0`. With one of those versions, call `$M_main.$init()` once in the entry point first (it declares `throws Exception`).
+::: tip Upgrading an older SDK
+On v0.10.0-beta.1, finish the first call before starting other callers. On v0.9.0-beta.1 and earlier, call `$M_main.$init()` once from Java before calling the module functions. It declares `throws Exception`.
 :::
 
 ## Tested versions

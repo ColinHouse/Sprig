@@ -30,13 +30,27 @@ DEFAULT_SNIPPETS = ROOT / "website" / "snippets"
 EXECUTABLE, IMPORT_ONLY, COMPILE_FAIL = "executable", "import-only", "compile-fail"
 
 
-def run_sprig(*args: str) -> subprocess.CompletedProcess:
+def run_sprig(*args: str, cwd: Path = ROOT) -> subprocess.CompletedProcess:
     return subprocess.run(
-        [str(SPRIG), *args], capture_output=True, text=True, cwd=ROOT
+        [str(SPRIG), *args], capture_output=True, text=True, cwd=cwd
     )
 
 
-def run_all(jobs, commands):
+def run_all(jobs, commands, projects):
+    """Use each example's own dependencies. Keep the results in manifest order."""
+    # Commands take an absolute source path first. A compiler batch shares one
+    # working directory, so only standalone snippets belong in the root batch.
+    roots = [next((p for p in Path(args[1]).parents if p in projects), None) for _, args in commands]
+    standalone = [cmd for cmd, root in zip(commands, roots) if root is None]
+    results = run_standalone(jobs, standalone)
+    for (label, args), root in zip(commands, roots):
+        if root is None:
+            yield next(results)
+        else:
+            yield label, run_sprig(*args, "--offline", cwd=root)
+
+
+def run_standalone(jobs, commands):
     """Batch the compiler only. Each executed program still has its own JVM."""
     if len(commands) < 4:
         with ThreadPoolExecutor(max_workers=jobs) as pool:
@@ -104,6 +118,7 @@ def main() -> int:
         print(f"FAIL manifest {manifest_path}: {error}", file=sys.stderr)
         return 2
 
+    projects = {path.parent for path in snippets_root.rglob("sprig.toml")}
     actual = {path.relative_to(snippets_root).as_posix(): path
               for path in snippets_root.rglob("*.spr")}
     failures: list[str] = []
@@ -123,7 +138,7 @@ def main() -> int:
             failures.append(f"missing oracle: {relative} (executable snippet)")
             continue
         commands.append(((relative, expected_path), ("run", str(snippet))))
-    for (relative, expected_path), proc in run_all(args.jobs, commands):
+    for (relative, expected_path), proc in run_all(args.jobs, commands, projects):
         actual_output = proc.stdout
         expected_output = expected_path.read_text(encoding="utf-8")
         if proc.returncode == 0 and actual_output == expected_output:
@@ -150,7 +165,7 @@ def main() -> int:
                 failures.append(f"import-only snippet has an oracle: {relative}")
                 continue
             commands.append((relative, ("build", str(snippet), "-d", str(Path(work) / str(len(commands))))))
-        for relative, proc in run_all(args.jobs, commands):
+        for relative, proc in run_all(args.jobs, commands, projects):
             if proc.returncode == 0:
                 passed += 1
                 print(f"pass build {relative} (import-only)")
@@ -180,8 +195,8 @@ def main() -> int:
             failures.append(f"invalid diagnostic oracle: {display(expected_path)} ({error})")
             continue
 
-        commands.append(((relative, expected_codes), ("check", "--json", str(snippet))))
-    for (relative, expected_codes), proc in run_all(args.jobs, commands):
+        commands.append(((relative, expected_codes), ("check", str(snippet), "--json")))
+    for (relative, expected_codes), proc in run_all(args.jobs, commands, projects):
         if proc.returncode == 0:
             failures.append(f"expected compilation failure: {relative}")
             continue

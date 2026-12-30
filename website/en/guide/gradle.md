@@ -96,7 +96,7 @@ Three things to keep in mind:
 - **Other Java callers wait for startup.** When two threads call a module for the first time, one runs the top-level statements. The other waits for success or gets a `SprigInitializationError` with the original cause. Sprig tasks you start there can call back into the module. Avoid waiting there for an unrelated Java thread that calls back into it. Each would be waiting for the other.
 - **Don't read a top-level variable's field from Java**, such as `$M_store.names`. Reading a field doesn't run the statements, so before the first call it's still `null`. Read it through a function.
 
-::: tip This describes the `main` branch
+::: tip Upgrading an older SDK
 On v0.10.0-beta.1 finish the first call before other threads enter. On v0.9.0-beta.1 and earlier, call the generated module's `$init()` yourself before calling its functions from Java.
 :::
 

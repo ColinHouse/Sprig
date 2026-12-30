@@ -1,76 +1,68 @@
-# Release validation — Sprig v0.10.0-beta.1
+# Release validation — Sprig v0.11.0-beta.1
 
-This is the validation authority for the published `v0.10.0-beta.1` snapshot.
-Published experimental Beta: compiler **0.10.0-beta.1**, language version
-**0.8-dev**, separate JDK **21+**, Apache-2.0. Linux and macOS are
-release-supported; Windows remains an experimental, non-blocking preview.
-This is not a production-stability or frozen-language promise. It is a new
-MINOR under the [release and versioning policy](release-policy.md): the status
-of a sprig-http response changed its type, and sprig-web refuses a request
-body over 1 MiB unless the application sets another limit.
+This is the validation authority for the published `v0.11.0-beta.1` snapshot.
+The SDK contains compiler **0.11.0-beta.1** for language **0.8-dev**. Use
+`language = "0.8"` in projects. You need a separate JDK 21 or newer.
+Linux and macOS are supported. Windows remains an experimental preview.
 
-## Published artifact
+This experimental Beta follows the [versioning policy](release-policy.md).
+It adds reserved names and tightens the checks on structural collection
+keys. Read the [upgrade notes](v0.11.0-beta.1.md#code-that-can-need-a-change)
+before updating an existing project.
 
-- [GitHub prerelease](https://github.com/ColinHouse/Sprig/releases/tag/v0.10.0-beta.1),
-  published **2026-12-08 15:31:44 UTC**.
-- Tag `v0.10.0-beta.1` targets `4f69a5d267a2a7a83b7e38b378d5ef57cb7c91b7`,
-  the merge commit of #303. The published tag has not been moved.
-- ZIP: [`sprig-v0.10.0-beta.1-jdk.zip`](https://github.com/ColinHouse/Sprig/releases/download/v0.10.0-beta.1/sprig-v0.10.0-beta.1-jdk.zip),
-  **7,015,375 bytes**.
-- SHA-256: `b0c0213f5a2903ff24d5686acaa00b6a3ab2e549559c5edd8c675f97b19fc187`.
-  A fresh download matched both the GitHub asset digest and the published
-  [`.sha256` file](https://github.com/ColinHouse/Sprig/releases/download/v0.10.0-beta.1/sprig-v0.10.0-beta.1-jdk.zip.sha256).
-- Release workflow [run 48088486531](https://github.com/ColinHouse/Sprig/actions/runs/48088486531)
-  completed successfully on the tagged commit.
+## Published SDK
 
-## Verification evidence
+- GitHub published [the prerelease](https://github.com/ColinHouse/Sprig/releases/tag/v0.11.0-beta.1) on **2026-12-30 16:55:41 UTC**.
+- Tag `v0.11.0-beta.1` points to `05f8ac8532abc6abc3ede22b1a1793efbfa09746`, the squash merge of
+  [#310](https://github.com/ColinHouse/Sprig/pull/310).
+- The [SDK archive](https://github.com/ColinHouse/Sprig/releases/download/v0.11.0-beta.1/sprig-v0.11.0-beta.1-jdk.zip) is **7,234,807 bytes**.
+  Its SHA-256 is `ad3a10364a4fd4d9274a8a2c3f93ae73ad928ce390142f6d08ac44ad441c2099`. The downloaded ZIP matched both
+  [the published checksum](https://github.com/ColinHouse/Sprig/releases/download/v0.11.0-beta.1/sprig-v0.11.0-beta.1-jdk.zip.sha256) and GitHub’s asset digest.
+- [Release workflow 52793922527](https://github.com/ColinHouse/Sprig/actions/runs/52793922527)
+  built the tagged source, ran the test suite and checked the same downloaded
+  archive on Linux and macOS with JDK 21 and 26 before publication.
 
-| Evidence | Result |
+## What was exercised
+
+| Stage | Evidence |
 |---|---|
-| Before the tag | The preparation commit passed `./scripts/verify.sh`, the SDK archive check and the Loom build of the Fabric starter (#303). In a clean checkout of the merge commit, the build reported `releaseStatus` `prerelease; v0.10.0-beta.1`, and `SPRIG_PACKAGE_VERSION=v0.10.0-beta.1 python3 scripts/package-alpha.py` followed by `python3 scripts/check-sdk-archive.py --archive` passed. |
-| Tagged-source packaging | The release workflow's `package` job completed successfully. See the workflow run for its individual build, test and archive steps. |
-| Downloaded ZIP smoke matrix | All four release jobs passed: Ubuntu and macOS, each with JDK 21 and JDK 26. These jobs test the downloaded SDK, not only the source checkout. |
-| Publication | The release job passed; the public prerelease contains the ZIP and its checksum asset. |
-| Local onboarding, 2026-12-08 | A fresh official ZIP was downloaded, its SHA-256 verified, and extracted in a temporary directory on macOS with JDK 26.0.1. `sprig version` printed `sprig-compiler 0.10.0-beta.1`; `sprig doctor --json` reported `jdkMinimum: 21` and `javacAvailable: true`. `sprig init hello`, `sprig resolve` and `sprig run` each exited 0; the program printed `Hello, Sprig!`. |
-| Installed identity | The same extracted SDK's `sprig capabilities --json` reported compiler `0.10.0-beta.1`, language `0.8-dev` and `releaseStatus` `prerelease; v0.10.0-beta.1`. |
-| The equality fix | With the same extracted SDK, a program that compares `xs[0] == ys[0]` for two lists that each hold `1000` printed `true`, and `xs[order[i]]` compiled and ran. v0.9.0-beta.1 prints `false` for the first and stops with an internal compiler error on the second. |
-| Managed upgrade, 2026-12-08 | In an isolated home directory on the same machine, `install-sprig.sh --version v0.9.0-beta.1` installed the previous release. `sprig upgrade --check` reported v0.10.0-beta.1; `sprig upgrade` switched to it and kept v0.9.0-beta.1; `sprig version` then printed `sprig-compiler 0.10.0-beta.1`. |
+| Preparation | On macOS arm64 with JDK 26, the local suite ran once. Of 231 gates and cases, one failed on the help entry for `bytes`. After correcting it the affected suite passed all 235 checks. The grammar, executed documentation, editor package, SDK archive and Fabric starter checks passed separately. |
+| Pull request | The required Linux and macOS jobs with JDK 21 and 26 and the documentation job passed on the final revision. The merged tree matched the reviewed revision. |
+| Windows preview | The separate [tag run](https://github.com/ColinHouse/Sprig/actions/runs/52793922920) reported 225 passes and 6 failures on both JDKs. The failures were in visibility, language server edits, diagnostic edits, shell completions, the debugger and process options. Windows was outside the release matrix. |
+| Tag preflight | A clean checkout reported `prerelease; v0.11.0-beta.1`. Packaging with `SPRIG_PACKAGE_VERSION=v0.11.0-beta.1` and checking that ZIP with `scripts/check-sdk-archive.py --archive` passed. |
+| Download | In an isolated home on macOS, `sprig doctor --json` found javac. The installed compiler reported `0.11.0-beta.1` and `prerelease; v0.11.0-beta.1`. Running `init`, `resolve` and `run` in a new project printed `Hello, Sprig!`. |
+| Examples | The `Data` copy example in the release notes printed `false` then `true`. The bundled Gateboard project resolved and checked offline. |
+| Upgrade | In a second isolated home, `sprig upgrade --check` found the new release from `v0.10.0-beta.1`. After `sprig upgrade`, the launcher reported `0.11.0-beta.1` and the previous SDK was still installed. A project made with the old version ran offline without changes to its manifest or lock. |
 
-The local checks did not run Windows or manually exercise every editor
-command. Those results are not inferred from them.
+## Using the published release
 
-## Scope and limits
+These checks used a fresh copy of the published SDK and the current tutorial
+sources after the release, including examples added after the tag.
 
-The SDK includes the tutorial's 0.8 syntax and standard modules, Java
-interoperability, the language server, project/dependency tools, Gradle/JVM
-integration and the Fabric starter. See the [release notes](v0.10.0-beta.1.md)
-for the fixes, the additions, the incompatible changes and library limits;
-query an installed SDK with `sprig capabilities --json` for its actual surface.
+- The isolated tutorial run passed all 543 entries. It ran 387 programs
+  and compared their output, built 38 import-only modules, and matched
+  expected diagnostic codes in 118 compile-fail examples.
+- Checks of the two translations covered the project chapters, 16 CLI
+  commands, a local bundle, and the Gateboard walkthrough. The tally page
+  accepted one submission, rejected a stale one and isolated a second session.
+- A fresh project installed `cli`, `csv`, `http`, `json-codec`, `sqlite` and
+  `web` from the public index. Each resolved to the tagged commit above.
+  The project ran offline after installation. Re-adding `cli` in an older
+  project enabled `cli.completion`.
+- The event-stream client stopped after one event when requested. The
+  SQLite example stored and read back the bytes `00ff`.
 
-Loom built the Fabric starter with this compiler before the tag (#303). No
-Minecraft client was started for this release; that check needs Minecraft and
-is not part of the release workflow.
+For tests that use Java generics, use default serial execution with this
+archive. A parallel run can lose a generic argument and report a false
+`SPR-TYPE-RETURN`. The [fix on main](https://github.com/ColinHouse/Sprig/pull/312) and `ui.test_session`
+came after publication.
 
-Four issues list defects that this release does not fix:
-[#294](https://github.com/ColinHouse/Sprig/issues/294),
-[#295](https://github.com/ColinHouse/Sprig/issues/295),
-[#296](https://github.com/ColinHouse/Sprig/issues/296) and
-[#297](https://github.com/ColinHouse/Sprig/issues/297). Each has a table of
-which of its items are fixed in this release and which are open.
+## Scope
 
-The [VS Code extension](https://marketplace.visualstudio.com/items?itemName=ColinHouse.sprig-language)
-is published separately as `ColinHouse.sprig-language`; its version is
-**0.3.1**, independent of the SDK and language versions, and this release
-did not publish a new one. The SDK ZIP does not install the extension or a JDK.
+The Fabric check built the starter with Loom. It did not start Minecraft.
+The SDK does not include a JDK or install the [VS Code extension](https://marketplace.visualstudio.com/items?itemName=ColinHouse.sprig-language).
+Version 0.3.1 of that extension has a separate publication process.
+For interoperability, concurrency and tooling limits see [known limitations](../language/known-limitations.md).
 
-Windows remains experimental. Java interoperability is bounded, the compiler
-is not self-hosted, and type checking does not prove numerical stability or
-application correctness. See [known limitations](../language/known-limitations.md).
-
-## Previous releases
-
-The preceding published SDK's evidence is preserved unchanged in
-[validation-v0.9.0-beta.1.md](validation-v0.9.0-beta.1.md); its release notes
-are [v0.9.0-beta.1.md](v0.9.0-beta.1.md). Earlier evidence remains in
-[validation-v0.8.0-beta.1.md](validation-v0.8.0-beta.1.md) and
-[validation-v0.7.1-beta.1.md](validation-v0.7.1-beta.1.md).
+The preceding release has its own [validation record](validation-v0.10.0-beta.1.md)
+and [release notes](v0.10.0-beta.1.md).

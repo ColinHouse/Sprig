@@ -11,8 +11,9 @@ name = "sqlite"
 path = "../../libraries/sprig-sqlite"
 ```
 
-On `main` you can omit the parameter list for SQL with no placeholders,
-on both `Database` and `Transaction`. With the published SDK, pass `[]`.
+In your own project you can also run `sprig add sqlite`. In v0.11.0-beta.1,
+omit the parameter list when the SQL has no placeholders. This works on
+both `Database` and `Transaction`.
 
 ```sprig
 import "@sqlite/sqlite.spr" as sqlite

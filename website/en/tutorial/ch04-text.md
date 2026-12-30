@@ -72,7 +72,7 @@ SPR-LEX-STRING [LEX] main.spr:1:10: Unknown escape '\'' in a string literal
   hint: A single quote needs no backslash in a string: write it alone. A string has the escapes \" \\ \n \r \t and \u{...} (a code point in hexadecimal).
 ```
 
-### Text blocks (`main`)
+### Text blocks
 
 <<< @/snippets/book/ch04_text_block.spr
 
@@ -85,7 +85,7 @@ SPR-LEX-STRING [LEX] main.spr:1:10: Unknown escape '\'' in a string literal
 Start with `"""` and press Enter. The common indentation disappears, so
 `Welcome` keeps two spaces. You can use quotes inside the block. Put the
 closing `"""` on the next line to keep a final newline. Type `\t` for a
-tab. On the published SDK, join single-line strings with `\n`.
+tab. Use `\n` for a line break inside a single-line string.
 
 ## 4.3 Joining text, and its trap
 
@@ -259,7 +259,7 @@ It lists every function with its signature and a sentence of documentation. No r
 
 - A string is Unicode text between double quotes; `+` joins when either side is a string, turning the other value into text automatically.
 - Joining runs left to right: `1 + 2 + " then " + 1 + 2` is `3 then 12`; there is no string interpolation.
-- Escapes are `\n`, `\t`, `\"`, `\\`, and `\u{...}` for a character by its code point. On `main`, `"""` opens a text block.
+- Escapes are `\n`, `\t`, `\"`, `\\`, and `\u{...}` for a character by its code point. `"""` opens a text block.
 - Common methods: `length`, `isEmpty`, `charAt`, `codeAt`, `substring` (end excluded), `indexOf`, `lastIndexOf`, `contains`, `startsWith`, `endsWith`, `toUpperCase`, `toLowerCase`, `trim`, `split`, `replace`, `repeat`, `toString`.
 - Static forms: `String.join(list, sep)` and `String.fromCode(code)`.
 - Length and indexing count Unicode code points; a "character" is a one-code-point `String`, and there is no `Char` type.

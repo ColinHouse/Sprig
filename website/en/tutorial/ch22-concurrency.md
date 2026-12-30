@@ -15,7 +15,7 @@ In this chapter you will learn to:
 
 **Why.** By default every line you write runs in order: the next line starts when the previous one finishes. A **thread** is another line of execution, so two threads make progress at the same time. When a task is stuck waiting (the term is **blocking**, for instance waiting on a network reply), the operating system can park it and let other threads use the CPU.
 
-Since JDK 21, Java has **virtual threads**: starting ten thousand blocking tasks costs about what ten cost. That is why Sprig does not invent `async`/`await` syntax; it gives you "run a function value on another thread", packaged in the bundled `@std/concurrent` module.
+JDK 21 introduced **virtual threads**. Sprig’s `@std/concurrent` can run a function on a virtual thread, so several tasks can wait for network requests or files at once. Each task still uses memory. Use the pool later in this chapter to limit concurrency.
 
 Two waits at the same time:
 
@@ -25,7 +25,7 @@ Two waits at the same time:
 tick tack
 ```
 
-- `nap("tick")` and `nap("tack")` each wait 10 milliseconds. Both tasks are started before either is awaited, so the two waits overlap: the total is not 20 milliseconds.
+- `nap("tick")` and `nap("tack")` each wait 10 milliseconds. Both tasks start before the first `await()`, so the waits can overlap. The elapsed time also depends on scheduling.
 - `first.await()` and `second.await()` fetch the results in source order, so the joined text is always `tick tack`; whichever task finishes first does not matter.
 
 ## 22.2 A scope owns its tasks
@@ -40,9 +40,20 @@ tick tack
 ```
 
 - `concurrent.scope(count_two)` creates a fresh scope `s`, hands it to `count_two`, and returns whatever it returns. `count_two` is a named function passed by reference (chapter 15's function references).
-- `concurrent.spawn(s, fn() => word_count("..."))` starts a task and returns a `Task[Int]`. A task body is a function value with a result and no thrown errors.
+- `concurrent.spawn(s, fn() => word_count("..."))` starts a task and returns a `Task[Int]`. The task function takes no arguments, declares no `throws` and returns a non-nullable result.
 - `await()` waits for that task's result. The scope guarantees: when `scope` returns, every task started inside it has ended.
-- Line 4, `concurrent.parallel_map(...)`, is the everyday shortcut: one task per element, results in element order once all have ended.
+- `concurrent.parallel_map(...)` starts a task for each element and returns results in input order.
+
+What if a user lookup comes back empty? A task can’t return `String?`. Use a `variant` from chapter 12 to represent both outcomes, so every input has a result.
+
+<<< @/snippets/book/ch22_lookup.spr
+
+```text
+Mira
+unknown
+```
+
+The small map illustrates the result type. In an application, `lookup` could perform a slow query.
 
 ## 22.3 Channels: passing values between tasks
 
@@ -139,12 +150,12 @@ caught: channel is closed
 
 ## 22.7 Why there is no async/await
 
-In other languages `async` colors a function: an `async` function can only be awaited inside another `async` function, splitting a codebase in two. Those languages did that because their threads were expensive. Once JVM virtual threads make blocking cheap, a task is just "an ordinary function running on another thread": no new syntax, no function colors. The structure comes from scopes.
+You’ve already written an ordinary function that waits for results. `both` submits two tasks and calls `await()` on each. Its caller handles the return value and any `Error`. The scope waits for every task it started before it exits.
 
 What does not exist yet: a `Task` has no `then`, so composition goes through `await_all`, channels and plain functions; a scope has no timeout budget of its own.
 
 ::: tip Coming from another language?
-From JavaScript or Python: there is no event loop and no `await` keyword. `spawn` starts something like a coroutine and `await()` waits for it; the difference is that a Sprig task really runs on a thread, so blocking Java calls (JDBC, HTTP, files) work unchanged inside one.
+If you know JavaScript or Python, think of `spawn` as submitting a task. The `await()` method blocks the calling thread. Inside a task you can use ordinary blocking JDBC or HTTP calls.
 :::
 
 ## Summary

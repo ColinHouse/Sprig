@@ -1,0 +1,5 @@
+import "@std/lists.spr" as lists
+
+let first: Int? = lists.first([])
+print(first)
+print(lists.first[Int]([]))

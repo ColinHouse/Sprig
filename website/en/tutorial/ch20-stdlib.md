@@ -151,21 +151,57 @@ The fix is the one from chapter 13: check for `null` first, or use `nulls.or_els
 
 :::
 
-### Start with samples
+### Generate code from samples
+
+Does the second parcel have a label? Start with two samples. Run these commands in a macOS or Linux terminal in a directory that has no `parcels` subdirectory yet.
 
 ```sh
-sprig from-json first.json second.json --name Repo --out src/repo.spr
+sprig init parcels
+cd parcels
+sprig resolve --offline
+printf '%s\n' '{"id":7,"label":"tea"}' > a.json
+printf '%s\n' '{"id":8}' > b.json
+sprig from-json a.json b.json --name Parcel --out src/parcel.spr
+sprig check src/parcel.spr
 ```
 
-If you have two JSON objects, this command writes the classes and the functions
-`decode_repo` and `encode_repo`. Read the file and adjust it to your API.
-A field that's missing or null in one sample becomes nullable. For an empty
-array the command reports the path and leaves the item type as `json.Value`.
-You can keep a string of digits exact with `codec.as_number_text`.
+Open `src/parcel.spr`. The generated `Parcel` class has a nullable `label: String?` and a second field called `label_present: Bool`. Why both? Save the next program as `show.spr` next to `parcel.spr`.
 
-Already have the classes? Run `sprig codec src/models.spr --out src/models_json.spr`.
-The generated reader rejects unknown fields and keeps the path on errors.
-For a one-field response you can simply write `codec.single("error", codec.text(message))`.
+```sprig
+import "./parcel.spr" as parcel
+import "@std/json.spr" as json
+import "@std/json_codec.spr" as codec
+
+for text in ["{\"id\":8}", "{\"id\":8,\"label\":null}"]:
+    let value = parcel.decode_parcel(codec.root(json.parse(text)))
+    print(value.label_present)
+    print(json.stringify(parcel.encode_parcel(value)))
+```
+
+Run `sprig run src/show.spr` from the project root.
+
+```text
+false
+{"id":8}
+true
+{"id":8,"label":null}
+```
+
+Both labels read back as `null`. The first object omitted the key, so the writer leaves it out. The second supplied an explicit `null` and gets it back. This matters when an update can mean either “leave the label alone” or “clear the label.”
+
+`from-json` infers types from your samples. When an empty array or another ambiguous value leaves a type open, the command reports the path and keeps `json.Value`. Review the file against your API. Use `codec.as_number_text` when you need the exact spelling of a number.
+
+### Start with an existing class
+
+Try `sprig codec` in the same project. Give it a concrete class with public `let` fields and it writes the reader and writer to a separate file.
+
+```sh
+printf '%s\n' 'class Price(item: String, cents: Int)' > src/price.spr
+sprig codec src/price.spr --out src/price_json.spr
+sprig check src/price_json.spr
+```
+
+`decode_price` rejects unknown fields and reports the field path. For a one-field response, you can simply write `codec.single("error", codec.text(message))`.
 
 ## 20.3 Dates and time: @std/dates and @std/time
 

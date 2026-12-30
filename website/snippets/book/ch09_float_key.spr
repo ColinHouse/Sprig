@@ -1,0 +1,2 @@
+let stops: Map[List[Float], String] = {}
+print(stops.size())

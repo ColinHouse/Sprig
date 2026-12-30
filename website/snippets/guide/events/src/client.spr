@@ -1,0 +1,13 @@
+import "@http/http.spr" as http
+import "@std/process.spr" as process
+
+func show(event: http.SseEvent) -> http.Next:
+    print(event.data)
+    if event.data == "Finished":
+        return http.Next.Stop
+    return http.Next.More
+
+let url = process.argument(0)
+let request = http.Request(method="GET", url=url, headers=[], timeout_ms=5000)
+let response = http.stream_events(request, show)
+print(response.status)

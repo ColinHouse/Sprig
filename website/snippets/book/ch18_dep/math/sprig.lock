@@ -1,0 +1,4 @@
+lock-version = 5
+language = "0.8"
+compiler = "0.11.0-beta.1"
+manifest-sha256 = "c1ccfa2f1b90b993b5a2a60b7b1868dd0786c3b9f6203c8aeee4af92a6ccc84b"

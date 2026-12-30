@@ -1,0 +1,19 @@
+class Tally:
+    let passed: Int = 0
+    let failed: Int = 0
+
+conform Tally to Data
+
+enum Action:
+    Pass
+    Fail
+    Clear
+
+func update(state: Tally, action: Action) -> Tally:
+    match action:
+        case Action.Pass:
+            return state.with(passed=state.passed + 1)
+        case Action.Fail:
+            return state.with(failed=state.failed + 1)
+        case Action.Clear:
+            return Tally()

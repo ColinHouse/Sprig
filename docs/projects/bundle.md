@@ -151,5 +151,5 @@ on `PATH`, checking exit codes, output and the working directory; it checks
 that each runtime JAR holds what its program uses (hello links `java.base`
 alone, the SQLite program keeps JDBC, the server keeps the HTTP server); it unpacks
 the archive form and runs it, and it refuses a JRE-shaped installation and one
-whose `jlink` cannot link from it with the stable codes. Windows runs the `.cmd` launcher in the
-experimental lane only.
+whose `jlink` cannot link from it with the stable codes. On Windows, you can run
+`py -3 tests/bundle/check_bundle.py` locally to exercise the `.cmd` launcher.

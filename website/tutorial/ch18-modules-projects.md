@@ -148,16 +148,16 @@ SPR-NAME-UNRESOLVED [NAME] limited.spr:4:7: Module 'facade' has no member 'pi_ap
 
 ## 18.3 项目：sprig.toml
 
-一个目录里放一组模块、一个入口和一份依赖清单，就是 Sprig 项目。`sprig init` 帮你起头：
+在空目录 `my-tool` 里运行 `sprig init`，它会创建项目清单和入口文件。下文用 `...` 省略电脑上的目录前缀。
 
 ```text
 $ sprig init
-Created /private/tmp/sprig-book/my-tool/sprig.toml
-Created /private/tmp/sprig-book/my-tool/src/main.spr
+Created .../my-tool/sprig.toml
+Created .../my-tool/src/main.spr
 Run `sprig resolve` to create sprig.lock.
 ```
 
-（输出里的路径是运行目录的绝对路径，在你自己机器上会不一样。）目录长这样：
+路径会随你的工作目录变化。**执行下一步 `sprig resolve` 后**，项目里会有这些文件。
 
 ```text
 my-tool/
@@ -191,15 +191,15 @@ main()
 
 ```text
 $ sprig resolve
-Resolved 0 Sprig dependency entries and 0 Maven artifacts/models into /private/tmp/sprig-book/my-tool/sprig.lock
+Resolved 0 Sprig dependency entries and 0 Maven artifacts/models into .../my-tool/sprig.lock
 
 $ sprig run
 Hello, Sprig!
 ```
 
-`sprig resolve` 生成 `sprig.lock`，把每个依赖锁到确切的版本或提交。三个习惯要记住：
+`sprig resolve` 把依赖信息写进 `sprig.lock`。Git 依赖会锁到具体提交。本地依赖仍从旁边的目录读源码，改动会直接生效。记住三点。
 
-- **提交 `sprig.lock`。** 别人拿到同样的清单一跑，得到和你完全一样的构建；
+- **提交 `sprig.lock`。** 这样大家就能用同一个 Git 提交。用本地路径时，也要让同事拿到对应的源码。
 - **只有 `resolve`、`add`、`remove` 会改它。** `check`、`run`、`build` 只读；
 - **清单和锁对不上时，命令直接拒绝执行。** 改过 `sprig.toml` 之后要重新 `sprig resolve`。
 
@@ -211,6 +211,7 @@ Hello, Sprig!
 $ sprig run
 SPR-PROJECT-LOCK-MISSING [CLI] Project 'my-tool' has no sprig.lock
   hint: Run `sprig resolve`.
+1 error(s); run 'sprig explain <code>' for details on a diagnostic code.
 ```
 
 `SPR-PROJECT-LOCK-MISSING` 说"项目没有锁文件"，`hint` 直接给出下一步。手动改过清单、锁过期时是相近的 `SPR-PROJECT-LOCK-STALE`：
@@ -219,11 +220,12 @@ SPR-PROJECT-LOCK-MISSING [CLI] Project 'my-tool' has no sprig.lock
 $ sprig run
 SPR-PROJECT-LOCK-STALE [CLI] sprig.toml and sprig.lock do not match
   hint: Run `sprig resolve`.
+1 error(s); run 'sprig explain <code>' for details on a diagnostic code.
 ```
 
 ### 一个项目，多个入口
 
-一个项目可以有多个可执行入口，在清单里用 `[[bin]]` 声明。
+新建一个 `tools` 目录，在其中创建 `src/hello.spr` 和 `src/bye.spr`。前者写 `print("hello")`，后者写 `print("bye")`。把下面的内容保存为 `tools/sprig.toml`。每个 `[[bin]]` 给一个入口起名。
 
 ```toml
 [project]
@@ -240,13 +242,13 @@ name = "bye"
 entry = "src/bye.spr"
 ```
 
-有多个 `[[bin]]` 时，`sprig run` 必须用 `--bin 名字` 挑一个：
+进入 `tools`，先运行 `sprig resolve`。这里有两个入口，清单中没有指定默认入口，所以要用 `--bin` 选一个。
 
 ```text
 $ sprig run
 SPR-PROJECT-ENTRY [CLI] sprig.toml: Multiple binaries require --bin or an explicit [project] entry
   hint: Name one: --bin hello, --bin bye. sprig check with no file checks every bin.
-
+1 error(s); run 'sprig explain <code>' for details on a diagnostic code.
 $ sprig run --bin hello
 hello
 ```
@@ -255,11 +257,38 @@ hello
 
 ## 18.4 依赖
 
-想用别的项目里的模块，先声明依赖。假设同事把数学工具放在 `../math`：
+回到平时存放项目的目录，新建两个并排的项目。`math` 提供一个函数，`consumer` 调用它。
+
+```bash
+mkdir -p dep/math/src
+cd dep
+sprig init consumer
+```
+
+把下面的内容保存为 `math/sprig.toml`。`exports` 只列出允许其他项目导入的模块，路径相对于 `src`。
+
+```toml
+[project]
+name = "math"
+version = "0.1.0"
+language = "0.8"
+entry = "src/vector.spr"
+exports = ["vector.spr"]
+```
+
+新建 `math/src/vector.spr`，计算向量的长度平方。
+
+<<< @/snippets/book/ch18_dep/math/src/vector.spr
+
+进入 `consumer`，把 `../math` 加为本地依赖。
+
+```bash
+cd consumer
+```
 
 ```text
 $ sprig add math --path ../math
-Added sprig-path dependency math and updated /private/tmp/sprig-book/dep/consumer/sprig.lock
+Added sprig-path dependency math and updated .../dep/consumer/sprig.lock
 ```
 
 `sprig add` 一边改 `sprig.toml`，一边立刻更新 `sprig.lock`。清单里多出来的是：
@@ -270,42 +299,29 @@ name = "math"
 path = "../math"
 ```
 
-然后在源码里用 `@` 加依赖名导入：
+把 `consumer/src/main.spr` 换成下面的代码。`@math` 用的是刚才添加的依赖名。在 `consumer` 目录运行 `sprig run`，看它算出 `3 × 3 + 4 × 4`。
 
-```sprig
-import "@math/vector.spr" as vector
-```
-
+<<< @/snippets/book/ch18_dep/consumer/src/main.spr
 ```text
-$ sprig run
 25
 ```
 
-依赖包在自己的 `sprig.toml` 里决定别人能导入哪些模块：
-
-```toml
-[project]
-name = "math"
-version = "0.1.0"
-language = "0.8"
-exports = ["vector.spr"]
-```
-
-只有 `exports` 里列出的模块能被导入。同事新写了一个 `hidden.spr` 但没往 `exports` 里加，你导入它会得到：
+如果你在 `math/src` 下新建了 `hidden.spr`，却没有在 `exports` 里列出它，在 `main.spr` 的第一行导入 `@math/hidden.spr` 就会报错。
 
 ```text
 SPR-PROJECT-NOT-EXPORTED [NAME] main.spr:1:1: Dependency 'math' does not export 'hidden.spr'
   hint: Only modules listed in the dependency's [project] exports are importable.
+1 error(s); run 'sprig explain <code>' for details on a diagnostic code.
 ```
 
 `@std/...` 是唯一的例外：标准库模块来自编译器安装，不需要声明依赖，也不写进锁文件。
 
-除了本地目录，`sprig add` 还接受 Git 和 Maven 两种来源：
+还可以在 `consumer` 里试试 Git 仓库和 Maven 上的 Java 库。下面两条命令首次运行需要联网。Git 的 `--subdir` 指向仓库里包含这个库的 `sprig.toml` 的目录。
 
 ```bash
-sprig add math --path ../math                                     # 本地目录
-sprig add format --git https://example.com/format.git --tag v1.0  # Git 仓库
-sprig add --jvm org.apache.commons:commons-text:1.12.0            # Maven 上的 Java 库
+sprig add http --git https://github.com/ColinHouse/Sprig.git \
+  --tag v0.11.0-beta.1 --subdir libraries/sprig-http
+sprig add --jvm org.apache.commons:commons-text:1.12.0
 ```
 
 Git 依赖可以用 `--branch`、`--tag` 或 `--rev` 指定版本，`resolve` 会把结果锁到具体提交。Maven 坐标是给 Java 库用的，第 21 章再展开。`check`、`run`、`resolve`、`add`、`remove` 和 `test` 都接受 `--offline`：只用本地缓存，缺东西时报 `SPR-DEP-OFFLINE`，绝不偷偷联网。
@@ -316,12 +332,14 @@ Git 依赖可以用 `--branch`、`--tag` 或 `--rev` 指定版本，`resolve` �
 
 ```text
 $ sprig search json
-json-codec  0.7.1-beta.1  https://github.com/ColinHouse/Sprig.git libraries/sprig-json-codec  Apache-2.0
+json-codec  0.11.0-beta.1  https://github.com/ColinHouse/Sprig.git libraries/sprig-json-codec  Apache-2.0
     Path-aware JSON decoding and encoding over @std/json
 1 package(s) in 1 registry(ies); add one with: sprig add NAME [--version V]
 ```
 
 `sprig add json-codec` 会在注册表里查到它，并在你的清单里写下一个**普通的 Git 依赖**；之后 `check`、`run` 不再碰注册表。注册表只是一份索引，没有中心服务器：默认索引是 Sprig 仓库里的 `registry/` 目录，团队自己的索引用 `[[registry]]` 声明。发布一个包就是向这份索引提交一条记录，`sprig publish --registry 目录 --tag v1.0.0` 帮你把当前包写进去（默认注册表还要求 `--license` 和 `--owner`），然后按命令提示开 pull request。
+
+六个库的安装命令和导入路径见[项目与依赖](/guide/projects)。已经锁定的依赖不会跟着 SDK 升级。
 
 ## 本章小结
 

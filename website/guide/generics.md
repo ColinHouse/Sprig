@@ -1,6 +1,6 @@
 # 泛型
 
-Sprig 的泛型刻意做得很小：在 `generic` 块里声明类型参数，调用时编译器根据你传的实参算出类型参数，泛型没有协变和逆变，不同的泛型类型之间也不会自动转换。
+你可以在 `generic` 块里用一个字母代表多种类型。调用时，Sprig 先看你传了什么，再看这次调用要返回什么。
 
 先看一个完整的例子：
 
@@ -25,7 +25,7 @@ generic T:
 
 ## 类型参数
 
-大多数时候不用写。调用会根据你传的实参得出类型参数。这比 v0.7.1-beta.1 新；在那个版本里，每次调用都还要自己写：
+参数已经给出所需的类型时，可以省略方括号。
 
 ```sprig
 let box = Box(value=42)                    # Box[Int]
@@ -35,7 +35,7 @@ let some = Option.Some(value=1)            # Option[Int].Some
 let groups = lists.group_by(orders, fn(o: Order) => o.customer)   # group_by[Order, String]
 ```
 
-你也随时可以自己写，写了就用你写的。要写就全写：写了一个，就得按声明的顺序把每个都写上。有些地方总是要写：
+也可以显式给出全部类型参数，按声明顺序写。在类型标注里，方括号不能省略。
 
 ```sprig
 let box = Box[Int](value=42)
@@ -52,7 +52,7 @@ let entries: List[Entry[String, Int]] = [] # 写在类型里的，总是要写
 - 几个实参给出的类型不一样时，取其他类型都能放进去的那一个：`Int32` 和 `Int` 得到 `Int`，同一个 variant 的两种情况得到这个 variant。找不到这样的类型，调用就报错。
 - `ArrayList[String]` 这样的 Java 泛型类型，类型参数总是要写。Java 泛型方法自己的类型参数，实参能唯一确定时会推断（`Collections.sort(names)`）；只出现在返回值里的，或者只能靠 lambda 确定的，要自己写，见 [JVM 互操作](/guide/jvm-interop)。
 
-算出来以后，每个实参都会按算出的类型检查一遍，和你自己写出类型参数完全一样。实参说明不了的时候，编译器会停下来，请你写出来：
+推断完，编译器还会按推断出的类型检查每个实参。下面的调用没有元素，也没写结果类型，编译器缺了一条信息。
 
 <<< @/snippets/guide/generics_missing_args.spr
 

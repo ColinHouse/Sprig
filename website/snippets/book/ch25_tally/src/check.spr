@@ -1,0 +1,9 @@
+import "./tally.spr" as tally
+
+let start = tally.Tally()
+let one = tally.update(start, tally.Action.Pass)
+let two = tally.update(one, tally.Action.Fail)
+assert(start == tally.Tally())
+assert(two == tally.Tally(passed=1, failed=1))
+assert(tally.update(two, tally.Action.Clear) == start)
+print("Passed " + two.passed + ", failed " + two.failed)

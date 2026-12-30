@@ -1,0 +1,17 @@
+import "@ui/ui.spr" as ui
+import "./tally.spr" as tally
+
+func view(state: tally.Tally, events: ui.View[tally.Action]) -> ui.Node:
+    return ui.stack([
+        ui.heading("Passed " + state.passed + ", failed " + state.failed),
+        ui.row([
+            events.button("Pass", tally.Action.Pass),
+            events.button("Fail", tally.Action.Fail),
+            events.button("Clear", tally.Action.Clear)
+        ])
+    ])
+
+let app = ui.app[tally.Tally, tally.Action](
+    "Test tally", fn() => tally.Tally(), tally.update, view
+)
+print("http://127.0.0.1:" + app.start() + "/")

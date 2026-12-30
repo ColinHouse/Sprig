@@ -115,7 +115,7 @@ Details by type:
 | `/` | two `Float` or two `Float32` | fractional division |
 | `/` | two `Int`/`Int32`/`BigInt` | **not allowed**, see "Deliberate mistakes" |
 | `/` | two `Decimal` | **not allowed**; use `a.divide(b, scale, roundingMode)` |
-| `==` `!=` | numbers, `Bool`, `String`, enum, variant, lists, maps | compare by value |
+| `==` `!=` | numbers, `Bool`, `String`, `Bytes`, enum, variant, lists, maps | compare by value |
 | `==` `!=` | class objects | compare by identity by default, by fields for `Data` (Chapter 11) |
 | `< <= > >=` | numbers, `String` | `String` compares by UTF-16 code units; numbers never mix `Int` and `Float` implicitly |
 | `in` | `List`, `Map`, `String` | finds an element in a list, a key in a map, or a substring in a string; uses `==` |
@@ -135,7 +135,7 @@ Two nullable scalars can be compared directly with `==`, and two `null`s are equ
 | `a ? b : c`, `a if c else b` | no ternary expression | an if expression (Chapter 5) |
 | `x ?? y`, `x?.y` | syntax errors | `if x != null:`, or `or_else`/`require` from `@std/nulls` (Chapter 13) |
 | `1 < x < 3` | comparisons do not chain | `1 < x and x < 3` |
-| `===`, `!==` | syntax errors | `==`, `!=` (they are already strict: there are no implicit conversions) |
+| `===`, `!==` | syntax errors | Use `==`, `!=`. You can compare `Int32` with `Int`. Comparing `Int` with `String` gives a type error. |
 
 ## A.6 Deliberate mistakes
 

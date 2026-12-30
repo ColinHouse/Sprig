@@ -1,7 +1,8 @@
 # sprig-csv
 
-A small text-only CSV API backed by Apache Commons CSV 1.14.1. It ships in the
-SDK from v0.9.0-beta.1 and is used by path; it is not in the registry yet.
+Run `sprig add csv` in your project. This text-only CSV library uses
+Apache Commons CSV 1.14.1. You can also use the source in the SDK, as
+the bundled example does.
 
 ```toml
 [[dependency]]
@@ -24,9 +25,9 @@ for row in table.rows:
 let output = csv.encode(table)
 ```
 
-On `main`, `parse`, `read`, `encode` and `write` default to `csv.Format()`
-(comma separator, first row as headers). Pass a format explicitly to use a
-different delimiter or to run on the published SDK.
+In v0.11.0-beta.1, `parse`, `read`, `encode` and `write` default to `csv.Format()`
+(comma separator, first row as headers). Pass an explicit format to change
+the delimiter or read a table without headers.
 
 The complete [runnable example](../../examples/csv/README.md) creates a table,
 writes UTF-8 CSV, reads it back and accesses cells by header without Java imports.

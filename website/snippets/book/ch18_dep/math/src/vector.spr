@@ -1,0 +1,2 @@
+func squared_length(x: Int, y: Int) -> Int:
+    return x * x + y * y

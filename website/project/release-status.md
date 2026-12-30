@@ -1,59 +1,70 @@
 # 发布状态
 
-当前发布的 SDK 是 [v0.10.0-beta.1](https://github.com/ColinHouse/Sprig/releases/tag/v0.10.0-beta.1)。
+当前发布的 SDK 是 [v0.11.0-beta.1](https://github.com/ColinHouse/Sprig/releases/tag/v0.11.0-beta.1)。
 
 | 项目 | 当前状态 |
 |---|---|
-| SDK / 编译器 | `0.10.0-beta.1` |
+| SDK / 编译器 | `0.11.0-beta.1` |
 | 语言版本 | `0.8-dev`，尚未冻结 |
 | 运行环境 | JDK 21+；SDK 不附带 JDK |
 | VS Code 插件 | Marketplace 上的 `ColinHouse.sprig-language`，版本 `0.3.1`；需单独安装 SDK |
 | 许可证 | Apache-2.0 |
-| 平台 | Linux 和 macOS 为发布支持平台；Windows 是实验性预览 |
+| 平台 | 支持 Linux 和 macOS。Windows 仅供本地试用 |
 
-这是实验性 Beta，适合试用和反馈问题，还不建议迁移生产项目。安装发布的 SDK 即可学习当前教程，无需先从源码构建；见[安装说明](/guide/getting-started)和[插件说明](/guide/editor)。
+跟着教程学习，先[安装 SDK](/guide/getting-started)，再按需[配置编辑器](/guide/editor)。这是实验性的 Beta，语言规则还会变化。
 
 ## 这个版本新增了什么
 
-以下变化相对于 v0.9.0-beta.1，已包含在 v0.10.0-beta.1 SDK 中：
+如果你已经会写小脚本，可以从[第 25 章](/tutorial/ch25-local-ui)开始。给一组计数加三个按钮，试试在浏览器里更新它们。SDK 还带了一个更完整的例子 [Gateboard](/examples)，可以对比两份测试日志。
 
-- 修复：`==` 和 `!=` 比较两个数字或两个 `Bool` 时，不管它们从哪里来，比的都是值。以前两边都来自列表或映射、遍历它们的 `for` 循环、lambda 的参数或者判空之后的 `T?` 时，之前的每个版本比的都是对象：`xs` 和 `ys` 都是 `[1000]` 时，`xs[0] == ys[0]` 是 `false`。Java 直接调用生成的函数或 `new` 一个生成的类时，模块的顶层语句会先运行，Fabric 模组的入口就是这样调用的，见 [Gradle 集成](/guide/gradle#calling-from-java)。JVM 自己的警告改走标准错误，`--json` 的输出里不会再混进别的内容。下标里可以再写下标，比如 `names[order[i]]`。
-- 语言：数字可以写成 `1_000_000` 和 `0xFF`，字符串里可以用 `\u{1F600}` 按码点写字符，复合赋值多了 `%=`。`match` 的一个分支可以写好几种情况：`case Day.Sat, Day.Sun:`。函数里的 `var` 判空之后也收窄，到下一次赋值为止。文本转数字只认一种写法，另外新增了 `toFloatOrNull`、`Decimal.parseOrNull` 和 `BigInt.parseOrNull`。
-- 标准库：新模块 `@std/maps` 提供 `entries`、`get_or`、`get_or_put`、`add_int`；`@std/lists` 新增 `flat_map`、`flatten`、`filter_map`、`compact`；`@std/nulls` 新增 `or_else_with` 和 `or_throw`。
-- 库：sprig-web 对超过 1 MiB 的请求体返回 413，除非你设置了 `max_body_bytes`；sprig-http 响应的状态码是 `Int`；sprig-sqlite 新增 `sqlite.int(...)`、`sqlite.text(...)`、`sqlite.bool(...)`。
-- 工具：打包时只带你的程序用到的运行时类；更多从别的语言带来的写法，报错会告诉你 Sprig 里怎么写。
+| 你想做的事 | 先试试 | 例子 |
+|---|---|---|
+| 复制一条记录，只改一个字段 | `conform Task to Data` 和 `task.with(done=true)` | [第 11 章](/tutorial/ch11-classes) |
+| 把回调写成几行，读外层的参数 | 在函数里声明 `func`，把它的名字传给 `map` | [第 15 章](/tutorial/ch15-functions-as-values) |
+| 减少重复的实参 | 给末尾参数写默认值。直接调用时可以省略它们 | [第 7 章](/tutorial/ch07-functions) |
+| 限制只能在本文件使用的声明 | 写 `priv`，通过公开函数提供操作 | [第 18 章](/tutorial/ch18-modules-projects) |
+| 从两份 JSON 样本生成类和读写函数 | `sprig from-json`，已有类就用 `sprig codec` | [第 20 章](/tutorial/ch20-stdlib) |
+| 传文件、存二进制内容、逐条接收事件 | `Bytes`、`sqlite.blob`、`http.stream_events` | [Web 和 SQLite](/guide/web-sqlite) |
+| 缩短独立测试的等待时间 | `sprig test --jobs 4`，共享数据库的测试保留串行 | [命令行工具](/guide/tooling) |
 
-完整变化和限制见 [v0.10.0-beta.1 发布说明（英文）](https://github.com/ColinHouse/Sprig/blob/main/docs/releases/v0.10.0-beta.1.md)。安装版本的具体功能以 `sprig capabilities --json` 为准。
+v0.11.0-beta.1 有一个[并行检查问题](https://github.com/ColinHouse/Sprig/pull/312)。多个测试文件同时用到 Java 泛型时，可能在 `@std/jvm.spr` 里看到 `SPR-TYPE-RETURN`。这个版本请用默认的 `sprig test` 逐个运行这些文件。
 
-## 从 v0.9.0 升级
+还可以用三引号写[多行文本](/tutorial/ch04-text)，用一个 `catch` [处理多种错误](/tutorial/ch14-errors)，让[泛型调用](/tutorial/ch16-generics-contracts)从当前位置需要的返回类型补齐信息。编辑器可以在同一个项目里跨文件改名、补全构造字段，或为缺失的 `match` 分支插入会失败的断言。插入后要写完各个分支。
 
-Linux/macOS 的托管安装运行 `sprig upgrade`；手动解压的 SDK（包括 Windows）需要下载并校验新 ZIP。升级后在项目中运行 `sprig resolve`，更新记录编译器身份的锁文件。
+## 从 v0.10.0 升级
 
-大多数 Sprig 源码不用改。这次 MINOR 升级可能要改的地方：
+用安装脚本装过 SDK 的话，在终端里执行下面三步。
 
-- sprig-http：给响应状态码写了 `Int32` 的地方改成 `Int`。
-- sprig-web：要接收超过 1 MiB 请求体的服务，在 `App` 上设置 `max_body_bytes`。
-- 有几种以前能通过的程序现在会被编译器拒绝：给内置方法传具名参数；`map`、`filter`、`forEach` 的回调参数类型不是列表的元素类型；局部变量在自己的初始化式里读自己。
-- 不是普通数字的文本，比如 `"1.5f"`、`"NaN"`，不再能转成数字。
-- 错误码、改法和工具输出上的变化见发布说明的[升级部分（英文）](https://github.com/ColinHouse/Sprig/blob/main/docs/releases/v0.10.0-beta.1.md#upgrade-from-v090-beta1)。
+```sh
+sprig upgrade --check
+sprig upgrade
+sprig version
+```
 
-## 网站、源码和发布版
+如果之前手动解压过 ZIP，按[安装说明](/guide/getting-started)下载并校验新包。`sprig version` 应该显示 `sprig-compiler 0.11.0-beta.1`。`sprig.toml` 里的 `language = "0.8"` 不用改。
 
-网站跟随 `main`。教程中的 `Data`、`.with(...)`、`priv`、局部函数、参数默认值、多行字符串、`Bytes` 和 HTTP 流需要 v0.11.0-beta.1 的源码版。v0.10.0-beta.1 还不支持这些写法。你可以先看[升级说明](https://github.com/ColinHouse/Sprig/blob/main/docs/releases/v0.11.0-beta.1.md)。
+在项目根目录运行 `sprig resolve`、`sprig check` 和 `sprig test`。编译器升级后，锁定的库不会自动切到新版本。按[包安装表](/guide/projects)核对需要的库。下面几处值得先查。
 
-用 `sprig version` 确认 SDK/编译器版本，`sprig capabilities --json` 确认语言版本和实际功能。`languageVersion: 0.8-dev` 不代表 SDK 没有发布。
+- `Data` 和 `Bytes` 是保留类型名，`priv` 是关键字。旧代码用了这些名字，先改名。
+- 映射的键和集合的元素按内容比较时，内部也不能包含浮点数。比如 `List[Float]` 不能再当键。试试[用整数坐标做键](/tutorial/ch09-maps-sets)。
+- 旧代码若直接访问库里已经私有的字段，改用公开方法。`sprig api` 可以查看能从其他模块调用的声明。
+- 对 SQLite 参数做 `match` 时，补上 `Parameter.Blob`。查询返回 REAL 会整条失败，带 `RETURNING` 的写入也会回滚。
+- 列表库里的 `Pair`、`Group`、`Indexed`，以及 `maps.Entry` 和 `json.Member` 改为按内容比较。检查用这些值去重或做键的地方。数据类和变体里的只读集合字段在构造时会取快照。
+
+完整的[升级说明](https://github.com/ColinHouse/Sprig/blob/v0.11.0-beta.1/docs/releases/v0.11.0-beta.1.md#upgrade-from-v0100-beta1)列出了诊断码和改写方式。
 
 ## 怎么验证的
 
-发布流程已通过 Linux/macOS × JDK 21/26 的下载 SDK 验证。另在 macOS/JDK 26.0.1 上重新下载官方 ZIP、核对 SHA-256，跑通 `init → resolve → run`，并在隔离的主目录里用 `sprig upgrade` 从 v0.9.0-beta.1 升级成功。源码提交、校验值、CI 链接及验证范围见[发布验证记录（英文）](https://github.com/ColinHouse/Sprig/blob/main/docs/releases/validation.md)。本地冒烟检查不代表 Windows 或全部编辑器交互都经过人工验证。
+发布流程用同一个 SDK ZIP，在 Linux 和 macOS 上分别用 JDK 21、26 验证。下载后还核对了 SHA-256，在独立目录里从上版升级，并用下载的 SDK 运行教程。详见[验证记录](https://github.com/ColinHouse/Sprig/blob/main/docs/releases/validation.md)。
 
-## 还在计划中
+## 使用范围
 
-- 能像值一样索引的 Java 数组，以及完整的 Java 泛型
-- 用 Sprig 自己来写编译器（自举）
+`sprig-ui` 在本机进程里保存各个浏览器会话的状态，重启后清空。这个版本仍然生成 Java。没有 JavaScript 编译目标，也没有内置的浏览器端状态管理。详见[已知限制](/en/reference/language/known-limitations)。
 
-类型检查也不能保证数值稳定性或应用逻辑正确。
+## 主分支上的 UI 测试
+
+想在不开浏览器的情况下测试按钮和表单，可以用[主分支的 `sprig-ui`](https://github.com/ColinHouse/Sprig/blob/main/libraries/sprig-ui/README.md#test-a-page-without-a-browser)。`ui.test_session` 让你按按钮文字提交表单，`ui.map_messages` 把子组件的消息交给父组件处理。这两个接口是在 v0.11.0-beta.1 发布后新增的。[第 25 章](/tutorial/ch25-local-ui)用的是下载包里的接口。
 
 ## 更早的版本
 
-v0.9 让每个项目生成的类有自己的包，所以两个 Sprig 模组可以装进同一个游戏；用 `text += part` 拼长文本的耗时和文本长度成正比；还加入了 sprig-sqlite 的作用域事务、sprig-csv 库和已弃用 Java API 的警告。v0.8 加入了 `if` 表达式、根据实参推断泛型类型参数、契约类和 `conform`、单行类、具名函数引用、错误类、可变集合的只读视图、`@std/concurrent` 的结构化 scope 和虚拟线程、`sprig build --bundle`，并把最低 JDK 从 17 提到 21。v0.7 让 lambda 可以调用会抛 `Error` 的函数，加入了函数类型上的 `throws Error` 和 `rethrows`、把 Sprig 函数当 Java 回调传、调用 Java 变长参数方法、`@std/sets`、`@std/random`、`@std/regex` 和 `@std/dates` 模块、`@std/test` 的测试运行器、`process.run`，以及会告诉你 Python、Java 或 C 的写法在 Sprig 里怎么写的报错。v0.6 加入了语言服务器、`requires T: Comparable`、`@std/lists`、`@std/nulls`、`@std/math` 和 `@std/json_codec` 模块、Gradle 插件和 Fabric 模板，以及第 5 版锁文件格式。v0.5 是第一个 Beta 版，加入了支持本地目录、Git 和 Maven 依赖的项目管理，`sprig test`，`sprig wrap`，需要显式书写的 Java 互操作，以及官方维护的命令行、HTTP、JSON、SQLite 和 Web 库。v0.4 在 v0.3 的基础上加入了代码格式化、显式的模块重导出、表达式形式的 `match`、按 Unicode 码点处理字符串、用 `sprig api` 查看模块和项目，以及 SDK 自动升级，同时集中修复了一批正确性问题。各个版本的说明都在 [`docs/releases/`](https://github.com/ColinHouse/Sprig/tree/main/docs/releases)。
+[v0.10.0-beta.1](https://github.com/ColinHouse/Sprig/releases/tag/v0.10.0-beta.1) 加入了 `@std/maps`，把 HTTP 状态码改为 `Int`，还为 Web 请求体加了默认大小限制。其他版本可以在[发布历史](https://github.com/ColinHouse/Sprig/releases)里找到。

@@ -9,7 +9,7 @@ The extension helps you write Sprig in VS Code with:
 - an outline
 - hover information
 - completion
-- parameter hints and semantic highlighting (supported by compiler v0.8.0-beta.1)
+- parameter hints and semantic highlighting
 - go-to-definition, find references and rename
 - snippets
 - a Testing view
@@ -45,27 +45,39 @@ Highlighting, the outline and snippets work right away, without Java or the comp
 
 Everything else needs JDK 21+ and the [Sprig SDK](/en/guide/getting-started). Then set **Sprig: Compiler Path** (`sprig.compilerPath`) to the SDK's `bin/sprig` (`bin\sprig.cmd` on Windows). If you don't set it, the extension looks for `sprig` on your `PATH` first, then searches parent directories for a `bin/sprig` built from source. The Testing view needs compiler v0.5.0-beta.1 or newer.
 
-The language server is new in v0.6.0-beta.1. With v0.6.0-beta.1 or newer, the extension uses it automatically; with v0.5.0-beta.1, it falls back to running separate compiler commands, as the table below shows. To turn the server off, set `sprig.languageServer.enabled` to `false`.
+In a trusted workspace the extension starts `sprig lsp` automatically. Turn off `sprig.languageServer.enabled` in Settings to use individual compiler commands.
 
 ## While you write
 
-| Feature | With the language server | With v0.5.0-beta.1 |
+| Feature | Language server on | Language server off |
 |---|---|---|
 | Errors | Shown as you type, in the Problems panel. An error inside an imported file shows on its `import` line | Shown when you save |
-| Quick fixes | When an error's fix is one mechanical rewrite, such as `else if` to `elif` or a missing `@std` import, the lightbulb next to it offers that change, and one click applies it. Included in compiler v0.8.0-beta.1 | Not available |
+| Quick fixes | Use the lightbulb to add missing `match` statement branches, add a missing `@std` import or remove an unused import | Not available |
 | Hover | Any name: its declaration and type, including local variables and parameters, plus the comment above it | Keywords, `JavaClass.method`, `module.function` and your top-level declarations, from the saved file |
-| Completion | After a dot, the members of any value, including local variables; elsewhere, the names in scope and keywords | Keywords, the file's declarations and imported names; members after `JavaClass.`, `module.`, an enum name or a top-level variable |
+| Completion | Type a dot to see members. Inside a constructor, see the fields you still need. Elsewhere, see names in scope and keywords | Keywords, declarations in this file, imports and members of Java classes, modules, enums and top-level variables |
 | Go to Definition (F12) | Any name, across files | Import paths, `module.member` and declarations in the same file |
 | Find References (Shift+F12) | Uses of a declaration; warns when the 200-file analysis limit makes results incomplete | Not available |
 | Parameter hints | When provided by the compiler: `(` and `,` show Sprig functions, methods, named constructor parameters and Java overload candidates, with the active parameter; no closing parenthesis is required | Not available |
 | Semantic highlighting | When provided by the compiler: resolved types, functions, methods, fields, parameters and variables, using the current theme | Lexical highlighting only |
-| Rename (F2) | Local names and declarations within one project on `main` | Not available |
+| Rename (F2) | Locals, parameters and declarations within one project, including unopened source files | Not available |
 | Formatting | **Format Document** (Shift+Alt+F) runs `sprig fmt`. To format on every save, turn on VS Code's `editor.formatOnSave` | The same |
 | Outline | The Outline view and the breadcrumbs list functions, classes, variants, enums, fields, methods and top-level variables | The same |
 
 In both cases, hovering over a keyword shows its `sprig help` text, **Go to Symbol in Workspace** searches all your files, and clicking an error code opens the diagnostic code reference. For snippets, type a prefix such as `func`, `class`, `variant`, `match`, `ifnn`, `try` or `importj` and press Tab.
 
-Compiler v0.8.0-beta.1 provides these capabilities; extension 0.3.1 supports them and registers them automatically. Nested calls and commas inside strings do not advance the outer call's active parameter; named constructor fields can be written out of order. Java parameter names missing from bytecode use `arg0`, `arg1`, etc. Java candidates are not ranked by argument types, and Sprig generics display their written type parameters; built-in functions and native string/collection methods have no parameter signatures yet. Unrelated syntax errors can still prevent a hint. Syntax or name-resolution failures clear semantic tokens and leave lexical highlighting available.
+Nested calls and commas inside strings do not advance the outer call's active parameter; named constructor fields can be written out of order. Java parameter names missing from bytecode use `arg0`, `arg1`, etc. Java candidates are not ranked by argument types, and Sprig generics display their written type parameters; built-in functions and native string/collection methods have no parameter signatures yet. Unrelated syntax errors can still prevent a hint. Syntax or name-resolution failures clear semantic tokens and leave lexical highlighting available.
+
+## Try a quick fix
+
+Create `main.spr` and paste this example. The program sets the state to busy, but the `match` only handles the ready state.
+
+<<< @/snippets/guide/editor_missing_case.spr
+
+1. Put the cursor on the underline at `match`. Click the lightbulb and choose **Add all missing match cases**.
+2. Save and run `sprig run main.spr`. The file passes the checker. When the program reaches the new branch, the assertion reports `not handled: Status.Busy`.
+3. Replace `assert(...)` in that branch with `print("busy")`. Save and run again to see `busy`.
+
+This fix adds branches to a `match` statement. In a `return match …` expression each branch must produce a value, so you supply the missing branches yourself.
 
 ## Commands
 
@@ -104,7 +116,7 @@ In a project with a `sprig.toml`, every `.spr` file under `tests/` shows up in V
 
 ## Limitations
 
-- The published SDK renames local variables and parameters. On `main` you can rename a field or function across a project. References outside that project are out of scope. There is no debugger.
+- F2 on a field updates the labels in constructor calls as well. An incomplete project scan, including one that reaches the 200-file limit, blocks a project rename. Check Java callers and other projects yourself when you rename a public declaration.
 - Without the language server, the outline and Go to Definition find declarations by name, member completion doesn't cover local variables or parameters, and hover information follows the saved file.
 - Code with syntax errors can't be formatted.
 - In Restricted Mode (an untrusted workspace) you get highlighting, the outline, snippets and keyword completion only. The language server, checking, running, formatting, hover information and tests require a trusted workspace.

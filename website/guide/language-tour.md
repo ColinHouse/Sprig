@@ -49,7 +49,15 @@
 - 创建对象时必须写字段名：`Hero(name="Ada", health=80)`。少写、写错名字、重复写，都会编译报错。
 - 方法里直接写字段名就能访问当前对象的字段，不用加前缀。
 - 参数和局部变量不能和字段同名。
-- 两个对象用 `==` 比较，问的是「是不是同一个对象」。两个 `Point(x=1, y=2)` 字段完全一样，也不相等：改了其中一个，另一个不会跟着变。想比较内容，就比较你关心的字段（`a.id == b.id`），或者改用 variant。
+- 普通类的 `==` 判断是不是同一个对象。想让坐标一样的点相等，写 `conform Position to Data`。`.with(x=4)` 复制并替换一个字段，原来的点保持不变。
+
+<<< @/snippets/book/ch06_data.spr
+
+```text
+true
+3
+5
+```
 
 ## enum、variant 和 match
 
@@ -83,7 +91,7 @@
 - 用 `let` 声明列表时如果不写类型，得到的是 `MutableList`。它可以直接传给参数类型为 `List` 的函数：函数看到的是同一个列表的只读视角，所以之后通过可变名字 `append` 的元素它也看得到；需要快照就调用 `toList()`。反过来 `List` 不会自动变成 `MutableList`，要用 `toMutableList()`。
 - 按键从 `Map` 里取值，得到的是可空类型，键不存在时是 `null`。
 - 支持下标、`in`、`get`、`set`、`append`、`sort`，以及 `map`、`filter`、`forEach` 这几个接收 lambda 的方法。
-- `Map` 的键不能是浮点数，因为 `NaN` 和正负零在相等比较和哈希上对不上。
+- `Map` 的键不能包含按值比较的 `Float` 或 `Float32`。比如 `List[Float]` 也不能当键。见[第 9 章的坐标示例](/tutorial/ch09-maps-sets)。
 
 按某个字段排序、分组、汇总或查找，用标准库的 `@std/lists`（v0.6.0-beta.1 新增）：
 
@@ -133,7 +141,7 @@ port must be a number: eighty
 
 - `or_else` 返回这个值；值是 `null` 时返回你给的默认值。
 - `require` 返回这个值；值是 `null` 时抛出 `Error`，消息由你来写。
-- 两个函数都不用在方括号里写类型：和其他泛型调用一样，类型从你传的值里来。（这比 v0.7.1-beta.1 新；在 v0.7.1-beta.1 里要写成 `nulls.or_else[Int](...)`。）
+- 这里的参数已经说明了类型，可以省掉方括号。
 
 ## 错误处理
 
@@ -151,7 +159,7 @@ port must be a number: eighty
 
 <<< @/snippets/generics.spr
 
-你自己写的类、variant 和函数可以放进 `generic T:`（或 `generic K, V:`）块里。调用时类型参数由实参算出来，所以 `Box(value=42)` 就是 `Box[Int]`（这比 v0.7.1-beta.1 新，那个版本要写 `Box[Int](value=42)`）。实参说明不了的时候，比如传的是空列表，就自己写出来：`lists.first[String]([])`。泛型没有协变和逆变。要对类型参数用 `==`，需要在函数开头写 `requires T: Equatable`；要比较大小，写 `requires T: Comparable`。详细规则见[泛型](/guide/generics)。
+类、变体和函数都能放进 `generic T:` 或 `generic K, V:` 块里。`Box(value=42)` 从实参得到 `Box[Int]`。没有元素时，试试 `let first: Int? = lists.first([])`。编译器从这里需要的结果补出 `Int`。也可以直接写 `lists.first[Int]([])`。要比较两个 `T`，用 `requires T: Equatable` 声明相等比较，用 `requires T: Comparable` 声明大小比较。见[泛型](/guide/generics)。
 
 ## Lambda
 
@@ -159,7 +167,7 @@ port must be a number: eighty
 
 - lambda 是一个表达式：`fn(x: Int) => x * 2`。
 - 参数 0 到 8 个，函数体只能是一个表达式。函数体里可以调用会抛出 `Error` 的函数，这时 lambda 的类型会带上这一点（见下面的「函数类型」）。
-- lambda 不能捕获 `var` 局部变量，否则报 `SPR-TYPE-CAPTURE`。先把值复制到一个 `let` 里再用。
+- lambda 不能捕获可变的局部变量。先复制到 `let`。需要写多行回调时，在函数里声明一个[局部函数](/tutorial/ch15-functions-as-values)，把函数名传进去。
 - 具名函数、模块函数和方法不加括号就是函数值：`items.map(shout)`、`lists.sum`、`counter.bump`。它的类型就是转发它的 lambda 的类型，会不会抛 `Error` 也一样。方法引用在创建时就把接收者算好，之后接收者变量再变也不影响。泛型函数要写出类型参数：`identity[Int]`。`print` 只在要 `fn(T) -> Unit` 的地方可以当值用，比如 `items.forEach(print)`。Java 方法和内置方法仍然要写 lambda。函数值不能用 `==` 比较。
 
 <<< @/snippets/function_references.spr
@@ -215,7 +223,7 @@ $[1].id: expected integer, found string
 <<< @/snippets/modules/math_module.spr
 
 - `import "./file.spr" as alias` 导入另一个 Sprig 文件。
-- `import` 要写在文件开头，在所有声明和语句之前。
+- 在所有声明和语句之前写 `import`。内部用的声明加上 `priv`，比如 `priv var count = 0`，其他文件就不能访问它。
 - 每个模块只初始化一次。两个模块互相导入（导入环）会报 `SPR-NAME-IMPORT-CYCLE`。
 - 导入 Java 类也是这个写法，只是换成完整类名：`import java.time.LocalDate as LocalDate`。
 - 标准库以 `@std` 开头，比如 `import "@std/json.spr" as json`。
@@ -245,7 +253,7 @@ sprig-cli 的 `OptionKind.FLAG` 和 sprig-web 的 `Method.GET`、`SchemaType.STR
 
 下面这些目前都还没有：
 
-- 从期望的类型推断类型参数，以及协变和逆变
+- 泛型的协变和逆变，以及根据后面的语句倒推类型
 - 继承（开放多态用契约类，见[类](#类)）
 - 元组和解构
 - 字符串插值：`"${name}"` 只是普通文本。拼接用 `+`：两边放什么值都可以，`"count " + count` 不用写 `toString()`，显示效果和 `print` 一样。`null`、可能为 `null` 的值（比如 `Int?`）和返回 `Unit` 的调用不能拼。运算从左到右，所以 `1 + 2 + " items"` 是 `3 items`。

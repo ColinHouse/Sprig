@@ -1,6 +1,6 @@
 # Concurrency
 
-Sprig has no `async`/`await` syntax, and no colored functions. Concurrency is the bundled module `@std/concurrent.spr`, written in Sprig over a small Java kernel (`sprig.runtime.concurrent`). Tasks run on JDK 21 virtual threads, so ten thousand blocking tasks cost what ten cost, and ordinary blocking code (a Java `HttpClient.send`, JDBC, file I/O) runs inside a task unchanged. The example project `examples/parallel_words` uses every part of it.
+Use `@std/concurrent.spr` to run several jobs at once. By default `spawn` uses a JDK 21 virtual thread. Your task can call a blocking API such as Java’s `HttpClient.send` directly. A pool lets you limit the number of tasks running at once.
 
 ## Scopes: every task has an owner
 
@@ -20,8 +20,8 @@ print(concurrent.scope(count_all))
 ```
 
 - `concurrent.scope(body)` runs `body` with a fresh `Scope` and returns its result. The body is usually a named function passed by reference, since a lambda is one expression.
-- `spawn(s, work)` starts a `fn() -> T` on a virtual thread owned by the scope and returns a `Task[T]`. Type arguments follow the usual rule: `Int` comes from the lambda's result.
-- **Leaving the scope waits for every task**, awaited or not. No task outlives the function that started it.
+- `spawn(s, work)` runs a `fn() -> T` on a virtual thread owned by `s` and returns a `Task[T]`. The compiler infers `Int` from the lambda’s result above. `T` must be non-nullable. If a lookup can come back empty, return a variant as in [chapter 22](/en/tutorial/ch22-concurrency).
+- **The scope waits for every task to finish.** A helper that submits a task can return immediately. The owning `scope` waits even if you never call `await()`.
 - **The first failure cancels its siblings** and is rethrown by `scope()` as an `Error`, so `scope` declares `throws Error`. A task you start after that failure is cancelled too, before it runs. That holds even when the body fails because it was awaiting a sibling the failure cancelled: you get the failure, not "task was cancelled". A failure inside a task is also reported by that task's `await()`; catching it there does not undo the scope's failure. To tolerate a failure, handle it inside the task body, for example by returning a variant such as `Ok`/`Failed`. `await_or(fallback)` doesn't tolerate anything: it gives the fallback for a failed or cancelled task without a `throws` clause, so one task body can wait on another, but the scope still fails.
 - A task cancelled on purpose (`task.cancel()`, `s.cancel_all()`, a pool's `shutdown_now()`) is not a failure. Cancellation interrupts the task's thread and takes effect at its blocking points: `sleep`, `await`, a channel `receive`, Java I/O that honors interruption. A loop that never blocks runs to its end. So `is_done()` is true right after `cancel()`, even while the body is still running up to its next blocking point; the scope still waits for the body to end.
 - There is no unscoped `spawn`: a task always belongs to the scope it was started in, and starting one after the body returned is an `Error`.
@@ -131,7 +131,7 @@ What a task body is likely to call has no throws clause either: a channel's `sen
 
 ## Why not async/await
 
-`async` colors functions: an `async` function can only be awaited from another one, and a code base splits in two. Languages adopt it when their runtime has no cheap threads. Since JDK 21 the JVM has virtual threads, so blocking is cheap and a task is just a function running elsewhere. Sprig takes that road, as Java and Go do: no new syntax, no colored functions, and structure from scopes instead of from the type system.
+An ordinary function can start a task and call `await()`. Submit the slow calls with `spawn` first. Wait for each result when you need it. If you call `await()` immediately after every `spawn`, the tasks still run one at a time.
 
 ## Not there yet
 

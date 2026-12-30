@@ -55,6 +55,36 @@ The two spellings for reading and writing: `scores[k]` is `scores.get(k)`, and `
 
 An empty map literal `{}` needs a type just like an empty list: `let counts: MutableMap[String, Int] = {}`.
 
+### Can a pair of coordinates be a key?
+
+Suppose you want to look up a stop by its coordinates. Try floating-point values. Even an empty map fails this check.
+
+<<< @/snippets/book/ch09_float_key.spr
+
+```text
+SPR-NUM-CONVERSION [TYPE] main.spr:1:16: List[Float] cannot be a Map key: list element -> Float has no stable key equality
+  hint: Use an explicit quantized Int key or Decimal key.
+```
+
+The result of `0.0 / 0.0` is a special floating-point value, `NaN`. It compares unequal even to itself. Put it in a list and compare that list first with itself, then with a fresh list.
+
+<<< @/snippets/book/ch09_nan_equality.spr
+
+```text
+true
+false
+```
+
+A list always equals itself. A fresh list needs an element-by-element comparison, which fails here. You want to be able to look up a stop with a fresh list. Reject invalid coordinates first, then use integer millimetres for a grid with millimetre precision.
+
+<<< @/snippets/book/ch09_grid_key.spr
+
+```text
+pier
+```
+
+For keys compared by content, Sprig checks the types inside them. This includes list elements, map keys and values, `Data` fields and every variant payload. A `Float` or `Float32` in any of those positions fails the check, even when nullable. You can also use a `Decimal` key and keep measurements in the map values. The sets in section 9.6 and `lists.distinct` also use map keys.
+
 ## 9.2 Reads can come up empty
 
 Here is the big difference from lists: nothing guarantees that a key exists when you read it. The result is therefore a **nullable type** `Int?`, which reads as "maybe an `Int`":
