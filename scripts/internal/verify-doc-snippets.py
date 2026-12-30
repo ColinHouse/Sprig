@@ -6,7 +6,7 @@ Every `website/snippets/**/*.spr` file has an explicit role in
 
 - `executable`  run with `sprig run` and compared byte-for-byte with the
                 sibling `.out` oracle; a missing oracle fails the gate;
-- `import-only` checked with `sprig check` and must not carry a stale `.out`.
+- `import-only` compiled with `sprig build` and must not carry a stale `.out`.
 - `compile-fail` checked with `sprig check --json`; a sibling `.expect.json`
                   lists the exact stable diagnostic codes expected.
 
@@ -19,6 +19,7 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
 import subprocess
+import tempfile
 import sys
 
 import gate_runner
@@ -36,11 +37,18 @@ def run_sprig(*args: str) -> subprocess.CompletedProcess:
 
 
 def run_all(jobs, commands):
-    """Keep each JVM isolated and consume its output in submission order."""
-    with ThreadPoolExecutor(max_workers=jobs) as pool:
-        pending = [(label, pool.submit(run_sprig, *command)) for label, command in commands]
-        for label, future in pending:
-            yield label, future.result()
+    """Batch the compiler only. Each executed program still has its own JVM."""
+    if len(commands) < 4:
+        with ThreadPoolExecutor(max_workers=jobs) as pool:
+            pending = [(label, pool.submit(run_sprig, *command)) for label, command in commands]
+            for label, future in pending:
+                yield label, future.result()
+        return
+    sys.path.insert(0, str(ROOT / "tests/support"))
+    from check_batch import dispatch_many
+    labels, batch = zip(*commands)
+    workers = min(jobs, max(1, len(batch) // 12))
+    yield from zip(labels, dispatch_many(batch, timeout=90, jobs=workers), strict=True)
 
 
 def display(path: Path) -> str:
@@ -131,23 +139,24 @@ def main() -> int:
             if proc.stderr:
                 print(proc.stderr, end="")
 
-    commands = []
-    for entry in sorted(import_only):
-        snippet = actual.get(entry)
-        if snippet is None:
-            continue
-        relative = display(snippet)
-        if snippet.with_suffix(".out").exists():
-            failures.append(f"import-only snippet has an oracle: {relative}")
-            continue
-        commands.append((relative, ("check", str(snippet))))
-    for relative, proc in run_all(args.jobs, commands):
-        if proc.returncode == 0:
-            passed += 1
-            print(f"pass check {relative} (import-only)")
-        else:
-            failures.append(f"check {relative}")
-            print(proc.stdout, end="")
+    with tempfile.TemporaryDirectory(prefix="sprig-imports-") as work:
+        commands = []
+        for entry in sorted(import_only):
+            snippet = actual.get(entry)
+            if snippet is None:
+                continue
+            relative = display(snippet)
+            if snippet.with_suffix(".out").exists():
+                failures.append(f"import-only snippet has an oracle: {relative}")
+                continue
+            commands.append((relative, ("build", str(snippet), "-d", str(Path(work) / str(len(commands))))))
+        for relative, proc in run_all(args.jobs, commands):
+            if proc.returncode == 0:
+                passed += 1
+                print(f"pass build {relative} (import-only)")
+            else:
+                failures.append(f"build {relative}")
+                print(proc.stdout, end="")
 
     commands = []
     for entry in sorted(compile_fail):
