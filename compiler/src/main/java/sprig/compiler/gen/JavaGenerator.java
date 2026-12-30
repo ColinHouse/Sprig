@@ -312,6 +312,7 @@ public final class JavaGenerator {
         if (type == NativeType.DECIMAL) {
             return runtime + ".SprigDecimal";
         }
+        if (type == NativeType.BYTES) return runtime + ".SprigBytes";
         if (type == NativeType.BIGINT) {
             return runtime + ".SprigBigInt";
         }
@@ -409,6 +410,7 @@ public final class JavaGenerator {
         if (type == NativeType.DECIMAL) {
             return runtime + ".SprigDecimal";
         }
+        if (type == NativeType.BYTES) return runtime + ".SprigBytes";
         if (type == NativeType.BIGINT) {
             return runtime + ".SprigBigInt";
         }
@@ -746,7 +748,8 @@ public final class JavaGenerator {
         Type base = type instanceof NullableType nullable ? nullable.inner : type;
         return !(base == NativeType.INT || base == NativeType.INT32 || base == NativeType.FLOAT
                 || base == NativeType.FLOAT32 || base == NativeType.BOOL || base == NativeType.STRING
-                || base == NativeType.DECIMAL || base == NativeType.BIGINT || base instanceof EnumType);
+                || base == NativeType.DECIMAL || base == NativeType.BIGINT || base == NativeType.BYTES
+                || base instanceof EnumType);
     }
 
     /**
@@ -2726,6 +2729,12 @@ public final class JavaGenerator {
             case "BigInt.toDecimal" -> recv + ".toDecimal()";
             case "BigInt.toJava" -> recv + ".toJava()";
             case "Bool.toString" -> "java.lang.Boolean.toString(" + recv + ")";
+            case "Bytes.fromJava" -> runtime + ".SprigBytes.fromJava(" + a0 + ")";
+            case "Bytes.toJava" -> recv + ".toJava()";
+            case "Bytes.length" -> recv + ".length()";
+            case "Bytes.byte_at" -> recv + ".byteAt(" + a0 + ")";
+            case "Bytes.slice" -> recv + ".slice(" + a0 + ", " + a1 + ")";
+            case "Bytes.toString" -> recv + ".toString()";
             case "String.length" -> runtime + ".StringOps.length(" + recv + ")";
             case "String.isEmpty" -> recv + ".isEmpty()";
             case "String.charAt" -> runtime + ".StringOps.elementAt(" + recv

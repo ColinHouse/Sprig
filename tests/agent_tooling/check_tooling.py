@@ -225,6 +225,7 @@ def main():
           and (not catalog["features"]["ifExpression"]
                or ("if expressions" in supported and "conditional expressions" not in unsupported)))
     topics = obj(run("help", "--json"))["topics"]
+    check("bytes-native-and-help", "Bytes" in catalog["nativeTypes"] and "bytes" in topics)
     for topic in topics:
         result = run("help", topic, "--json")
         data = obj(result)

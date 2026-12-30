@@ -1012,6 +1012,7 @@ public final class ConformanceChecker {
         if (base == NativeType.BOOL) return nullable ? "java.lang.Boolean" : "boolean";
         if (base == NativeType.STRING) return "java.lang.String";
         if (base == NativeType.DECIMAL) return "sprig.runtime.SprigDecimal";
+        if (base == NativeType.BYTES) return "sprig.runtime.SprigBytes";
         if (base == NativeType.BIGINT) return "sprig.runtime.SprigBigInt";
         if (base == NativeType.UNIT) return "void";
         if (base instanceof ListType list) {

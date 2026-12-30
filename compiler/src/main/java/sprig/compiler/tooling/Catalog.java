@@ -71,7 +71,7 @@ public final class Catalog {
     }
 
     public static List<String> topics() {
-        return List.of("language", "types", "strings", "functions", "classes", "variants", "match",
+        return List.of("language", "types", "strings", "bytes", "functions", "classes", "variants", "match",
                 "nullability", "errors", "collections", "numerics", "modules", "jvm", "conform",
                 "generics", "concurrency", "projects", "dependencies", "agents", "api", "upgrade", "fmt",
                 "testing", "build", "wrap", "lsp");
@@ -102,6 +102,10 @@ public final class Catalog {
         Map<String, List<String>> out = new LinkedHashMap<>();
         switch (topic) {
             case "language" -> out.put("built-in functions", List.of("print", "range", "assert"));
+            case "bytes" -> {
+                out.put("Bytes", BuiltinMembers.instanceNames(NativeType.BYTES));
+                out.put("Bytes (static)", statics(NativeType.BYTES));
+            }
             case "strings" -> {
                 out.put("String", BuiltinMembers.instanceNames(NativeType.STRING));
                 out.put("String (static)", statics(NativeType.STRING));

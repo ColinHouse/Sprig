@@ -17,6 +17,28 @@ priv func failure(action: String, problem: IOException) -> Error:
         return Error("cannot " + action + ": " + reason)
     return Error("cannot " + action)
 
+# Reads the entire file as Bytes. A missing file, directory or IO failure throws Error.
+func read_bytes(path: String) -> Bytes throws Error:
+    try:
+        return HostFiles.readBytes(path)
+    catch problem: IOException:
+        throw failure("read " + path, problem)
+
+# Creates a file or overwrites it in place. An IO failure throws Error.
+func write_bytes(path: String, data: Bytes) -> Unit throws Error:
+    try:
+        HostFiles.writeBytes(path, data)
+    catch problem: IOException:
+        throw failure("write " + path, problem)
+
+# Replaces a file using the same move and permission rules as atomic_write_utf8.
+# Throws Error on an IO failure.
+func atomic_write_bytes(path: String, data: Bytes) -> Unit throws Error:
+    try:
+        HostFiles.atomicWriteBytes(path, data)
+    catch problem: IOException:
+        throw failure("write " + path, problem)
+
 # The whole file decoded as UTF-8, line endings kept; a symbolic link is
 # followed. An Error when there is no such file, the path is a directory or
 # the bytes are not valid UTF-8.

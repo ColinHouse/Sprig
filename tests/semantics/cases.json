@@ -1067,5 +1067,10 @@
   {"file": "local_missing_return.spr", "expected_diagnostic": "SPR-FLOW-MISSING-RETURN", "status": "implemented", "source": "#256: local missing return"},
   {"file": "local_fn_no_body.spr", "expected_diagnostic": "SPR-SYNTAX-ERROR", "status": "implemented", "source": "#256: local fn no body"},
   {"file": "local_fn_outside.spr", "expected_diagnostic": "SPR-SYNTAX-ERROR", "status": "implemented", "source": "#256: local fn outside"},
-  {"file": "local_fn_checked_reference.spr", "expected_diagnostic": "SPR-FLOW-THROWS", "status": "implemented", "source": "#256: local fn checked reference"}
+  {"file": "local_fn_checked_reference.spr", "expected_diagnostic": "SPR-FLOW-THROWS", "status": "implemented", "source": "#256: local fn checked reference"},
+  {"file": "bytes_reserved.spr", "expected_diagnostic": "SPR-NAME-DUPLICATE", "status": "implemented", "source": "#262: bytes reserved"},
+  {"file": "bytes_from_text.spr", "expected_diagnostic": "SPR-TYPE-MISMATCH", "status": "implemented", "source": "#262: bytes from text"},
+  {"file": "bytes_bad_index.spr", "expected_diagnostic": "SPR-TYPE-MISMATCH", "status": "implemented", "source": "#262: bytes bad index"},
+  {"file": "bytes_bad_slice.spr", "expected_diagnostic": "SPR-CALL-ARITY", "status": "implemented", "source": "#262: bytes bad slice"},
+  {"file": "bytes_cannot_order.spr", "expected_diagnostic": "SPR-TYPE-OPERAND", "status": "implemented", "source": "#262: bytes cannot order"}
 ]

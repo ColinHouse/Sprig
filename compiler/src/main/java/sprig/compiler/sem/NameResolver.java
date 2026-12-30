@@ -34,7 +34,7 @@ import sprig.runtime.SprigError;
  */
 public final class NameResolver {
     private static final Set<String> RESERVED_TYPE_NAMES = Set.of(
-            "Int", "Int32", "Float", "Float32", "Decimal", "BigInt", "Bool", "String", "Unit", "Error", "Data",
+            "Int", "Int32", "Float", "Float32", "Decimal", "BigInt", "Bytes", "Bool", "String", "Unit", "Error", "Data",
             "List", "MutableList", "Map", "MutableMap");
 
     private final Diagnostics diagnostics;
@@ -199,6 +199,7 @@ public final class NameResolver {
         addBuiltin(scope, "Float32", NativeType.FLOAT32);
         addBuiltin(scope, "Decimal", NativeType.DECIMAL);
         addBuiltin(scope, "BigInt", NativeType.BIGINT);
+        addBuiltin(scope, "Bytes", NativeType.BYTES);
         addBuiltin(scope, "Bool", NativeType.BOOL);
         addBuiltin(scope, "String", NativeType.STRING);
         addBuiltin(scope, "Unit", NativeType.UNIT);

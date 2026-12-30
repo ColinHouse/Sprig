@@ -187,6 +187,11 @@ explicitly typed parameters that calls the Sprig `Fn` object; a `null` passed
 in from Java for a non-nullable parameter fails at the boundary like any other
 `Fn` argument.
 
+Use `Bytes.fromJava(array)` after a null check on a Java `byte[]` result.
+The conversion copies the array. `value.toJava()` gives you a fresh, non-null
+`byte[]` that you can pass to a Java method. Sprig uses `Bytes` for content
+equality and retains opaque JVM identity for the array itself.
+
 `byte[]` is the common binary boundary. `sprig.runtime.jvm.HostBytes` provides
 explicit helpers: `utf8(String) -> byte[]`, `utf8String(byte[]) -> String`
 (strict UTF-8; malformed bytes raise a runtime error instead of replacing),

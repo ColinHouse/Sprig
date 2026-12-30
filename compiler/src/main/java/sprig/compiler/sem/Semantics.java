@@ -144,7 +144,8 @@ public final class Semantics {
                 || type instanceof VariantType || type instanceof VariantCaseType
                 || type instanceof sprig.compiler.types.ClassType
                 || type instanceof sprig.compiler.types.EnumType
-                || type == NativeType.STRING || type == NativeType.DECIMAL || type == NativeType.BIGINT;
+                || type == NativeType.STRING || type == NativeType.DECIMAL || type == NativeType.BIGINT
+                || type == NativeType.BYTES;
     }
 
     /**
@@ -208,6 +209,7 @@ public final class Semantics {
         if (base == NativeType.DECIMAL) {
             return sprig.runtime.SprigDecimal.class;
         }
+        if (base == NativeType.BYTES) return sprig.runtime.SprigBytes.class;
         if (base == NativeType.BIGINT) {
             return sprig.runtime.SprigBigInt.class;
         }

@@ -1,6 +1,8 @@
 package sprig.runtime.host;
 
 import java.io.IOException;
+import sprig.runtime.NonNull;
+import sprig.runtime.SprigBytes;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -75,11 +77,26 @@ public final class HostFiles {
         }
     }
 
-    public static String readUtf8(String path) throws IOException {
+    private static Path readable(String path) throws IOException {
         Path file = path(path, null);
         if (Files.isDirectory(file)) throw new Failure("it is a directory");
         if (!Files.exists(file)) throw new Failure("no such file");
-        return Files.readString(file, StandardCharsets.UTF_8);
+        return file;
+    }
+
+    @NonNull
+    public static SprigBytes readBytes(String path) throws IOException {
+        return SprigBytes.fromJava(Files.readAllBytes(readable(path)));
+    }
+
+    public static void writeBytes(String path, SprigBytes data) throws IOException {
+        Path file = path(path, null);
+        requireWritable(file);
+        Files.write(file, data.toJava());
+    }
+
+    public static String readUtf8(String path) throws IOException {
+        return Files.readString(readable(path), StandardCharsets.UTF_8);
     }
 
     public static void writeUtf8(String path, String text) throws IOException {
@@ -191,6 +208,21 @@ public final class HostFiles {
      * This method does not promise fsync/crash durability.
      */
     public static void atomicWriteUtf8(String path, String text) throws IOException {
+        replace(path, file -> Files.writeString(file, text, StandardCharsets.UTF_8,
+                StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE));
+    }
+
+    public static void atomicWriteBytes(String path, SprigBytes data) throws IOException {
+        replace(path, file -> Files.write(file, data.toJava(),
+                StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE));
+    }
+
+    @FunctionalInterface
+    private interface Writer {
+        void write(Path file) throws IOException;
+    }
+
+    private static void replace(String path, Writer writer) throws IOException {
         Path target = linkTarget(path(path, null).toAbsolutePath());
         requireWritable(target);
         // The rename needs only the directory's write permission, so it would replace a
@@ -213,8 +245,7 @@ public final class HostFiles {
                 ? Files.createTempFile(parent, "." + name + ".", ".tmp", NEW_FILE)
                 : Files.createTempFile(parent, "." + name + ".", ".tmp");
         try {
-            Files.writeString(temporary, text, StandardCharsets.UTF_8,
-                    StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
+            writer.write(temporary);
             if (kept != null) {
                 try {
                     Files.setPosixFilePermissions(temporary, kept);

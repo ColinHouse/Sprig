@@ -356,7 +356,7 @@ public final class TypeRefResolver {
         }
         return arg == NativeType.INT || arg == NativeType.INT32 || arg == NativeType.FLOAT
                 || arg == NativeType.FLOAT32 || arg == NativeType.BOOL || arg == NativeType.STRING
-                || arg == NativeType.DECIMAL || arg == NativeType.BIGINT;
+                || arg == NativeType.DECIMAL || arg == NativeType.BIGINT || arg == NativeType.BYTES;
     }
 
     /**

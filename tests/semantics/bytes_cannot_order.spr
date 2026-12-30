@@ -1,0 +1,2 @@
+func less(left: Bytes, right: Bytes) -> Bool:
+    return left < right

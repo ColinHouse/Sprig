@@ -1,0 +1,2 @@
+func at(value: Bytes) -> Int:
+    return value.byte_at("1")

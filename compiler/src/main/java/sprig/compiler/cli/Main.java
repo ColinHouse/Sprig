@@ -1856,6 +1856,7 @@ public final class Main {
             return raw == null || raw.isBlank() ? "Top-level binding used before its initializer ran" : raw;
         }
         if (raw != null) {
+            if (bytesBounds(className, raw)) return raw;
             Matcher stringIndex = STRING_INDEX.matcher(raw);
             if (stringIndex.find()) {
                 return "String index " + stringIndex.group(1) + " is out of bounds; the string has "
@@ -1922,6 +1923,11 @@ public final class Main {
         return "Guard the checked arithmetic or use an explicit conversion; see `sprig help numerics`.";
     }
 
+    private static boolean bytesBounds(String className, String message) {
+        return className.equals("java.lang.IndexOutOfBoundsException")
+                && message != null && (message.startsWith("Bytes slice [") || message.startsWith("Bytes index "));
+    }
+
     private static RuntimeOrigin runtimeOrigin(String className, String message) {
         if (className.equals("sprig.runtime.SprigError")) {
             return new RuntimeOrigin("sprig-error",
@@ -1934,6 +1940,10 @@ public final class Main {
             return new RuntimeOrigin("init-order",
                     "Top-level statements run in source order; declare the binding above the first top-level "
                             + "statement that calls code using it.");
+        }
+        if (bytesBounds(className, message)) {
+            return new RuntimeOrigin("bytes-bounds",
+                    "Check value.length() in bytes. The end of a slice is exclusive. See `sprig help bytes`.");
         }
         if (className.equals("java.lang.StringIndexOutOfBoundsException")) {
             return new RuntimeOrigin("string-bounds",

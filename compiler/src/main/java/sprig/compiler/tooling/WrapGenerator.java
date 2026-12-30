@@ -838,6 +838,7 @@ public final class WrapGenerator {
         if (type == NativeType.BOOL) return "Bool";
         if (type == NativeType.STRING) return "String";
         if (type == NativeType.DECIMAL) return "Decimal";
+        if (type == NativeType.BYTES) return "Bytes";
         if (type == NativeType.BIGINT) return "BigInt";
         if (type instanceof TypeParameterType parameter) return parameter.name;
         if (type instanceof ListType list) {

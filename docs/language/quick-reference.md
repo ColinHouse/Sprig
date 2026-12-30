@@ -95,6 +95,11 @@ Use `\t` for a tab and `\"` if a quote would end the block. A delimiter
 on its own line keeps the preceding newline. Write `</p>"""` to omit it.
 Imports still take a single-line path.
 
+Use `Bytes` for binary data. `value.byte_at(i)` returns an unsigned `Int`
+from 0 to 255. `value.slice(start, end)` includes the start and excludes
+the end. Bounds are checked against `value.length()`. Content equality
+and hashing make `Bytes` suitable for keys. See `sprig help bytes`.
+
 Names follow what Sprig code already writes. A name you declare (function,
 method, parameter, variable, field, module-level `let`, import alias) is
 lower_snake_case (`read_utf8`, `max_by`, `user_id`); an acronym is lowercase

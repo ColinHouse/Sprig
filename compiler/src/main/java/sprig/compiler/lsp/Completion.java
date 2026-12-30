@@ -54,7 +54,7 @@ final class Completion {
     private static final int TYPE_PARAMETER = 25;
 
     private static final List<String> BUILTIN_TYPES = List.of("Int", "Int32", "Float", "Float32", "Decimal",
-            "BigInt", "Bool", "String", "Unit", "Error");
+            "BigInt", "Bytes", "Bool", "String", "Unit", "Error");
     private static final List<String> COLLECTION_TYPES = List.of("List", "MutableList", "Map", "MutableMap");
     private static final List<String> BUILTIN_FUNCTIONS = List.of("print", "range", "assert");
     private static final Set<String> DECLARING_KEYWORDS = Set.of("let", "var", "func", "class", "enum", "variant",

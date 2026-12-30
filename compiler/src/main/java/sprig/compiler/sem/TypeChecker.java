@@ -95,6 +95,9 @@ public final class TypeChecker {
             Map.entry("BigInt.toDecimal", new int[]{0, 0}), Map.entry("BigInt.toJava", new int[]{0, 0}),
             Map.entry("Float.floor", new int[]{1, 1}), Map.entry("Float.ceil", new int[]{1, 1}),
             Map.entry("Bool.toString", new int[]{0, 0}),
+            Map.entry("Bytes.fromJava", new int[]{1, 1}), Map.entry("Bytes.toJava", new int[]{0, 0}),
+            Map.entry("Bytes.length", new int[]{0, 0}), Map.entry("Bytes.byte_at", new int[]{1, 1}),
+            Map.entry("Bytes.slice", new int[]{2, 2}), Map.entry("Bytes.toString", new int[]{0, 0}),
             Map.entry("String.length", new int[]{0, 0}), Map.entry("String.isEmpty", new int[]{0, 0}),
             Map.entry("String.charAt", new int[]{1, 1}), Map.entry("String.codeAt", new int[]{1, 1}),
             Map.entry("String.substring", new int[]{1, 2}), Map.entry("String.indexOf", new int[]{1, 1}),
@@ -5124,6 +5127,23 @@ public final class TypeChecker {
                 requireInt(first);
                 return NativeType.BIGINT;
             }
+            case "Bytes.fromJava" -> {
+                Type actual = checkExpr(first.value, null);
+                requireAssignable(new JavaType(byte[].class), actual,
+                        first.value.span, Codes.TYPE_MISMATCH, "Java byte[] argument");
+                return NativeType.BYTES;
+            }
+            case "Bytes.toJava" -> { return new JavaType(byte[].class); }
+            case "Bytes.length" -> { return NativeType.INT; }
+            case "Bytes.byte_at" -> {
+                requireInt(first);
+                return NativeType.INT;
+            }
+            case "Bytes.slice" -> {
+                for (Expr.Arg arg : call.args) requireInt(arg);
+                return NativeType.BYTES;
+            }
+            case "Bytes.toString" -> { return NativeType.STRING; }
             case "BigInt.fromJava" -> {
                 Type actual = checkExpr(first.value, null);
                 requireAssignable(new JavaType(BigInteger.class), actual,

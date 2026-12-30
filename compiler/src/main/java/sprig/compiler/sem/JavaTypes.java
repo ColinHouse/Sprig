@@ -45,6 +45,7 @@ public final class JavaTypes {
         if (clazz == float.class || clazz == Float.class) {
             return NativeType.FLOAT32;
         }
+        if (clazz == sprig.runtime.SprigBytes.class) return NativeType.BYTES;
         if (clazz == String.class) {
             return NativeType.STRING;
         }
@@ -60,6 +61,7 @@ public final class JavaTypes {
         if (clazz.isPrimitive() || clazz == void.class) {
             return mapped;
         }
+        if (mapped == NativeType.BYTES) return NullableType.of(mapped);
         if (clazz == Boolean.class) return NullableType.of(NativeType.BOOL);
         if (clazz == Long.class) return NullableType.of(NativeType.INT);
         if (clazz == Integer.class || clazz == Short.class || clazz == Byte.class) {
@@ -923,6 +925,9 @@ public final class JavaTypes {
         if (source == NativeType.DECIMAL) {
             return boxed == sprig.runtime.SprigDecimal.class || boxed == Object.class;
         }
+        if (source == NativeType.BYTES) {
+            return boxed == sprig.runtime.SprigBytes.class || boxed == Object.class;
+        }
         if (source == NativeType.BIGINT) {
             return boxed == sprig.runtime.SprigBigInt.class || boxed == Object.class;
         }
@@ -1007,6 +1012,7 @@ public final class JavaTypes {
         if (type == NativeType.BOOL) return boolean.class;
         if (type == NativeType.STRING) return String.class;
         if (type == NativeType.DECIMAL) return sprig.runtime.SprigDecimal.class;
+        if (type == NativeType.BYTES) return sprig.runtime.SprigBytes.class;
         if (type == NativeType.BIGINT) return sprig.runtime.SprigBigInt.class;
         if (type instanceof JavaType javaType) return javaType.clazz;
         if (type instanceof JavaWildcardType wildcard) return preferredRaw(wildcard.readAs());
@@ -1041,6 +1047,7 @@ public final class JavaTypes {
         if (type == NativeType.DECIMAL) {
             return sprig.runtime.SprigDecimal.class;
         }
+        if (type == NativeType.BYTES) return sprig.runtime.SprigBytes.class;
         if (type == NativeType.BIGINT) {
             return sprig.runtime.SprigBigInt.class;
         }

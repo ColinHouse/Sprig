@@ -18,7 +18,7 @@ final class JsonSamples {
     private final List<String> unresolved = new ArrayList<>();
 
     private static Set<String> reserved() {
-        Set<String> names = new HashSet<>(List.of("Int", "Int32", "Float", "Float32", "String", "Decimal", "BigInt",
+        Set<String> names = new HashSet<>(List.of("Int", "Int32", "Float", "Float32", "String", "Decimal", "BigInt", "Bytes",
                 "List", "Map", "MutableList", "MutableMap", "Error", "Data", "Bool", "Unit", "Bytes", "json",
                 "codec", "priv", "with", "range", "print", "assert", "toString", "hashCode", "equals"));
         for (int i = 1; i <= SprigLexer.VOCABULARY.getMaxTokenType(); i++) {

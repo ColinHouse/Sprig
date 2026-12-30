@@ -130,7 +130,7 @@
       "patterns": [
         {
           "name": "support.type.sprig",
-          "match": "\\b(Int|Int32|BigInt|Float|Float32|Decimal|Bool|String|Unit|List|MutableList|Map|MutableMap|Equatable)\\b"
+          "match": "\\b(Int|Int32|BigInt|Float|Float32|Decimal|Bool|String|Bytes|Unit|List|MutableList|Map|MutableMap|Equatable)\\b"
         },
         {
           "name": "entity.name.type.sprig",

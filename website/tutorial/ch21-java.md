@@ -247,6 +247,19 @@ SPR-TYPE-OPERAND [TYPE] main.spr:5:13: for requires a collection or String (expe
 
 ### 数组和字节
 
+<<< @/snippets/book/ch21_bytes.spr
+
+```text
+255
+ff41
+null
+true
+```
+
+处理二进制内容时，用 `Bytes`。下标从 0 开始，读一个字节得到 0 到 255 的 `Int`。`slice` 不包含结束位置。这里的 `ff` 让这段内容无法解码成 UTF-8，但你仍可以用 `files.write_bytes` 把它原样写入文件。
+
+两个方向的转换都会复制内容。就算你后来给 Java 数组排序，`payload` 也不会变。字节内容相同的两个 `Bytes` 在 Sprig 的 Map 里算同一个键。
+
 Java 的数组在 Sprig 里是**不透明的值**：可以拿到、判空、原样传给别的 Java 方法，但不能在 Sprig 里构造、下标访问或遍历。最常见的是 `byte[]`，运行时为它准备了显式助手：
 
 <<< @/snippets/book/ch13_bytes.spr
@@ -296,7 +309,7 @@ hint 就是标准答案：要么把 `IOException` 加进 `throws` 列表，要�
 - Java 返回的引用一律可空，判过 `null` 才能用；Java 形参默认非空。
 - 字面量和小范围 `Int` 可以自动收窄成 `int` 并带运行时检查；`Float` 不会自动变成 `float`，要显式转换。
 - lambda 可以传给 Java 的函数式接口，参数类型必须写出。
-- Java 集合和 Sprig 集合不自动互转，用 `@std/jvm` 显式复制；`byte[]` 用 `HostBytes` 助手。
+- 用 `@std/jvm` 复制 Java 集合，用 `Bytes.fromJava` 复制 Java 的 `byte[]`。
 - Java 受检异常等同 `throws`，按 Java 类名 `catch`，它不是 Sprig 的 `Error`。
 
 ## 动手练习

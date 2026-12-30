@@ -1,0 +1,2 @@
+func cut(value: Bytes) -> Bytes:
+    return value.slice(1)

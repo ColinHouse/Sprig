@@ -49,6 +49,9 @@ FIXED = {
         local_break local_missing_return local_fn_no_body local_fn_outside
         local_fn_checked_reference
     """,
+    "Bytes declarations and operation signatures": """
+        bytes_reserved bytes_bad_index bytes_bad_slice bytes_cannot_order
+    """,
     "return, reachability, loop or throw rule needs its enclosing control flow": """
         wrong_return no_truthiness unreachable break_outside missing_return return_outside
         while_true_break_missing_return unit_return_value throw_plain_class expected_argument_wins

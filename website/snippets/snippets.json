@@ -241,6 +241,7 @@
     "book/ch20_json.spr",
     "book/ch20_json_error.spr",
     "book/ch20_regex.spr",
+    "book/ch21_bytes.spr",
     "book/ch21_ex_builder.spr",
     "book/ch21_ex_catch.spr",
     "book/ch21_ex_hashmap.spr",

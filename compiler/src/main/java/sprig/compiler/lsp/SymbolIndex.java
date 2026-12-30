@@ -677,6 +677,7 @@ final class SymbolIndex {
             case "Float" -> "IEEE 754 binary64 floating point.";
             case "Float32" -> "IEEE 754 binary32 floating point.";
             case "Decimal" -> "Exact decimal number.";
+            case "Bytes" -> "Immutable bytes with content equality and unsigned reads.";
             case "BigInt" -> "Arbitrary-precision integer.";
             case "Bool" -> "true or false.";
             case "String" -> "Immutable text; lengths and positions count Unicode code points.";

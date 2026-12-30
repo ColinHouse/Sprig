@@ -247,6 +247,19 @@ Either `list_snapshot` first, or hand a lambda to `forEach` as in 21.5.
 
 ### Arrays and bytes
 
+<<< @/snippets/book/ch21_bytes.spr
+
+```text
+255
+ff41
+null
+true
+```
+
+Use `Bytes` when the data itself matters. Indexes start at zero. A byte gives you an `Int` from 0 to 255, and `slice` stops before the end index. The byte `ff` makes this input invalid UTF-8. You can still save it with `files.write_bytes`.
+
+Both conversions copy the bytes, so sorting the Java array later leaves `payload` unchanged. Equal byte sequences are the same key in a Sprig map.
+
 A Java array is an **opaque value** in Sprig: you can hold it, check it for null, and pass it to another Java method, but you cannot build it, index it or loop over it in Sprig source. The common case is `byte[]`, and the runtime ships explicit helpers:
 
 <<< @/snippets/book_en/ch13_bytes.spr
@@ -296,7 +309,7 @@ If you have met Java's `NullPointerException` and checked exceptions: Sprig turn
 - Java reference results are always nullable and must be checked; Java parameters are non-null by default.
 - Literals and small `Int` values narrow to `int` with a runtime check; `Float` never becomes `float` on its own.
 - Lambdas can be passed to Java functional interfaces; parameter types must be written.
-- Java and Sprig collections never convert implicitly: use `@std/jvm`; use `HostBytes` for `byte[]`.
+- Use `@std/jvm` to copy Java collections. Copy a Java `byte[]` with `Bytes.fromJava`.
 - Java checked exceptions work like `throws`; catch them by Java class name, not as Sprig `Error`.
 
 ## Exercises

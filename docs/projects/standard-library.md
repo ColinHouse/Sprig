@@ -27,7 +27,8 @@ directory, with or without a project.
 
 | Module | Public operations |
 |---|---|
-| `files` | `read_utf8`, `read_lines`, `write_utf8`, `walk`, `exists`, `is_file`, `is_directory`, `list`, `make_directory`, `join`, `normalize`, `file_name`, `parent`, `absolute`, `copy_file`, `move`, `remove_file`, `atomic_write_utf8`, `temp_file`, `append_utf8`, `temp_directory`, `remove_tree`, `size`, `modified_millis`, `extension`, `stem` |
+| `bytes` | `from_utf8`, `to_utf8`, `to_utf8_or_null`, `to_hex`, `from_hex`, `to_base64`, `from_base64`, `to_base64_url`, `from_base64_url`, `sha256`, `sha256_hex`, `hmac_sha256` |
+| `files` | `read_bytes`, `write_bytes`, `atomic_write_bytes`, `read_utf8`, `read_lines`, `write_utf8`, `walk`, `exists`, `is_file`, `is_directory`, `list`, `make_directory`, `join`, `normalize`, `file_name`, `parent`, `absolute`, `copy_file`, `move`, `remove_file`, `atomic_write_utf8`, `temp_file`, `append_utf8`, `temp_directory`, `remove_tree`, `size`, `modified_millis`, `extension`, `stem` |
 | `process` | `arguments() -> List[String]`, bounds-checked `argument(Int)`, `environment(String) -> String?`; `exit(Int)`, `print_error(String)`; `run(List[String]) -> ProcessResult throws Error`, `run_with(List[String], Options) -> ProcessResult throws Error`; `read_line() -> String?`, `read_lines() -> List[String]`, `read_all() -> String` |
 | `text` | `join`, `lines`, literal `split`, `trim`, `starts_with`, `ends_with`, `strip_prefix`, `strip_suffix`, `pad_left`, `pad_right`, `is_ascii_digit`, `is_ascii_letter`, `escape_html`; `fixed(Float, Int) -> String` |
 | `math` | `abs`, `min`, `max`, `sign`; `clamp`, `floor_div` and `isqrt` declare checked `Error` for invalid arguments |
@@ -237,6 +238,19 @@ discarded toward the earlier millisecond. Invalid calendar dates, absent
 offsets, malformed values, and values outside the `Int` epoch-millisecond range
 raise Sprig `Error`. Neither operation consults the machine's local timezone;
 no timezone database or locale parsing is provided.
+
+## Binary files and encodings
+
+Use `files.read_bytes(path)` and `files.write_bytes(path, data)` for a whole
+file, or `files.atomic_write_bytes(path, data)` for the same replacement and
+permission rules as `atomic_write_utf8`. IO failures throw `Error`.
+
+`bytes.to_utf8` throws `Error` on malformed input. `bytes.to_utf8_or_null`
+returns `null` instead. The hex decoder takes pairs of ASCII digits, including
+A through F in either case. Standard Base64 output uses padding. The URL-safe
+variant omits it. Each decoder accepts optional padding and rejects characters
+outside its alphabet. `sha256` and `hmac_sha256(key, message)` return the JDK's
+32-byte result. Supply a non-empty key. `sha256_hex` returns lowercase text.
 
 ## Sorting, grouping and searching lists
 
