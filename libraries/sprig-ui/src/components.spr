@@ -76,9 +76,13 @@ class Fields:
 generic Message:
     class View:
         let actions: MutableList[fn(Fields) -> Message] = []
+        let register: (fn(fn(Fields) -> Message) -> Int)? = null
 
         # Store a decoder and return its index on this page.
         priv func bind(decode: fn(Fields) -> Message) -> Int:
+            let forward = register
+            if forward != null:
+                return forward(decode)
             let index = actions.size()
             actions.append(decode)
             return index
@@ -94,3 +98,11 @@ generic Message:
         # Show a button and a form in a dialog. An error reopens the dialog.
         func dialog(title: String, children: List[Node], decode: fn(Fields) -> Message, style: String = "", error: String = "") -> Node:
             return Node.Dialog(title=title, action=bind(decode), children=children, style=style, error=error)
+
+# Give a component its own message type. Register each action directly on the
+# parent page so parent and child controls can be built in any order.
+generic Parent, Child:
+    func map_messages(parent: View[Parent], lift: fn(Child) -> Parent) -> View[Child]:
+        func bind_child(decode: fn(Fields) -> Child) -> Int:
+            return parent.bind(fn(fields: Fields) => lift(decode(fields)))
+        return View[Child](register=bind_child)

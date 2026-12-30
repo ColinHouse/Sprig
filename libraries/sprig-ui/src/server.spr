@@ -12,6 +12,10 @@ priv generic Model, Message:
         let actions: List[fn(ui.Fields) -> Message]
         let revision: String
 
+        func message(action: Int, fields: ui.Fields) -> Message:
+            let decode = actions[action]
+            return decode(fields)
+
 priv generic Model, Message:
     class Session:
         let id: String
@@ -55,10 +59,10 @@ generic Model, Message:
         priv var listener: web.App? = null
 
         # Bind callback indexes to one immutable rendering.
-        priv func page(state: Model, revision: String) -> Page[Model, Message]:
+        priv func page(state: Model, revision: String, buttons: render.Targets? = null) -> Page[Model, Message]:
             let events = ui.View[Message]()
             let tree = view(state, events)
-            return Page(state=state, html=render.document(title, tree, revision), actions=events.actions.toList(), revision=revision)
+            return Page(state=state, html=render.document(title, tree, revision, buttons), actions=events.actions.toList(), revision=revision)
 
         # Find a session without treating a client value as a new id.
         priv func session(id: String) -> Session[Model, Message]?:
@@ -94,8 +98,7 @@ generic Model, Message:
                 return web.text("This page has changed. Reload it before submitting again.", 409)
             if action < 0 or action >= old.actions.size():
                 return web.text("Unknown action", 400)
-            let decode = old.actions[action]
-            let model = update(old.state, decode(fields))
+            let model = update(old.state, old.message(action, fields))
             client.page = page(model, next)
             return web.text("", 303).with_header("Location", "/").with_header("Cache-Control", "no-store")
 
@@ -146,3 +149,39 @@ generic Model, Message:
 generic Model, Message:
     func app(title: String, initial: fn() -> Model, update: fn(Model, Message) -> Model, view: fn(Model, ui.View[Message]) -> ui.Node, css: String = "", max_body_bytes: Int = 1048576) -> App[Model, Message]:
         return App[Model, Message](title=title, initial=initial, update=update, view=view, css=css, max_body_bytes=max_body_bytes)
+
+# One isolated application instance for tests. No server, browser or socket.
+generic Model, Message:
+    class TestSession:
+        priv let app: App[Model, Message]
+        priv var current: Page[Model, Message]
+        priv var buttons: render.Targets
+
+        # Inspect the state used to build the current page.
+        func model() -> Model:
+            return current.state
+
+        # The full page, with a fixed revision for deterministic output.
+        func html() -> String:
+            return current.html
+
+        # Apply a typed message directly and render the new page.
+        func dispatch(message: Message) -> Unit:
+            let next = render.targets()
+            current = app.page(app.update(current.state, message), "test", next)
+            buttons = next
+
+        # Submit by exact button label. Supply the form values as they would
+        # arrive on the server. A missing or ambiguous label is an error.
+        func click(label: String, fields: Map[String, String] = {}) -> Unit throws Error:
+            let action = buttons.find(label)
+            if action >= current.actions.size():
+                throw Error("Unknown action for button: " + label)
+            dispatch(current.message(action, ui.Fields(values=fields)))
+
+# Start at the initial model with the same view and decoders as a browser.
+generic Model, Message:
+    func test_session(app: App[Model, Message]) -> TestSession[Model, Message]:
+        let buttons = render.targets()
+        let first = app.page(app.initial(), "test", buttons)
+        return TestSession(app=app, current=first, buttons=buttons)
