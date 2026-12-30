@@ -41,7 +41,7 @@
     "tests/runtime/check_runtime_diagnostics.py": {},
     "tests/jvm_interop/check_interop.py": {},
     "tests/gradle/check_gradle_plugin.py": {
-      "serial": "runs Gradle, which shares the ~/.gradle wrapper distribution, daemon and lock files with any other Gradle run"
+      "serial": "Gradle writes the plugin build under libraries/sprig-gradle and shares the wrapper distribution"
     },
     "tests/wrap/check_wrap.py": {},
     "tests/correctness/check_correctness.py": {},

@@ -62,7 +62,7 @@ The workflow rule:
 - **CI** keeps running the full gate on every required check.
 
 `tests/test-map.json` is the one inventory of gates. A gate marked `serial`
-names why it cannot share the machine (Gradle's `~/.gradle`, the tracked
+names why it cannot share the machine (Gradle's plugin build, the tracked
 `sprig.lock` files, the in-tree acceptance results). SDK installation tests
 use a private `--output-dir` for the archive and can run together.
 The serial group runs alone after the parallel group. A failure that appears

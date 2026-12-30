@@ -2,6 +2,7 @@
 """Functional acceptance for dev.sprig in an ordinary Java Gradle project."""
 from __future__ import annotations
 
+from contextlib import ExitStack
 import os
 from pathlib import Path
 import shlex
@@ -51,21 +52,46 @@ def require(condition: bool, message: str) -> None:
         raise AssertionError(message)
 
 
+def gradle_session(work: Path, env: dict[str, str], cleanup: ExitStack) -> list[str]:
+    """Keep one daemon for the fixture, separate from a developer's Gradle builds."""
+    command = gradle_command()
+    if os.name == "nt":
+        # Avoid holding the temporary home open after --stop on Windows.
+        return [*command, "--offline", "--no-daemon"]
+
+    cache = Path(env.get("GRADLE_USER_HOME") or Path.home() / ".gradle")
+    home = work / "gradle-home"
+    home.mkdir()
+    # Only the wrapper distribution can be shared. An offline run must
+    # not have to download Gradle again just to get a fresh daemon registry.
+    if (cache / "wrapper").is_dir():
+        (home / "wrapper").symlink_to((cache / "wrapper").resolve(), target_is_directory=True)
+    env["GRADLE_USER_HOME"] = str(home)
+    prefix = [*command, "--offline", "--gradle-user-home", str(home)]
+
+    def stop():
+        if (home / "daemon").is_dir():
+            run([*prefix, "--stop"], cwd=work, env=env)
+
+    cleanup.callback(stop)
+    return [*prefix, "--daemon"]
+
+
 def main() -> int:
     sdk_home = Path(os.environ.get("SPRIG_HOME", ROOT)).resolve()
     launcher = sdk_home / "bin" / ("sprig.cmd" if os.name == "nt" else "sprig")
     if not launcher.is_file():
         raise RuntimeError(f"Sprig launcher not found: {launcher}")
-    gradle = gradle_command()
-    with tempfile.TemporaryDirectory(prefix="sprig gradle test ") as temp:
+    with tempfile.TemporaryDirectory(prefix="sprig gradle test ") as temp, ExitStack() as cleanup:
         project = Path(temp) / "ordinary project with spaces"
         shutil.copytree(FIXTURE, project)
         env = os.environ.copy()
         env["SPRIG_HOME"] = str(sdk_home)
+        gradle = gradle_session(Path(temp), env, cleanup)
         resolved = run([str(launcher), "resolve", "--offline"], cwd=project, env=env)
         require(resolved.returncode == 0, "the real CLI must create the no-dependency fixture lock")
 
-        first = run([*gradle, "--offline", "--no-daemon", "clean", "check", "build", "run",
+        first = run([*gradle, "clean", "check", "build", "run",
                      "sprigInfo"], cwd=project, env=env)
         require(first.returncode == 0, "ordinary Java project must pass Gradle check/build/run")
         output = first.stdout + first.stderr
@@ -106,7 +132,7 @@ def main() -> int:
 
         # The bridge classes go into the jar of the source set Sprig compiles into and
         # into no other archive: one that holds notes holds notes.
-        notes = run([*gradle, "--offline", "--no-daemon", "notesJar"], cwd=project, env=env)
+        notes = run([*gradle, "notesJar"], cwd=project, env=env)
         require(notes.returncode == 0, "an archive task of the build's own must run")
         notes_contents = run(["jar", "tf", str(project / "build/libs/ordinary-project-notes.jar")], cwd=project, env=env)
         require(sorted(entry for entry in notes_contents.stdout.splitlines() if not entry.startswith("META-INF/"))
@@ -115,7 +141,7 @@ def main() -> int:
 
         # The configuration cache: nothing the plugin does while the build is configured
         # or inside a task is refused by it, and the next build takes the stored entry.
-        cached = [*gradle, "--offline", "--no-daemon", "--configuration-cache", "sprigResolve", "check", "build", "sprigInfo"]
+        cached = [*gradle, "--configuration-cache", "sprigResolve", "check", "build", "sprigInfo"]
         stored = run(cached, cwd=project, env=env)
         require(stored.returncode == 0 and "Configuration cache entry stored" in stored.stdout,
                 "the build must store a configuration cache entry\n" + stored.stdout[-3000:] + stored.stderr[-3000:])
@@ -137,7 +163,7 @@ def main() -> int:
             path.write_text(text.replace(old, new), encoding="utf-8")
         require(run([str(launcher), "resolve", "--offline"], cwd=second, env=env).returncode == 0,
                 "the second project must resolve")
-        require(run([*gradle, "--offline", "--no-daemon", "jar"], cwd=second, env=env).returncode == 0,
+        require(run([*gradle, "jar"], cwd=second, env=env).returncode == 0,
                 "the second project must build its jar")
         second_jar = second / "build/libs/ordinary-project.jar"
         probe = Path(temp) / "probe"
@@ -163,7 +189,7 @@ def main() -> int:
         bridge_source = bridge.read_text(encoding="utf-8")
         bridge.write_text("package dev.sprig.fixture; public interface Meter { this is invalid; }\n",
                           encoding="utf-8")
-        bad_bridge = run([*gradle, "--offline", "--no-daemon", "sprigCheck"],
+        bad_bridge = run([*gradle, "sprigCheck"],
                          cwd=project, env=env, report_failure=False)
         bad_bridge_output = bad_bridge.stdout + bad_bridge.stderr
         require(bad_bridge.returncode != 0 and "Meter.java" in bad_bridge_output,
@@ -174,14 +200,14 @@ def main() -> int:
         valid_java = java_source.read_text(encoding="utf-8")
         java_source.write_text("package demo; public final class Main { this is invalid; }\n",
                                encoding="utf-8")
-        bad_java = run([*gradle, "--offline", "--no-daemon", "compileJava"],
+        bad_java = run([*gradle, "compileJava"],
                        cwd=project, env=env, report_failure=False)
         bad_java_output = bad_java.stdout + bad_java.stderr
         require(bad_java.returncode != 0 and "Main.java" in bad_java_output,
                 "host javac failures must identify the Java source\n" + bad_java_output)
         java_source.write_text(valid_java, encoding="utf-8")
 
-        second = run([*gradle, "--offline", "--no-daemon", "check"], cwd=project, env=env)
+        second = run([*gradle, "check"], cwd=project, env=env)
         require(second.returncode == 0, "unchanged Gradle check must remain successful")
         require("sprigGenerate UP-TO-DATE" in second.stdout,
                 "unchanged Sprig generation must be Gradle up-to-date")
@@ -196,21 +222,21 @@ def main() -> int:
                             + "')\n}\n\nrootProject.name = \"ordinary-project\"\n", encoding="utf-8")
         path_env = {key: value for key, value in env.items() if key.upper() != "SPRIG_HOME"}
         path_env["PATH"] = str(sdk_home / "bin") + os.pathsep + env.get("PATH", "")
-        via_path = run([*gradle, "--offline", "--no-daemon", "sprigInfo"], cwd=project, env=path_env)
+        via_path = run([*gradle, "sprigInfo"], cwd=project, env=path_env)
         settings.write_text(fixture_settings, encoding="utf-8")
         require(via_path.returncode == 0 and f"Compiler home: {sdk_home}" in via_path.stdout,
                 "sprigInfo must find the SDK launcher on PATH\n" + via_path.stdout + via_path.stderr)
 
         lock = project / "sprig.lock"
         lock.unlink()
-        missing_lock = run([*gradle, "--offline", "--no-daemon", "check"],
+        missing_lock = run([*gradle, "check"],
                            cwd=project, env=env, report_failure=False)
         missing_output = missing_lock.stdout + missing_lock.stderr
         require(missing_lock.returncode != 0, "missing lock must fail the Gradle lifecycle")
         require("SPR-PROJECT-LOCK-MISSING" in missing_output and "sprig resolve" in missing_output,
                 "Gradle must retain actionable missing-lock diagnostics\n" + missing_output)
         require(not lock.exists(), "check must never resolve or write the lock implicitly")
-        resolved_by_task = run([*gradle, "--offline", "--no-daemon", "sprigResolve"],
+        resolved_by_task = run([*gradle, "sprigResolve"],
                                cwd=project, env=env)
         require(resolved_by_task.returncode == 0 and lock.is_file(),
                 "only explicit sprigResolve should write the current lock")
@@ -218,7 +244,7 @@ def main() -> int:
         main_source = project / "src/main.spr"
         valid_source = main_source.read_text(encoding="utf-8")
         main_source.write_text('let bad: Int = "wrong"\n', encoding="utf-8")
-        invalid = run([*gradle, "--offline", "--no-daemon", "sprigCheck"],
+        invalid = run([*gradle, "sprigCheck"],
                       cwd=project, env=env, report_failure=False)
         invalid_output = invalid.stdout + invalid.stderr
         require(invalid.returncode != 0 and "SPR-TYPE-ASSIGN" in invalid_output,
@@ -229,7 +255,7 @@ def main() -> int:
 
         missing_cli_env = env.copy()
         missing_cli_env["SPRIG_EXECUTABLE"] = str(project / "missing sprig executable")
-        missing_cli = run([*gradle, "--offline", "--no-daemon", "sprigInfo"],
+        missing_cli = run([*gradle, "sprigInfo"],
                           cwd=project, env=missing_cli_env, report_failure=False)
         missing_cli_output = missing_cli.stdout + missing_cli.stderr
         require(missing_cli.returncode != 0 and "SPRIG_EXECUTABLE" in missing_cli_output,
@@ -247,7 +273,7 @@ def main() -> int:
             older.chmod(0o755)
             older_env = env.copy()
             older_env["SPRIG_EXECUTABLE"] = str(older)
-            unsupported = run([*gradle, "--offline", "--no-daemon", "sprigInfo"],
+            unsupported = run([*gradle, "sprigInfo"],
                               cwd=project, env=older_env, report_failure=False)
             unsupported_output = unsupported.stdout + unsupported.stderr
             require(unsupported.returncode != 0
@@ -255,7 +281,7 @@ def main() -> int:
                     "a compiler without --with-runtime must be refused with guidance\n" + unsupported_output)
 
         main_source.unlink()
-        stale = run([*gradle, "--offline", "--no-daemon", "sprigGenerate"],
+        stale = run([*gradle, "sprigGenerate"],
                     cwd=project, env=env, report_failure=False)
         stale_output = stale.stdout + stale.stderr
         require(stale.returncode != 0, "generation without a project entry must fail\n" + stale_output)
