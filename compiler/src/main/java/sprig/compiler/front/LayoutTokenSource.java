@@ -131,6 +131,9 @@ public final class LayoutTokenSource implements TokenSource {
                 diagnostics.add(Diagnostic.error(Codes.LEX_STRING, Phase.LEX, message, uri,
                         AstBuilder.inside(token, 0, 3)).withRelatedHelp("language"));
                 unterminatedString = true;
+                // An unterminated block consumed the rest of the input, including
+                // any real closing brackets. Avoid reporting those as missing.
+                if (type == SprigLexer.UNCLOSED_TEXT_BLOCK) bracketOpeners.clear();
                 continue;
             }
             if (type == SprigLexer.TEXT_BLOCK) {

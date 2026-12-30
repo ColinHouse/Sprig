@@ -96,7 +96,8 @@ TEXT_BLOCK: '"""' ('\r\n' | '\n' | '\r') ('\\' . | ~[\\])*?
         setLine(line);
         setCharPositionInLine(block.codePointCount(start, block.length()));
     };
-BAD_BLOCK_START: '"""';
+// Consume an inline pair as one bad opener, so the closer cannot start a second error.
+BAD_BLOCK_START: '"""' (~[\r\n]*? '"""')?;
 // \u{...} names one Unicode scalar value with one to six hexadecimal digits;
 // LayoutTokenSource checks the value.
 STRING: '"' ('\\' (["\\nrt] | 'u{' HEX_DIGIT+ '}') | ~["\\\r\n])* '"';

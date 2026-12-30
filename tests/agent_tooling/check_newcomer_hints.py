@@ -13,6 +13,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests" / "support"))
+from check_batch import check_many  # noqa: E402
 from json_output import json_output  # noqa: E402
 
 SPRIG = ROOT / "bin" / ("sprig.cmd" if os.name == "nt" else "sprig")
@@ -230,7 +231,8 @@ CASES = [
     ("missing-else-body", "func f(n: Int) -> Int:\n    if n > 0:\n        return 1\n    else:\n    return 2\nprint(f(1))\n",
      "SPR-SYNTAX-ERROR", "Expected an indented block after 'else:'"),
     ("unterminated-string", 'let s = "abc\nprint(s)\n', "SPR-LEX-STRING", "Unterminated string literal"),
-    ("unterminated-triple-string", 'let s = """abc\nprint(s)\n', "SPR-LEX-STRING", "Unterminated string literal"),
+    ("bad-block-opening", 'let s = """abc\nprint(s)\n', "SPR-LEX-STRING", "must be followed by a newline"),
+    ("unterminated-triple-string", 'let s = """\nabc\n', "SPR-LEX-STRING", "Unterminated text block"),
     ("field-without-type", "class Box:\n    let count = 0\nprint(Box().count)\n",
      "SPR-SYNTAX-ERROR", "Fields have explicit types"),
     ("nullable-task-result", "import \"@std/concurrent.spr\" as concurrent\nfunc maybe() -> Int?:\n    return null\n"
@@ -337,10 +339,17 @@ def run(*args, cwd, stdin=None):
 def main():
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
-        for name, source, code, expected in CASES:
+        # Each case gets an isolated import root. Only independent checks share
+        # the test JVM. Stdin, actual runs and launcher behavior still use the CLI.
+        paths = []
+        for i, (_, source, *_) in enumerate([*CASES, *UNTARGETED]):
+            folder = work / f"hint{i}"
+            folder.mkdir()
             for file, text in (source if isinstance(source, dict) else {"case.spr": source}).items():
-                (work / file).write_text(text, encoding="utf-8")
-            result = run("check", "case.spr", "--json", cwd=work)
+                (folder / file).write_text(text, encoding="utf-8")
+            paths.append(folder / "case.spr")
+        results = check_many(paths, timeout=60)
+        for (name, source, code, expected), result in zip(CASES, results[:len(CASES)], strict=True):
             diagnostics = json_output(result)["diagnostics"]
             first = diagnostics[0] if diagnostics else {}
             text = (first.get("message") or "") + " " + (first.get("hint") or "")
@@ -377,9 +386,7 @@ def main():
         check("string-building-help", any(rule.startswith("text += part in a loop is linear for a function's local var")
                                           for rule in strings_help["rules"]), strings_help)
 
-        for name, source, wrong in UNTARGETED:
-            (work / "case.spr").write_text(source, encoding="utf-8")
-            result = run("check", "case.spr", "--json", cwd=work)
+        for (name, source, wrong), result in zip(UNTARGETED, results[len(CASES):], strict=True):
             diagnostics = json_output(result)["diagnostics"]
             text = " ".join((d.get("message") or "") + " " + (d.get("hint") or "") for d in diagnostics)
             check("no-misfire-" + name, result.returncode == 1 and diagnostics and wrong not in text, text)
@@ -486,10 +493,13 @@ def main():
             check("layout-wording-" + name, len(data) == 1 and expected in data[0].get("message", "")
                   and not any(token in rendered for token in ("<INDENT>", "<DEDENT>", "DEDENT", "<EOF>")), rendered)
 
-        # Unterminated quotes are one string diagnostic spanning the malformed line.
-        for name, source, start_column, end_column in (
-            ("unterminated-string", 'let s = "abc\nprint(s)\n', 8, 12),
-            ("unterminated-triple-string", 'let s = """abc\nprint(s)\n', 10, 14),
+        # Single-line literals span the malformed line. A block points to its opener.
+        bad_open = "The opening quotes of a text block must be followed by a newline"
+        for name, source, start_column, end_column, message in (
+            ("unterminated-string", 'let s = "abc\nprint(s)\n', 8, 12, "Unterminated string literal"),
+            ("bad-block-opening", 'let s = """abc\nprint(s)\n', 8, 11, bad_open),
+            ("inline-block", 'print("""abc""")\n', 6, 9, bad_open),
+            ("unterminated-triple-string", 'print("""\nabc\n', 6, 9, "Unterminated text block"),
         ):
             (work / "case.spr").write_text(source, encoding="utf-8")
             diagnostics = json_output(run("check", "case.spr", "--json", cwd=work))["diagnostics"]
@@ -498,7 +508,7 @@ def main():
             end = first.get("range", {}).get("end", {})
             check("unterminated-string-range-" + name,
                   len(diagnostics) == 1 and first.get("code") == "SPR-LEX-STRING"
-                  and first.get("message") == "Unterminated string literal"
+                  and first.get("message") == message
                   and start == {"line": 0, "character": start_column}
                   and end == {"line": 0, "character": end_column}, json.dumps(diagnostics))
 
