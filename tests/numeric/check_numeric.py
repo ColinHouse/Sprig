@@ -14,6 +14,8 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SPRIG = ROOT / "bin" / ("sprig.cmd" if os.name == "nt" else "sprig")
 HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT / "tests/support"))
+from check_batch import dispatch_many
 passed = 0
 failed = []
 
@@ -168,34 +170,31 @@ POSITIVE = {
         "print(items.indexOf(nan))\nprint(items.indexOf(-0.0))\nprint(items.remove(negative))\nprint(items)\n",
         "false\ntrue\n-1\n1\ntrue\n[NaN]"),
     "list_literal_context": ("let xs: List[Float] = [1, 2]\nprint(xs[0] + xs[1])\n", "3.0"),
-    # A map literal keyed by T is fine for every key type but Float and Float32.
+    # A generic key may contain an integer list. The float-list case below is now an error.
     "generic_literal_key_int": (
         "generic T:\n    func seen(value: T) -> Bool:\n        let index = {value: 1}\n"
-        "        return value in index\nprint(seen(3))\nprint(seen(\"a\"))\nprint(seen([0.5]))\n",
+        "        return value in index\nprint(seen(3))\nprint(seen(\"a\"))\nprint(seen([5]))\n",
         "true\ntrue\ntrue"),
     "jvm_int_narrowing": ("import java.lang.Integer as JInteger\nlet x: Int = 42\nprint(JInteger.valueOf(x))\n", "42"),
 }
 
 with tempfile.TemporaryDirectory(prefix="sprig-numeric-") as work:
     directory = pathlib.Path(work)
-    for name, (source, expected) in NEGATIVE.items():
-        path = directory / f"{name}.spr"
-        path.write_text(source)
-        result = call("check", path)
-        verify(f"check {name}", result.returncode != 0 and expected in result.stdout + result.stderr,
-               f"exit={result.returncode} {result.stdout}{result.stderr}")
-    for name, (source, expected) in RUNTIME_ERRORS.items():
-        path = directory / f"{name}.spr"
-        path.write_text(source)
-        result = call("run", path)
-        verify(f"runtime {name}", result.returncode != 0 and expected in result.stdout + result.stderr,
-               f"exit={result.returncode} {result.stdout}{result.stderr}")
-    for name, (source, expected) in POSITIVE.items():
-        path = directory / f"{name}.spr"
-        path.write_text(source)
-        result = call("run", path)
-        verify(f"positive {name}", result.returncode == 0 and result.stdout.strip() == expected,
-               f"exit={result.returncode} {result.stdout}{result.stderr}")
+    # Each program is still a separate source and a fresh child JVM.
+    # Share the compiler, preserving both streams and each exit status.
+    programs = []
+    for label, cases in [("check", NEGATIVE), ("runtime", RUNTIME_ERRORS), ("positive", POSITIVE)]:
+        for name, (source, expected) in cases.items():
+            path = directory / f"{name}.spr"
+            path.write_text(source)
+            programs.append((label, name, expected, ["check" if label == "check" else "run", path]))
+    results = dispatch_many([entry[3] for entry in programs], timeout=30)
+    for (label, name, expected, _), result in zip(programs, results, strict=True):
+        if label == "positive":
+            ok = result.returncode == 0 and result.stdout.strip() == expected
+        else:
+            ok = result.returncode != 0 and expected in result.stdout + result.stderr
+        verify(f"{label} {name}", ok, f"exit={result.returncode} {result.stdout}{result.stderr}")
 
     # A Float that generic code turns into a Map key is reported at the use
     # that gives the type argument, in the program's own file, with the place
@@ -214,6 +213,16 @@ with tempfile.TemporaryDirectory(prefix="sprig-numeric-") as work:
                        "        return sets.of(values).size()\n" + padding + "print(unique([0.5]))\n",
                        7, "@std/sets.spr:"),
     }
+    # #306 changes the last call of the former generic_literal_key_int:
+    # preserve the original program here and assert both the caller and the path.
+    path = directory / "located_list.spr"
+    path.write_text(POSITIVE["generic_literal_key_int"][0].replace("seen([5])", "seen([0.5])"))
+    result = call("check", "--json", path)
+    reports = json.loads(result.stdout)["diagnostics"]
+    verify("located list element", result.returncode == 1 and len(reports) == 1
+           and reports[0]["code"] == "SPR-NUM-CONVERSION" and reports[0]["range"]["start"]["line"] == 6
+           and "list element -> Float" in reports[0]["message"] and "Rejected inside 'seen'" in reports[0]["hint"],
+           result.stdout)
     for name, (source, line, inside) in located.items():
         path = directory / f"located_{name}.spr"
         path.write_text(source)

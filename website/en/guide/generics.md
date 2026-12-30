@@ -127,6 +127,8 @@ SPR-NUM-CONVERSION [TYPE] main.spr:6:7: Float and Float32 cannot be Map keys: Na
   hint: Rejected inside 'seen_before' with T = Float, at main.spr:3:20. Use an explicit quantized Int key or Decimal key.
 ```
 
+This also applies inside a key. For example, `sets.of([[0.5]])` fails because each list contains a `Float`. Use a stable key such as a count in milliseconds. If a list contains NaN it still compares equal to itself, but a second list with the same elements can compare unequal.
+
 The hint says where inside the generic code the type ends up, even when that's in a library such as `@std/sets.spr`. The nullable rule above works the same way: a `String?` that reaches a declaration writing `T?` is rejected at your call.
 
 ## Generic variants

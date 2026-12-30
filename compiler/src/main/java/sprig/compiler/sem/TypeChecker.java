@@ -185,13 +185,6 @@ public final class TypeChecker {
     /** What generic bodies infer and the generic uses made, checked again with type arguments. */
     private final GenericUses genericUses = new GenericUses();
 
-    /** The hint for a Float or Float32 map key that a map literal gives it. */
-    static final String FLOAT_MAP_KEY_HINT = "Use an explicit quantized Int key or Decimal key.";
-
-    /** The hint for a function-valued Map key, written or inferred. */
-    static final String FUNCTION_MAP_KEY_HINT =
-            "Use a String, Int, enum or variant key, or key the map by a value the function computes.";
-
     public TypeChecker(Diagnostics diagnostics) {
         this.diagnostics = diagnostics;
         this.reported = diagnostics;
@@ -2920,14 +2913,9 @@ public final class TypeChecker {
                 valueType = inferredValue == null ? NativeType.ERROR : inferredValue;
             }
         }
-        if (keyType.nonNull() instanceof FunctionType) {
-            diagnostics.add(Diagnostic.error(Codes.TYPE_OPERAND, Phase.TYPE,
-                    TypeRefResolver.FUNCTION_MAP_KEY, module.uri, lit.span)
-                    .withHint(FUNCTION_MAP_KEY_HINT));
-            keyType = NativeType.ERROR;
-        } else if (keyType.nonNull() == NativeType.FLOAT || keyType.nonNull() == NativeType.FLOAT32) {
-            diagnostics.add(Diagnostic.error(Codes.NUM_CONVERSION, Phase.TYPE,
-                    TypeRefResolver.FLOAT_MAP_KEY, module.uri, lit.span).withHint(FLOAT_MAP_KEY_HINT));
+        Diagnostic problem = MapKeys.problem(keyType, module, lit.span);
+        if (problem != null) {
+            diagnostics.add(problem);
             keyType = NativeType.ERROR;
         } else if (probing == 0) {
             // A key typed by a type parameter is checked for each use of the

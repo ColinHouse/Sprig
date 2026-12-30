@@ -1,0 +1,5 @@
+generic T:
+    func count(item: T) -> Int:
+        let index = {[item]: 1}
+        return index.size()
+print(count(1.5))

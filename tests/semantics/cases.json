@@ -1024,5 +1024,16 @@
   {"file": "catch_group_type.spr", "expected_diagnostic": "SPR-TYPE-MISMATCH", "status": "implemented", "source": "#271: catch group type"},
   {"file": "catch_group_no_throw.spr", "expected_diagnostic": "SPR-FLOW-CATCH-NEVER-THROWN", "status": "implemented", "source": "#271: catch group no throw"},
   {"file": "catch_group_member.spr", "expected_diagnostic": "SPR-JVM-MEMBER", "status": "implemented", "source": "#271: catch group member"},
-  {"file": "catch_group_partial.spr", "expected_diagnostic": "SPR-FLOW-THROWS", "status": "implemented", "source": "#271: catch group partial"}
+  {"file": "catch_group_partial.spr", "expected_diagnostic": "SPR-FLOW-THROWS", "status": "implemented", "source": "#271: catch group partial"},
+  {"file": "float_list_key.spr", "expected_diagnostic": "SPR-NUM-CONVERSION", "status": "implemented", "source": "#306: float list key"},
+  {"file": "float_variant_key.spr", "expected_diagnostic": "SPR-NUM-CONVERSION", "status": "implemented", "source": "#306: float variant key"},
+  {"file": "float_key_nested.spr", "expected_diagnostic": "SPR-NUM-CONVERSION", "status": "implemented", "source": "#306: float key nested"},
+  {"file": "float_key_generic.spr", "expected_diagnostic": "SPR-NUM-CONVERSION", "status": "implemented", "source": "#306: float key generic"},
+  {"file": "float_key_forward.spr", "expected_diagnostic": "SPR-NUM-CONVERSION", "status": "implemented", "source": "#306: float key forward"},
+  {"file": "float_key_recursive.spr", "expected_diagnostic": "SPR-NUM-CONVERSION", "status": "implemented", "source": "#306: float key recursive"},
+  {"file": "float_key_inner.spr", "expected_diagnostic": "SPR-NUM-CONVERSION", "status": "implemented", "source": "#306: float key inner"},
+  {"file": "float_key_set.spr", "expected_diagnostic": "SPR-NUM-CONVERSION", "status": "implemented", "source": "#306: float key set"},
+  {"file": "float_key_distinct.spr", "expected_diagnostic": "SPR-NUM-CONVERSION", "status": "implemented", "source": "#306: float key distinct"},
+  {"file": "float_key_case.spr", "expected_diagnostic": "SPR-NUM-CONVERSION", "status": "implemented", "source": "#306: float key case"},
+  {"file": "float_key_permuted.spr", "expected_diagnostic": "SPR-NUM-CONVERSION", "status": "implemented", "source": "#306: a recursive call swaps types with the same outer shape"}
 ]

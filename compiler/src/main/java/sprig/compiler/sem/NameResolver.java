@@ -75,6 +75,21 @@ public final class NameResolver {
         collectTopVars(module);
         declareImports(module);
         declareExports(module);
+        // A map in an earlier signature may use a later variant as its
+        // key. Give the structural equality check every payload type before
+        // validating signatures in source order, including mutually recursive ones.
+        TypeRefResolver preview = new TypeRefResolver(new Diagnostics());
+        for (Decl decl : module.decls) {
+            if (decl instanceof Decl.VariantDecl variant) {
+                Map<String, Type> params = new HashMap<>();
+                for (String name : variant.typeParams) params.put(name, new TypeParameterType(variant, name));
+                for (Decl.VariantCase branch : variant.cases) {
+                    for (Decl.Field field : branch.fields) {
+                        field.type = preview.resolve(module, field.typeRef, params);
+                    }
+                }
+            }
+        }
         for (Decl decl : module.decls) {
             resolveDeclTypes(module, decl);
         }

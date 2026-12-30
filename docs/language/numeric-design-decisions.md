@@ -58,9 +58,8 @@ IEEE/decimal semantics; none is currently performed.
    source order. Bit-identical results for all math functions across JVM
    versions, architectures and external libraries need separate contracts and
    tests. Algorithm conditioning and physical units remain user concerns.
-   Direct Float map keys are rejected, but composite keys containing Float and
-   Java boxed Double keys are not yet prohibited; these need a total key
-   equality policy before being advertised as safe.
+   Native `Float` and `Float32` map keys are rejected even inside structural
+   keys (#306). Imported Java collections still have their own key rules.
 6. **Compiler architecture.** A shared numeric semantics module for both
    compile-time evaluation and runtime will become necessary if constant
    folding is added. Today there is no folding path to disagree with runtime.

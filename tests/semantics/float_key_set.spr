@@ -1,0 +1,2 @@
+import "@std/sets.spr" as sets
+let values = sets.of([[1.5]])

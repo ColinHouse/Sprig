@@ -1,0 +1,8 @@
+generic T:
+    variant Box:
+        Item(value: T)
+generic V:
+    func index(key: V) -> Int:
+        let result = {Box.Item(value=key): 1}
+        return result.size()
+print(index(1.5))

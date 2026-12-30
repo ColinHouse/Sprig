@@ -35,6 +35,9 @@ FIXED = {
         catch_group_duplicate catch_group_subtype catch_group_supertype catch_group_shadow
         catch_group_type catch_group_no_throw catch_group_member catch_group_partial
     """,
+    "declared key type or narrowed case is the subject": """
+        float_key_nested float_key_forward float_key_recursive float_key_case
+    """,
     "return, reachability, loop or throw rule needs its enclosing control flow": """
         wrong_return no_truthiness unreachable break_outside missing_return return_outside
         while_true_break_missing_return unit_return_value throw_plain_class expected_argument_wins

@@ -1,0 +1,2 @@
+import "@std/lists.spr" as lists
+print(lists.distinct([[1.0]]))

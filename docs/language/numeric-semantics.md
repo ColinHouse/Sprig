@@ -165,8 +165,13 @@ comparison, not a general numerical error proof. `Float.isNaN/isInfinite/
 isFinite` expose special-value classification. Float printing uses Java's
 round-trip decimal formatting; it does not round away `0.1 + 0.2` error.
 
-`Map`/`MutableMap` reject `Float` and `Float32` keys because Java hashing and
-IEEE equality disagree for NaN and signed zero. A `Set` from `@std/sets.spr`
+`Map` and `MutableMap` reject `Float` and `Float32` keys. The same rule
+applies recursively to the parts compared by value, including list elements,
+map keys and values, and every variant payload. A nullable float still counts.
+An identity class may have floating fields, and a type argument that is never
+stored in a field does not count. A key must still work when constructed
+again, even when a float could be NaN. Use an `Int` in a chosen unit or a
+`Decimal` for the key and keep the measurement in the value. A `Set` from `@std/sets.spr`
 and `lists.distinct` keep their items as map keys, so they reject `Float` and
 `Float32` items the same way. The rule holds through generic code: a generic
 function or class that makes a type parameter a map key, written
@@ -182,9 +187,8 @@ itself. List membership and search use the same equality as `==`: `x in xs`,
 `xs.contains(x)`, `xs.indexOf(x)` and `MutableList.remove(x)` find the first
 element that is `==` the value. A `Float` or `Float32` NaN is never found,
 `-0.0` finds `0.0` and `0.0` finds `-0.0`, and a list or variant holding
-floats is found exactly where `==` calls it equal. Do not use a container
-containing floats as a map key until a dedicated key-equality rule is
-specified. JVM collection objects imported directly are outside this
+floats is found exactly where `==` calls it equal. JVM collection objects
+imported directly are outside this
 guarantee.
 
 Floating expressions are emitted in source order. No constant folding or

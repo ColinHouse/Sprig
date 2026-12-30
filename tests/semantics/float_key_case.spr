@@ -1,0 +1,10 @@
+variant Reading:
+    Value(amount: Float)
+    Missing
+func key(reading: Reading) -> Int:
+    match reading:
+        case Reading.Value as value:
+            let index = {value: 1}
+            return index.size()
+        case Reading.Missing:
+            return 0

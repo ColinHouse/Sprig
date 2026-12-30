@@ -127,6 +127,8 @@ SPR-NUM-CONVERSION [TYPE] main.spr:6:7: Float and Float32 cannot be Map keys: Na
   hint: Rejected inside 'seen_before' with T = Float, at main.spr:3:20. Use an explicit quantized Int key or Decimal key.
 ```
 
+键里藏着浮点数也一样。比如 `sets.of([[0.5]])` 会报错，因为每个列表里都有 `Float`。你可以换用整数毫秒数这样的键。包含 NaN 的列表和它自己比较仍然相等，和另一个内容相同的列表比较却可能不相等。
+
 hint 会说明这个类型最后落在泛型代码的哪个位置，哪怕那段代码在 `@std/sets.spr` 这样的库里。上面的可空规则也是这样：一个 `String?` 一路传到写了 `T?` 的声明，也在你调用的地方报错。
 
 ## 泛型 variant
