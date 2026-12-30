@@ -62,9 +62,10 @@ The workflow rule:
 - **CI** keeps running the full gate on every required check.
 
 `tests/test-map.json` is the one inventory of gates. A gate marked `serial`
-names why it cannot share the machine (Gradle's `~/.gradle`, the SDK archive
-under `dist/`, the tracked `sprig.lock` files, the in-tree acceptance results);
-the serial group runs alone after the parallel group. A failure that appears
+names why it cannot share the machine (Gradle's `~/.gradle`, the tracked
+`sprig.lock` files, the in-tree acceptance results). SDK installation tests
+use a private `--output-dir` for the archive and can run together.
+The serial group runs alone after the parallel group. A failure that appears
 only in parallel is a real bug in the test (shared state, a port collision):
 find and fix its cause; never add retries. A new suite is added to the map,
 with a path rule that selects it, and `tests/test_map/check_test_map.py` keeps

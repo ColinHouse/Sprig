@@ -15,12 +15,14 @@
     "tests/adversarial/v08/check_generics.py": {},
     "tests/adversarial/regressions/check_properties.py": {},
     "tests/bundle/check_bundle.py": {},
+    "tests/java_callers/check_java_callers.py": {},
     "syntax": {
       "builtin": true
     },
     "goldens": {
       "builtin": true
     },
+    "tests/adversarial/regressions/check_sdk_composition.py": {},
     "tests/formatter/check_formatter.py": {},
     "tests/reexports/check_reexports.py": {},
     "tests/match_expression/check_match_expression.py": {},
@@ -34,6 +36,7 @@
     "tests/semantics/check_positions.py": {},
     "tests/semantics/check_visibility.py": {},
     "tests/numeric/check_numeric.py": {},
+    "tests/project_package/check_project_package.py": {},
     "tests/runtime/check_strings.py": {},
     "tests/runtime/check_runtime_diagnostics.py": {},
     "tests/jvm_interop/check_interop.py": {},
@@ -42,6 +45,7 @@
     },
     "tests/wrap/check_wrap.py": {},
     "tests/correctness/check_correctness.py": {},
+    "tests/dogfood/check_installed_sdk.py": {},
     "tests/recovery/check_recovery.py": {},
     "tests/acceptance/scripts/run_acceptance.py": {
       "serial": "writes tests/acceptance/results/ inside the repository, which json_matrix and consistency_matrix read; the three run in order"
@@ -86,9 +90,6 @@
     "tests/adversarial/regressions/check_layout_lines.py": {},
     "tests/adversarial/regressions/check_jvm_bridges.py": {},
     "tests/adversarial/regressions/check_install_failures.py": {},
-    "tests/adversarial/regressions/check_sdk_composition.py": {
-      "serial": "runs scripts/package-alpha.py, which writes the SDK archive under dist/ in the repository; check_installed_sdk does the same"
-    },
     "tests/application_foundation/check_composition.py": {},
     "tests/conform/check_conform.py": {},
     "tests/callables/check_callables.py": {},
@@ -103,9 +104,6 @@
     "tests/ui/check_ui.py": {},
     "tests/sqlite/check_sqlite.py": {},
     "tests/sqlite/check_migrations.py": {},
-    "tests/dogfood/check_installed_sdk.py": {
-      "serial": "runs scripts/package-alpha.py, which writes the SDK archive under dist/ in the repository, then installs that SDK; the download cache is private (SPRIG_MAVEN_CACHE) but the archive path is shared with check_sdk_composition"
-    },
     "tests/maven/check_resolver.py": {},
     "scripts/test-stdlib.py": {},
     "scripts/test-showcases.py": {},
@@ -132,9 +130,7 @@
       "full": false
     },
     "tests/csv/check_csv.py": {},
-    "tests/project_package/check_project_package.py": {},
     "tests/debug/check_debug.py": {},
-    "tests/java_callers/check_java_callers.py": {},
     "tests/support/check_json_output.py": {}
   },
   "smoke": {

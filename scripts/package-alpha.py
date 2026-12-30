@@ -44,6 +44,8 @@ def rewrite_archive_links(text, source, archive_target, archive_paths, package):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--skip-build', action='store_true', help='package the existing successful build')
+    parser.add_argument('--output-dir', type=Path, default=ROOT / 'dist',
+                        help='write the archive and checksum here (default: dist/)')
     args = parser.parse_args()
     if not args.skip_build:
         subprocess.run([sys.executable, str(ROOT / 'scripts/build.py')], check=True)
@@ -62,8 +64,8 @@ def main():
         if output('git', 'describe', '--exact-match', '--tags', 'HEAD') != tag or output('git', 'status', '--porcelain'):
             raise RuntimeError('Release packaging requires the clean matching tagged source checkout')
     name = 'sprig-' + tag + '-jdk'
-    dist = ROOT / 'dist'
-    dist.mkdir(exist_ok=True)
+    dist = args.output_dir
+    dist.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='sprig-package-') as temp:
         package = Path(temp) / name
         (package / 'lib').mkdir(parents=True)

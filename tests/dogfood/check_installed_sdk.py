@@ -111,16 +111,16 @@ def main():
         [str(ROOT / "bin" / ("sprig.cmd" if os.name == "nt" else "sprig")), "version"],
         text=True).split()[-1]
     release_tag = 'v' + compiler_version
-    build = subprocess.run([os.sys.executable, str(ROOT / 'scripts/package-alpha.py'), '--skip-build'],
-                           cwd=ROOT, text=True, capture_output=True, timeout=180)
-    if build.returncode:
-        raise AssertionError(('package-alpha', build.stdout, build.stderr))
-    archive = ROOT / 'dist' / f'sprig-{release_tag}-jdk.zip'
-    if not archive.is_file():
-        raise AssertionError('package-alpha did not create the SDK ZIP')
-
     with tempfile.TemporaryDirectory(prefix='sprig installed SDK dogfood ') as temp:
         work = Path(temp)
+        build = subprocess.run([os.sys.executable, str(ROOT / 'scripts/package-alpha.py'), '--skip-build',
+                                '--output-dir', work],
+                               cwd=ROOT, text=True, capture_output=True, timeout=180)
+        if build.returncode:
+            raise AssertionError(('package-alpha', build.stdout, build.stderr))
+        archive = work / f'sprig-{release_tag}-jdk.zip'
+        if not archive.is_file():
+            raise AssertionError('package-alpha did not create the SDK ZIP')
         Releases.version = release_tag
         Releases.archive = archive.read_bytes()
         server = ThreadingHTTPServer(('127.0.0.1', 0), Releases)
