@@ -1,0 +1,88 @@
+# Only this module writes markup. No application text is a tag or an attribute name.
+import "./components.spr" as ui
+import "@std/text.spr" as strings
+
+func safe(value: String) -> String:
+    return strings.escape_html(value)
+
+func classes(value: String) -> String:
+    if value.isEmpty():
+        return ""
+    return " class=\"" + safe(value) + "\""
+
+func hint(value: String) -> String:
+    if value.isEmpty():
+        return ""
+    return " title=\"" + safe(value) + "\""
+
+func many(items: List[ui.Node], revision: String) -> String:
+    var out = ""
+    for item in items:
+        out += render(item, revision)
+    return out
+
+func source(content: String) -> String:
+    # Keep the text in a single pre so copying preserves whitespace and empty
+    # lines. The line numbers are separate and invisible to screen readers.
+    let count = content.split("\n").size()
+    var numbers = ""
+    for n in range(count):
+        numbers += "" + (n + 1) + "\n"
+    return "<div class=\"ui-code\"><span aria-hidden=\"true\">" + numbers + "</span><pre><code>" + safe(content) + "</code></pre><button type=\"button\" class=\"ui-copy\" aria-label=\"Copy output\" title=\"Copy output\"></button></div>"
+
+func chooser(name: String, label: String, placeholder: String, limit: Int) -> String:
+    let key = safe(name)
+    let pick = "<label class=\"ui-pick\"><input type=\"file\" accept=\".txt,.log,text/plain\"><span>Choose file</span></label>"
+    let area = "<label>" + safe(label) + "<textarea name=\"" + key + "\" placeholder=\"" + safe(placeholder) + "\" rows=\"5\" spellcheck=\"false\"></textarea></label>"
+    return "<div class=\"ui-upload\" data-limit=\"" + limit + "\">" + pick + area + "<input type=\"hidden\" name=\"" + key + ".file\"><span role=\"alert\"></span></div>"
+
+func render(item: ui.Node, revision: String) -> String:
+    match item:
+        case ui.Node.Text as t:
+            return "<span" + classes(t.style) + hint(t.tip) + ">" + safe(t.value) + "</span>"
+        case ui.Node.Heading as h:
+            return "<h1>" + safe(h.value) + "</h1>"
+        case ui.Node.Group as g:
+            return "<div" + classes(g.style) + ">" + many(g.children, revision) + "</div>"
+        case ui.Node.Meter as m:
+            var value = m.percent
+            if value < 0:
+                value = 0
+            if value > 100:
+                value = 100
+            return "<span" + classes("ui-meter " + m.style) + " role=\"meter\" aria-valuemin=\"0\" aria-valuemax=\"100\" aria-valuenow=\"" + value + "\" aria-label=\"" + safe(m.label) + "\"" + hint(m.label) + " style=\"--size:" + value + "%\"><i></i></span>"
+        case ui.Node.Disclosure as d:
+            var flag = ""
+            if d.expanded:
+                flag = " open"
+            return "<details" + classes(d.style) + flag + "><summary>" + render(d.summary, revision) + "</summary>" + render(d.body, revision) + "</details>"
+        case ui.Node.Code as c:
+            return source(c.content)
+        case ui.Node.Field as f:
+            let label = safe(f.label)
+            let attributes = " name=\"" + safe(f.name) + "\" value=\"" + safe(f.value) + "\""
+            if f.search:
+                return "<div class=\"ui-search\"><button type=\"submit\" aria-label=\"Search\"></button><input type=\"search\" aria-label=\"" + label + "\" placeholder=\"" + label + "\"" + attributes + "></div>"
+            return "<label>" + label + "<input type=\"text\"" + attributes + "></label>"
+        case ui.Node.Upload as u:
+            return chooser(u.name, u.label, u.placeholder, u.limit)
+        case ui.Node.Submit as b:
+            return "<button type=\"submit\"" + classes(b.style) + ">" + safe(b.label) + "</button>"
+        case ui.Node.Form as f:
+            return "<form method=\"post\" action=\"/event/" + safe(revision) + "/" + f.action + "\"" + classes(f.style) + ">" + many(f.children, revision) + "</form>"
+        case ui.Node.Dialog as d:
+            let id = "dialog-" + d.action
+            let title = safe(d.title)
+            let target = " popovertarget=\"" + id + "\""
+            let close = target + " popovertargetaction=\"hide\""
+            let trigger = "<button type=\"button\"" + target + classes(d.style) + ">" + title + "</button>"
+            let heading = "<h2 id=\"" + id + "-heading\">" + title + "</h2><button type=\"button\" class=\"ui-close\" aria-label=\"Close\"" + close + ">×</button>"
+            let controls = "<div class=\"ui-row ui-controls\"><button type=\"button\"" + close + ">Cancel</button><button type=\"submit\" class=\"ui-primary\">" + title + "</button></div>"
+            var error = ""
+            if not d.error.isEmpty():
+                error = "<p role=\"alert\">" + safe(d.error) + "</p>"
+            let action = "/event/" + safe(revision) + "/" + d.action
+            return trigger + "<div class=\"ui-dialog\" id=\"" + id + "\" role=\"dialog\" aria-labelledby=\"" + id + "-heading\" popover>" + heading + "<form method=\"post\" action=\"" + action + "\">" + many(d.children, revision) + error + controls + "</form></div>"
+
+func document(title: String, body: ui.Node, revision: String) -> String:
+    return "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>" + safe(title) + "</title><link rel=\"stylesheet\" href=\"/ui.css\"><script src=\"/ui.js\" defer></script></head><body><main>" + render(body, revision) + "</main></body></html>"

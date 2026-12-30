@@ -1,0 +1,206 @@
+# A compact report. All colors, meters and disclosure controls are local.
+let styles = """
+    :root {
+      --blue: #1e4eff; --red: #f12d26; --green: #00861b;
+      --rule: #b3bdcb; --gap: .8em;
+      font-size: clamp(16px, 1.34vw, 21px); line-height: 1.35;
+      letter-spacing: -.014em;
+    }
+    main { max-width: 1600px; padding: 0 clamp(18px, 3vw, 48px) 2rem }
+    .header, .intro, .toolbar, .chart-title { justify-content: space-between }
+    .header { height: 3.43rem; padding: 0 .25rem; border-bottom: 1px solid #939eaf }
+    .brand { font-size: 1.71rem; font-weight: 760; letter-spacing: -.026em }
+    .project { font: 500 1.26rem var(--mono); color: #373b45; white-space: pre }
+    .mark { gap: .14rem; align-items: flex-end; padding-left: .15rem }
+    .mark span { width: .31rem; background: var(--blue); border-radius: .04rem }
+    .mark span:nth-child(1) { height: .22rem }
+    .mark span:nth-child(2) { height: .55rem }
+    .mark span:nth-child(3) { height: .9rem }
+    .mark span:nth-child(4) { height: 1.32rem }
+    .actions > button { display: flex; align-items: center; gap: .66em; padding: .49em 1em; font-size: .95rem }
+    .compare::before, .open::before, .ui-dialog .ui-primary::before {
+      content: ""; display: inline-block; flex-shrink: 0; color: inherit;
+      width: .7em; height: .9em; background: currentColor
+    }
+    .compare::before, .ui-dialog .ui-primary::before {
+      clip-path: polygon(0 0, 66% 0, 100% 27%, 100% 100%, 0 100%, 0 0, 13% 12%, 13% 89%, 87% 89%, 87% 33%, 56% 33%, 56% 11%, 13% 11%)
+    }
+    .open::before {
+      width: 1.05em; height: 1.05em; clip-path: polygon(45% 67%,45% 19%,23% 40%,16% 33%,50% 0,84% 33%,77% 40%,55% 19%,55% 67%,45% 67%,45% 90%,90% 90%,90% 60%,100% 60%,100% 100%,0 100%,0 60%,10% 60%,10% 90%,45% 90%)
+    }
+    .ui-dialog .ui-primary::before { margin-right: .65em; vertical-align: -.09em }
+    .ui-dialog { font-size: .8rem; width: min(33rem, 94vw); border-radius: .76rem; padding: 1.1rem }
+    .ui-dialog .muted { font-size: .92em; margin-top: -.48rem }
+    .ui-dialog label { font-size: 1.02em }
+    .ui-pick { min-height: 5.8rem; border-style: dashed; border-width: 1.6px }
+    .ui-upload { gap: 1rem }
+    .ui-dialog .ui-close { top: .72rem }
+    .ui-dialog .ui-controls { margin-top: 0 }
+    .intro { padding: 1.32rem .17rem 0 }
+    .titles { gap: 1rem }
+    h1 { font-size: 2.04rem; line-height: 1.12; letter-spacing: -.022em; white-space: nowrap }
+    .filename { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 1rem var(--mono) }
+    .info { flex-shrink: 0 }
+    .sample::after {
+      content: "i"; display: inline-grid; place-items: center; border: .109em solid; width: 1.28em; height: 1.28em;
+      font: bold .74em/1 var(--mono); border-radius: 50%; margin-left: .74em; vertical-align: .08em;
+    }
+    .incomplete { color: #915700 }
+    .overview { display: grid; grid-template-columns: 49% 51%; align-items: center; padding: 0 0 .84rem }
+    .stats {
+      display: grid; grid-template-columns: 1.5fr 1fr 1fr 1.1fr; align-items: center;
+      padding: 1.55rem 0; border-right: 1px solid var(--rule)
+    }
+    .stat { padding: 0 .45rem 0 1.32rem; gap: .53rem; border-left: 1px solid var(--rule) }
+    .stat:first-child { border: 0; padding-left: .46rem }
+    .stat .ui-row { gap: .7rem }
+    .stat-value { font-size: 1.8rem; font-weight: 730; line-height: 1.22; letter-spacing: -.041em; white-space: nowrap }
+    .stat .delta { font-size: 1.08rem; font-family: inherit; font-weight: 650; letter-spacing: -.03em }
+    .label { display: flex; align-items: center; gap: .59em; font-size: .95rem; white-space: nowrap }
+    .label::before, .mark span { display: block }
+    .clock { position: relative }
+    .clock::before { content: ""; width: 1.05em; height: 1.05em; border: .115em solid; border-radius: 50% }
+    .clock::after { content: ""; position: absolute; left: .55em; top: .39em; width: .27em; height: .31em; border: solid; border-width: 0 0 .105em .105em; transform: skewY(21deg) }
+    .workers::before { content: ""; width: .98em; height: 1.04em; border-inline: .12em solid; background: linear-gradient(currentColor,currentColor) center/.11em 100% no-repeat }
+    .passed::before { content: ""; width: .84em; height: .38em; border: solid #00a336; border-width: 0 0 .14em .14em; transform: translateY(-.06em) rotate(-45deg) }
+    .failed::before { content: ""; width: 1.12em; height: 1.12em; background: linear-gradient(var(--red),var(--red)) center/.14em 100% no-repeat, linear-gradient(var(--red),var(--red)) center/100% .14em no-repeat; transform: rotate(45deg) }
+    .chart { font-size: .77rem; gap: 1rem; padding: 0 .25rem 0 1.25rem; min-width: 0 }
+    .chart-title { padding-left: 2.05rem; font-size: .9rem; font-weight: 630 }
+    .legend { display: flex; align-items: center; gap: .58em; transform: translateY(.52em); font-size: .81rem; font-weight: 400 }
+    .legend::before { content: ""; width: .74em; height: .74em; background: var(--blue) }
+    .plot { align-items: flex-start; gap: .54rem; min-width: 0 }
+    .axis { position: relative; top: -.53rem; height: 7rem; width: 1.7rem; gap: 0; text-align: right; justify-content: space-between }
+    .bars { flex: 1; align-items: flex-start; background: repeating-linear-gradient(to bottom,#bac2d1 0 1px, transparent 1px 1.5rem) top/100% calc(6rem + 1px) no-repeat; gap: 0; padding: 0 .45rem }
+    .bar { flex: 1; align-items: center; gap: .25rem; font-variant-numeric: tabular-nums }
+    .bar .ui-meter { height: 6rem; width: min(48%, .78rem); min-width: 3px; display: flex; align-items: flex-end; background: transparent }
+    .bar .ui-meter i { height: var(--size); width: 100% }
+    .ui-meter.bad i { background: #fa3830 }
+    .toolbar { border-block: 1px solid var(--rule); padding: .85rem .2rem .85rem 0 }
+    .tabs { gap: .68rem }
+    .tab { position: relative; font-size: 1.045rem; color: var(--muted); padding-inline: .55em; border: 0 }
+    .tab.selected { color: var(--blue); font-weight: 660 }
+    .tab.selected::after { position: absolute; bottom: -.04em; left: 0; right: 0; content: ""; height: .2rem; background: var(--blue) }
+    .tools { gap: .72rem }
+    .tools button { padding: .42em .92em; font-size: .94rem }
+    .tools .ui-search input { width: 16rem; font-size: .95rem; line-height: 1.24 }
+    .line { display: grid; grid-template-columns: 33.5% 54.2% 12.3%; min-width: 0; align-items: center; padding: .68rem .46rem .68rem 0 }
+    .line > .delta, .labels > :last-child { text-align: right; padding-right: 2rem }
+    .labels { padding-block: .64rem .77rem; font-weight: 540; color: var(--muted); border-bottom: 1px solid var(--rule) }
+    .labels > :first-child { padding-left: 2.2rem }
+    .gate { border-bottom: 1px solid var(--rule) }
+    .gate summary { list-style: none; position: relative }
+    .gate summary::-webkit-details-marker { display: none }
+    .gate.bad summary { background: #ffeded }
+    .gate.bad summary:hover { background: #ffe3e3 }
+    .gate summary::before { content: ""; position: absolute; width: .37rem; height: .37rem; left: .69rem; border: solid; border-width: .108rem .108rem 0 0; transform: translateY(-50%) rotate(45deg); top: 50% }
+    .gate[open] summary::before { transform: translateY(-65%) rotate(135deg) }
+    .identity { min-width: 0; padding-inline: 2.94rem .85rem; gap: 1.32rem }
+    .status { display: inline-grid; flex: none; position: relative; width: 1.18rem; height: 1.18rem; background: #009b26; color: white; border-radius: 50%; font-size: 0 }
+    .status::after { content: ""; position: absolute; left: 27%; top: 25%; width: .48rem; height: .25rem; border: solid white; border-width: 0 0 .12rem .12rem; transform: rotate(-45deg) }
+    .status.bad { background: #e6241c }
+    .status.bad::after { border: none; height: .68rem; width: .68rem; left: .25rem; top: .25rem; transform: rotate(45deg); background: linear-gradient(white,white) center/.115rem 100% no-repeat, linear-gradient(white,white) center/100% .115rem no-repeat }
+    .name { font-size: 1.09rem; font-weight: 600; line-height: 1.32; overflow-wrap: anywhere; letter-spacing: -.015em }
+    .timing { gap: 1.3rem; min-width: 0 }
+    .duration, .delta { font: 500 1.06rem/1.2 var(--mono); font-variant-numeric: tabular-nums; letter-spacing: -.03em }
+    .duration { width: 5.85em; text-align: right; font-weight: 650 }
+    .timing .ui-meter { flex: 1 }
+    .timing .ui-meter i { height: .66rem }
+    .faster { color: var(--green) }
+    .muted { color: #535e75 }
+    .bad .slower { color: #c8251c }
+    .gate .ui-code { max-height: 24rem; overflow: auto; margin: .5rem .34rem .84rem; line-height: 1.48; font-size: .96rem }
+    .gate.bad pre::first-line { color: #ff8076 }
+    .foot, .empty { display: block; color: #525e74; font-size: .84rem; padding: 1.3rem .52rem }
+    .empty { color: var(--ink); font-size: 1.05rem; text-align: center }
+    @media (max-width: 1140px) {
+      .stat { padding-left: .85rem }
+      .stat .ui-row { gap: .4rem }
+      .stat-value { font-size: 1.6rem }
+      .stat .delta { font-size: .92rem }
+      .identity { gap: .86rem; padding-left: 2.35rem }
+      .labels > :last-child, .line > .delta { padding-right: .6rem }
+    }
+    @media (max-width: 940px) {
+      .stat { padding-left: .4rem }
+      .stat .ui-row { align-items: flex-start; flex-direction: column; gap: .12rem }
+      .label { font-size: .87rem }
+      .tools .ui-search input { width: 13rem }
+      .actions > button { padding-inline: .75rem }
+      .name { font-size: 1rem }
+      .overview { grid-template-columns: 50% 50% }
+      .chart { padding-left: .65rem }
+      .stats { align-items: start }
+      .timing { gap: .5rem }
+      .timing .duration { width: 4.4em }
+      .duration, .delta { font-size: .94rem }
+      .line { grid-template-columns: 39% 46% 15% }
+      .ui-dialog { font-size: 1rem }
+    }
+    @media (max-width: 780px) {
+      .overview { grid-template-columns: 100%; gap: 1rem }
+      .stats { grid-template-columns: 1fr 1fr; border: 0; padding: 0 }
+      .stat, .stat:first-child { border: none; padding: .65rem .72rem; gap: .36rem }
+      .stat:nth-child(2n) { border-left: 1px solid var(--rule) }
+      .stat:nth-child(n+3) { border-top: 1px solid var(--rule) }
+      .stat .ui-row { flex-direction: row; align-items: center; gap: .75rem }
+      .stat-value { font-size: 1.55rem }
+      .project { display: none }
+      .chart { padding: 0 }
+      .toolbar { flex-wrap: wrap; padding-block: .55rem }
+      .tools { width: 100%; justify-content: space-between }
+      .tools form:first-child { flex: 1; min-width: 0 }
+      .tools .ui-search input { width: 100% }
+      .intro { padding-block: .94rem; align-items: flex-start }
+      .titles { flex-wrap: wrap; gap: .48rem .8rem; align-items: baseline }
+      .filename { font-size: .85rem; max-width: 100% }
+      h1 { font-size: 1.65rem }
+      .info { font-size: .86rem; padding-top: .5rem }
+      .legend { transform: none }
+      .line { grid-template-columns: 45% 37% 18%; padding-right: 0 }
+      .identity { padding-left: 1.65rem; gap: .62rem }
+      .gate summary::before { left: .38rem }
+      .labels > :first-child { padding-left: 1.1rem }
+      .gate .ui-code { margin-inline: 0; font-size: .8rem }
+    }
+    @media (max-width: 590px) {
+      main { padding-inline: .85rem }
+      .brand { font-size: 1.34rem }
+      .header { height: 3rem; gap: .2rem; padding-inline: 0 }
+      .header .ui-row { gap: .5rem }
+      .header .mark { gap: .09rem; padding: 0; scale: .77; transform-origin: left }
+      .actions > button { font-size: .79rem; gap: .4rem; padding: .47em .61em; border-radius: .32rem }
+      .chart { gap: .78rem }
+      .bar:nth-child(n+5) { display: none }
+      .bar .ui-meter { width: 50% }
+      .axis { height: 6.45rem }
+      .bars { background-size: 100% calc(5.45rem + 1px); background-image: repeating-linear-gradient(to bottom,#bac2d1 0 1px, transparent 1px 1.3625rem) }
+      .bar .ui-meter { height: 5.45rem }
+      .chart-title { padding-left: .7rem }
+      .tabs { gap: .34rem }
+      .tab { font-size: .95rem; padding: .45rem }
+      .tools button { font-size: .86rem }
+      .tools .ui-search input { font-size: 1rem; padding-block: .34rem }
+      .line { grid-template-columns: 51% 31% 18%; padding-block: .6rem }
+      .labels { font-size: .76rem }
+      .labels > :last-child, .line > .delta { padding-right: .06rem }
+      .name { font-size: .8rem; letter-spacing: -.025em }
+      .identity { padding-left: 1.46rem; padding-right: .12rem; gap: .48rem }
+      .status { width: .9rem; height: .9rem }
+      .status::after { width: .37rem; height: .19rem }
+      .status.bad::after { width: .5rem; height: .5rem; top: .2rem; left: .2rem }
+      .duration, .delta { font-size: .78rem }
+      .timing .ui-meter i { height: .48rem }
+      .gate .ui-code { font-size: .74rem }
+      .gate .ui-code pre { padding-right: 1.92rem }
+      .ui-copy { right: .3rem }
+      .foot { font-size: .76rem }
+    }
+    @media (max-width: 374px) {
+      .mark, .actions > button::before, .sample::after, .timing .ui-meter { display: none }
+      .titles { flex-direction: column; gap: .2rem }
+      .line { grid-template-columns: 56% 23% 21% }
+      .duration, .delta { font-size: .73rem }
+      .stat-value { font-size: 1.34rem }
+      .stats .stat { padding-inline: .4rem }
+    }
+    """

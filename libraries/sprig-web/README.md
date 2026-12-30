@@ -55,7 +55,7 @@ helpers are module functions: `web.text(body, status)` and
 
 | Area | API / contract |
 |---|---|
-| App | `App(title=..., version="1.0.0", cors_origin="", max_body_bytes=1048576)`; fields shown with defaults are optional constructor fields |
+| App | `App(title=..., version="1.0.0", cors_origin="", max_body_bytes=1048576, serve_docs=true)`; fields shown with defaults are optional constructor fields |
 | Routes | `get`, `post`, `put`, `patch`, `delete(path, handler)`, `route(Route(...))`; registration can throw `Error` |
 | Handler | `fn(Request) -> Response throws Error`; synchronous. One rule: an answer the client should see, a 404 or a 400 that names the bad field included, is a `Response` you return; an `Error` you do not handle escapes and the server answers it (see Errors). Do not catch an `Error` only to return a generic 400 or 500 |
 | Matching | Registration order wins, exact segments or one `{name}` per segment (a brace anywhere else in a segment, as in `{a}-{b}` or `pre-{id}`, is an `Error` at registration); decoded segment matching preserves encoded slashes inside a parameter; trailing slash is significant |
@@ -67,6 +67,8 @@ helpers are module functions: `web.text(body, status)` and
 | Errors | Malformed URI/UTF-8 becomes 400, and so does the `BadRequest` that `req.json()` throws for a malformed body when it escapes the handler; missing route 404; a request body longer than `max_body_bytes` 413, before routing; any other `Error` or unchecked exception that escapes a handler becomes a generic 500 without exception details |
 | CORS | Explicit `cors_origin` adds allow-origin, GET/POST/PUT/PATCH/DELETE/OPTIONS, Content-Type and Vary headers; OPTIONS 204; no credential mode |
 | Response | `Response(status=..., body=..., content_type="text/plain; charset=utf-8", headers=[])`; status 200..599; transport owns framing; 204/304 omit body |
+
+Set `serve_docs=false` if you don't need `/docs` and `/openapi.json`. Both paths remain reserved and return 404.
 
 A request body may be at most `max_body_bytes` bytes, 1 MiB unless the `App`
 says otherwise: `web.App(title="Uploads", max_body_bytes=8 * 1048576)`. A longer

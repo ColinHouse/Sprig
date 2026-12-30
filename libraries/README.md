@@ -19,6 +19,7 @@ library through application packages.
 | Package | Purpose |
 |---|---|
 | [`sprig-sqlite`](sprig-sqlite/README.md) | Typed SQLite access with explicit SQL and transactions. |
+| [`sprig-ui`](sprig-ui/README.md) | Typed local browser tools with a Sprig model and event handlers. |
 | [`sprig-web`](sprig-web/README.md) | Synchronous localhost HTTP server and explicit OpenAPI metadata. |
 
 ## Host build integration

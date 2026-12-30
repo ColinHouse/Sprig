@@ -291,6 +291,7 @@ class App:
     let version: String = "1.0.0"
     let cors_origin: String = ""
     let max_body_bytes: Int = 1048576
+    let serve_docs: Bool = true
     let routes: MutableList[Route] = []
     var server: HostServer? = null
 
@@ -381,9 +382,9 @@ class App:
         let query_values = request_helpers.query_values(required(raw.rawQuery()))
         if method == "OPTIONS" and cors_origin != "":
             return text("", 204)
-        if method == "GET" and path == "/openapi.json":
+        if serve_docs and method == "GET" and path == "/openapi.json":
             return json_response(openapi(), 200)
-        if method == "GET" and path == "/docs":
+        if serve_docs and method == "GET" and path == "/docs":
             return Response(status=200, content_type="text/html; charset=utf-8", body="<!doctype html><html><head><meta charset=\"utf-8\"><title>Sprig API</title><link rel=\"stylesheet\" href=\"https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.17.14/swagger-ui.css\"></head><body><div id=\"swagger-ui\"></div><script src=\"https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.17.14/swagger-ui-bundle.js\"></script><script>SwaggerUIBundle({url:'/openapi.json',dom_id:'#swagger-ui'});</script></body></html>")
         for route in routes:
             if method_name(route.method) == method:

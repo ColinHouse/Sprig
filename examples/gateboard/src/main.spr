@@ -1,0 +1,17 @@
+import "@ui/ui.spr" as ui
+import "./model.spr" as board
+import "./view.spr" as page
+import "./style.spr" as style
+
+let initial = board.start()
+let app = ui.App[board.Model, board.Message](
+    title="Gateboard / Sprig",
+    initial=fn() => initial,
+    update=board.update,
+    view=page.view,
+    css=style.styles,
+    max_body_bytes=4194304
+)
+let port = app.start()
+print("PORT=" + port)
+print("Gateboard  http://127.0.0.1:" + port + "/")

@@ -1,0 +1,180 @@
+import "@ui/ui.spr" as ui
+import "@std/math.spr" as math
+import "@std/text.spr" as text
+import "@std/lists.spr" as lists
+import "./model.spr" as board
+import "./logs.spr" as logs
+
+func seconds(ticks: Int) -> String:
+    return "" + ticks.divTrunc(10) + "." + (ticks % 10) + "s"
+
+func elapsed(ticks: Int?) -> String:
+    if ticks == null:
+        return "—"
+    if ticks < 600:
+        return seconds(ticks)
+    let whole = ticks.divTrunc(10)
+    return "" + whole.divTrunc(60) + "m " + text.pad_left("" + (whole % 60), 2, "0") + "s"
+
+func change(now: Int, before: Int?, compact: Bool=false) -> ui.Node:
+    if before == null:
+        return ui.text("—", "delta muted", "No matching gate in the baseline")
+    let diff = now - before
+    let magnitude = math.max(diff, -diff)
+    var label = seconds(magnitude)
+    if compact and magnitude % 10 == 0:
+        label = "" + magnitude.divTrunc(10) + "s"
+    if diff < 0:
+        return ui.text("−" + label, "delta faster")
+    if diff > 0:
+        return ui.text("+" + label, "delta slower")
+    return ui.text(label, "delta muted")
+
+func importer(events: ui.View[board.Message], compare: Bool, error: String) -> ui.Node:
+    var label = "Open log"
+    var style = "open ui-primary"
+    var prompt = "Choose a Sprig test log or paste the output below."
+    if compare:
+        label = "Compare"
+        style = "compare"
+        prompt = "Choose an earlier run as the baseline, or paste its output below."
+    let fields = [
+        ui.text(prompt),
+        ui.upload("log", "Log output", "== Java interop == ok (64.0s)"),
+        ui.text("Up to 1 MiB · Stays on this computer", "muted")
+    ]
+    return events.dialog(label, fields, fn(f: ui.Fields) => board.Message.Load(
+        contents=f.get("log"), name=f.get("log.file"), compare=compare
+    ), style, error)
+
+func header(model: board.Model, events: ui.View[board.Message]) -> ui.Node:
+    let mark = ui.row([ui.text(""), ui.text(""), ui.text(""), ui.text("")], "mark")
+    let brand = ui.row([mark, ui.text("Gateboard", "brand"), ui.text("/ Sprig", "project")])
+    return ui.row([brand, ui.row([
+        importer(events, true, model.compare_error),
+        importer(events, false, model.open_error)
+    ], "actions")], "header")
+
+func title(model: board.Model) -> ui.Node:
+    let run = model.run
+    let files: MutableList[ui.Node] = [ui.heading("Test run"), ui.text(run.file, "filename", run.file)]
+    let info: MutableList[ui.Node] = []
+    let base = model.baseline
+    if base != null and (not model.sample_data or base.file != "previous.log"):
+        files.append(ui.text("vs " + base.file, "filename muted", "Baseline: " + base.file))
+    if model.sample_data:
+        info.append(ui.text("Sample data", "sample", "Open your own scripts/test.py output to replace this example."))
+    if run.wall == null:
+        info.append(ui.text("Incomplete log", "incomplete", "The log ends before the wall time. Counts cover the visible results."))
+    return ui.row([ui.row(files, "titles"), ui.row(info, "info")], "intro")
+
+func stat(name: String, value: String, style: String) -> ui.Node:
+    return ui.stack([ui.text(name, "label " + style), ui.text(value, "stat-value")], "stat")
+
+func stats(model: board.Model) -> ui.Node:
+    let run = model.run
+    let wall = run.wall
+    let time: MutableList[ui.Node] = [ui.text(elapsed(wall), "stat-value")]
+    let base = model.baseline
+    if base != null and wall != null and base.wall != null:
+        time.append(change(wall, base.wall, true))
+    var jobs = "—"
+    let workers = run.workers
+    if workers != null:
+        jobs = workers.toString()
+    return ui.box([
+        ui.stack([ui.text("Wall time", "label clock"), ui.row(time)], "stat"),
+        stat("Passed", run.passed.toString(), "passed"),
+        stat("Failed", run.failed.toString(), "failed"),
+        stat("Workers", jobs, "workers")
+    ], "stats")
+
+func color(gate: logs.Gate) -> String:
+    if gate.failed:
+        return "bad"
+    return "ok"
+
+func chart(run: logs.Run) -> ui.Node:
+    let count = math.min(18, run.gates.size())
+    var ceiling = 4
+    while ceiling * 10 < run.gates[0].ticks:
+        ceiling = ceiling * 2
+    let bars: MutableList[ui.Node] = []
+    for i in range(count):
+        let g = run.gates[i]
+        let label = g.name + " · " + seconds(g.ticks)
+        let pct = (g.ticks * 10).divTrunc(ceiling)
+        bars.append(ui.stack([ui.meter(pct, label, color(g)), ui.text("" + (i + 1))], "bar"))
+    let ticks: MutableList[ui.Node] = []
+    for step in range(5):
+        ticks.append(ui.text("" + (ceiling * (4 - step)).divTrunc(4) + "s"))
+    var caption = "Gate durations"
+    if run.gates.size() > count:
+        caption = "Slowest " + count + " gates"
+    return ui.stack([
+        ui.row([ui.text(caption), ui.text("Gate duration", "legend")], "chart-title"),
+        ui.row([ui.stack(ticks, "axis"), ui.row(bars, "bars")], "plot")
+    ], "chart")
+
+func tab(events: ui.View[board.Message], model: board.Model, label: String, value: board.Filter, count: Int) -> ui.Node:
+    var style = "tab"
+    if model.tab == value:
+        style = "tab selected"
+    return events.button(label + " " + count, board.Message.Choose(tab=value), style)
+
+func toolbar(model: board.Model, events: ui.View[board.Message], times: Map[String, Int]) -> ui.Node:
+    let gates = model.run.gates
+    let tabs: MutableList[ui.Node] = [
+        tab(events, model, "All", board.Filter.All, gates.size()),
+        tab(events, model, "Failed", board.Filter.Failed, model.run.failed)
+    ]
+    if model.baseline != null:
+        let count = lists.count(gates, fn(g: logs.Gate) => board.slower(g, times))
+        tabs.append(tab(events, model, "Slower", board.Filter.Slower, count))
+    let search = events.form([ui.search("q", "Find a gate", model.query)], fn(fields: ui.Fields) => board.Message.Search(term=fields.get("q")))
+    var order = "Duration ↓"
+    if not model.descending:
+        order = "Duration ↑"
+    return ui.row([ui.row(tabs, "tabs"), ui.row([search, events.button(order, board.Message.Reverse)], "tools")], "toolbar")
+
+func gate_row(gate: logs.Gate, maximum: Int, before: Int?) -> ui.Node:
+    let style = color(gate)
+    let duration = seconds(gate.ticks)
+    let pct = (gate.ticks * 100).divTrunc(math.max(1, maximum))
+    var status = "Passed"
+    if gate.failed:
+        status = "Failed"
+    let row = ui.box([
+        ui.row([ui.text(status, "status " + style), ui.text(gate.name, "name")], "identity"),
+        ui.row([ui.meter(pct, duration, style), ui.text(duration, "duration")], "timing"),
+        change(gate.ticks, before)
+    ], "line")
+    var output = gate.output
+    if output.isEmpty():
+        output = "This gate printed no output."
+    return ui.details(row, ui.code(output), gate.failed, "gate " + style)
+
+func results(model: board.Model, times: Map[String, Int]) -> ui.Node:
+    let gates = model.run.gates
+    var shown = gates.filter(fn(g: logs.Gate) => board.matches(g, model, times))
+    if not model.descending:
+        shown = lists.reversed(shown)
+    let rows: MutableList[ui.Node] = [
+        ui.box([ui.text("Gate"), ui.text("Duration"), ui.text("Change")], "line labels")
+    ]
+    if shown.isEmpty():
+        rows.append(ui.text("No gates match. Try another name or filter.", "empty"))
+    for gate in shown:
+        rows.append(gate_row(gate, gates[0].ticks, times[gate.name]))
+    return ui.box(rows, "results")
+
+func view(model: board.Model, events: ui.View[board.Message]) -> ui.Node:
+    let times = board.timings(model)
+    return ui.box([
+        header(model, events),
+        title(model),
+        ui.box([stats(model), chart(model.run)], "overview"),
+        toolbar(model, events, times),
+        results(model, times),
+        ui.text("Totals include quiet cases. The table shows gates with recorded durations.", "foot")
+    ])

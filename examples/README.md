@@ -10,6 +10,8 @@ used by examples are in [`libraries/`](../libraries/).
 
 ## Start here
 
+- [gateboard](gateboard/README.md) — compare two test runs and inspect failure output in a local browser.
+
 - [task-tracker](task-tracker/README.md) — local JSON CLI; no network service
   or external package dependency.
 - [json_select](json_select/README.md) — multi-file JSON CLI using

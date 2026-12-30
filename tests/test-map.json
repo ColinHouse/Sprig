@@ -97,6 +97,7 @@
     "tests/json_codec/check_json_codec.py": {},
     "tests/concurrent/check_concurrent.py": {},
     "tests/web/check_web.py": {},
+    "tests/ui/check_ui.py": {},
     "tests/sqlite/check_sqlite.py": {},
     "tests/sqlite/check_migrations.py": {},
     "tests/dogfood/check_installed_sdk.py": {
@@ -318,9 +319,21 @@
     },
     {
       "paths": [
+        "libraries/sprig-ui/**",
+        "tests/ui/**",
+        "examples/gateboard/**"
+      ],
+      "gates": [
+        "tests/ui/check_ui.py",
+        "tests/agent_tooling/check_api_docs.py"
+      ]
+    },
+    {
+      "paths": [
         "libraries/sprig-web/**"
       ],
       "gates": [
+        "tests/ui/check_ui.py",
         "tests/web/check_web.py",
         "tests/sqlite/check_sqlite.py",
         "tests/dogfood/check_installed_sdk.py",
