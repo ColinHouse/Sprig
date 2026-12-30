@@ -55,6 +55,36 @@ false
 
 空映射字面量 `{}` 和空列表一样要写类型：`let counts: MutableMap[String, Int] = {}`。
 
+### 两个坐标能当键吗？
+
+想根据一对坐标查站名。用浮点数写，哪怕映射还是空的，检查也过不了。
+
+<<< @/snippets/book/ch09_float_key.spr
+
+```text
+SPR-NUM-CONVERSION [TYPE] main.spr:1:16: List[Float] cannot be a Map key: list element -> Float has no stable key equality
+  hint: Use an explicit quantized Int key or Decimal key.
+```
+
+浮点数里有一个特殊值 `NaN`，比如 `0.0 / 0.0` 的结果。它和自己比较也不相等。试试把它放进列表，再分别拿原来的列表和新建的列表来比较。
+
+<<< @/snippets/book/ch09_nan_equality.spr
+
+```text
+true
+false
+```
+
+列表和它自己比较总是相等。换成新列表，比较就得逐个看元素，这时碰到了 `NaN`。查站名时，你希望新建一个坐标相同的列表也能查到。可以先排除无效坐标，如果精度只需要到毫米，就用整数记录毫米数。
+
+<<< @/snippets/book/ch09_grid_key.spr
+
+```text
+pier
+```
+
+凡是按内容比较的键，编译器都会检查里面的类型。列表元素、映射的键和值、`Data` 的字段和变体的每个分支都算。遇到 `Float` 或 `Float32`，就算是可空的也会报错。也可以用 `Decimal` 做键，把浮点测量值存在映射的值里。第 9.6 节的集合和 `lists.distinct` 同样用映射存键。
+
 ## 9.2 读取可能落空
 
 映射和列表最大的区别在这里：读一个键之前，没人保证这个键存在。所以读取的结果是**可空类型** `Int?`，读作"可能是 `Int`"：

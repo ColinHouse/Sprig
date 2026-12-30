@@ -69,6 +69,8 @@ by the historical design kit in `docs/history/design-kit/`.
   virtual threads, pools, channels, counters, locks and latches; there is no
   async/await syntax by design, no `then` on a task and no scope deadline.
   HTTP supports buffered bodies, line streams and server-sent events.
+  The SDK also ships `sprig-ui` for local browser tools. It renders HTML
+  on the server and handles form submissions on the loopback interface.
   There is no hosted central package registry or incremental compilation.
   Generated classes carry [Sprig source lines](../tooling/testing.md#debug-a-compiled-program)
   for JSR-45 debuggers. `sprig lsp`
@@ -112,12 +114,14 @@ by the historical design kit in `docs/history/design-kit/`.
 - Java code that calls a generated function, such as
   `sprig.user.<project>.$M_main.fn$name(...)` from a Fabric entry point, or
   makes an object with methods, starts the module's top-level statements
-  first. Two things stay outside that: a top-level binding read from Java as a
-  static field is not initialized by the read, and a call from a second thread
-  does not wait for statements that are still running on the first. See
+  first. Independent callers wait until initialization finishes or fails.
+  Reading a static field from Java still skips initialization. Use a function
+  to read top-level state. Avoid joining an unrelated Java thread that calls
+  back into the same module during startup. It will wait for you. See
   [Gradle integration](../jvm/gradle.md#calling-sprig-code-from-java).
-  v0.9.0-beta.1 and earlier do not start the module: there, call `$init()` on
-  the module's class once before the first function.
+  On v0.10.0-beta.1, finish the first call before other threads enter.
+  On v0.9.0-beta.1 and earlier, call `$init()` on the module's class once
+  before the first function.
 - A project's generated classes are in `sprig.user.<project>`; two projects
   with the same name, or names that differ only in characters a Java package
   name cannot hold, get the same package.
@@ -150,8 +154,10 @@ by the historical design kit in `docs/history/design-kit/`.
   does not promise cross-JVM bitwise identity for transcendental functions,
   numerical stability, physical units, or mathematically correct algorithms.
 - Compiler classes use `javac --release 21`. Supported release platforms are Linux/macOS
-  with JDK 21 and 26; Windows is an experimental, non-blocking preview; definitions are not execution evidence. The current
-  release validation report records which exact source/archive gates ran.
+  with JDK 21 and 26. Windows is an experimental preview for local testing.
+  Run `py -3 scripts/verify.py` on Windows. The hosted workflows cover Linux
+  and macOS. The release validation report lists the checks run on the source
+  and the downloaded SDK.
   No production or architecture-wide portability guarantee is made.
 - Portable local locks carry owner-relative locators and survive relocation of the
   whole workspace; absolute-path declarations are not portable and need `resolve`

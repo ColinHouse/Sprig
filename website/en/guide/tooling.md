@@ -2,7 +2,7 @@
 
 Sprig comes as one command-line program, `sprig`, and everything it does is a subcommand. There's no background process: even the language server is a subcommand, `sprig lsp`, which your editor starts itself. For VS Code, see the [VS Code extension](/en/guide/editor).
 
-This page follows `main`. The current published v0.10.0-beta.1 includes the commands below, including `sprig build --bundle`, `sprig search`, `sprig publish` and `run --no-cache`. Query `sprig capabilities --json` for your installed SDK's exact capabilities.
+This page uses v0.11.0-beta.1. Check your version with `sprig version` and see what your installed SDK supports with `sprig capabilities --json`.
 
 ## The commands
 
@@ -12,7 +12,7 @@ The ones you'll use most while writing code:
 |---|---|
 | `sprig check [file]` | Checks without running and lists every error at once |
 | `sprig run [file] [-- args]` | Checks, compiles and runs; anything after `--` goes to your program |
-| `sprig test [path]` | Runs the project's tests; `--filter` picks tests by name |
+| `sprig test [path]` | Select tests with `--filter`. Try `--jobs 4` to run up to four independent files at once |
 | `sprig build [file]` | Generates Java source and class files |
 | `sprig build --bundle [--archive]` | Writes a directory with its own Java runtime that runs on a machine without a JDK; see below |
 | `sprig fmt <file or directory>` | Formats code; with `--check` it only checks and changes nothing |
@@ -45,7 +45,9 @@ Everything else:
 
 | Command | What it does |
 |---|---|
-| `sprig wrap <Java class> --out <file>` | Generates Sprig wrapper code for a Java class; see [JVM interop](/en/guide/jvm-interop) |
+| `sprig from-json a.json b.json --name Parcel --out src/parcel.spr` | Generate classes and readers and writers from JSON samples. See [Chapter 20](/en/tutorial/ch20-stdlib) |
+| `sprig codec src/price.spr --out src/price_json.spr` | Generate a JSON reader and writer for existing classes |
+| `sprig wrap <Java class> --out <file>` | Generate Sprig wrapper code for a Java class. See [JVM interop](/en/guide/jvm-interop) |
 | `sprig upgrade` | Upgrades the SDK; with `--check` it only looks for a newer version |
 | `sprig lsp` | Runs the language server for your editor; see [language server](#language-server) |
 | `sprig version` | Prints the version |
@@ -56,7 +58,9 @@ Inside a project, `check`, `run` and `build` don't need a file name; they use th
 
 - **`check --syntax-only`**: `check` never generates code anyway; this option makes it faster still by checking only tokens, indentation and syntax.
 - **`run --keep`**: keeps the generated Java files so you can look at them.
-- **`run --no-cache`**: compiles with javac even when the same program ran before. By default `run` and `test` keep the compiled classes of each program under `~/.sprig/cache/javac` (the newest 64), keyed by the generated Java, the compiler and Java versions, the runtime and the classpath (a `--classpath` directory counts file by file, so a class you recompile in it is noticed), so running an unchanged program again skips javac. When javac does run, it compiles only your program: the SDK ships the runtime already compiled, and its classes are copied next to yours. With a JDK other than the one that built the SDK, the first run compiles the runtime once into `~/.sprig/cache/runtime`. `SPRIG_JAVAC_CACHE=off` turns the program cache off; a directory path moves it. On `main`, an unchanged `run` can skip parsing and type checking too. Sprig verifies the contents of your sources, imports and classpath, and checks the project, lock file, compiler and runtime. You still get a fresh JVM. `SPRIG_JAVAC_CACHE=off` also disables the launcher's AppCDS archive.
+- **`test --jobs 4`** runs up to four files in parallel and reports results in path order. Files share the project directory. Isolate scratch files with `testing.temp_dir()`. Keep the sequential default when tests share a database or bind the same port. On v0.11.0-beta.1, parallel checks involving Java generics can report a spurious return type error. If several files use `@std/jvm.spr`, run `sprig test` without `--jobs`.
+- **`run --no-cache`** forces a fresh compilation. On an ordinary run, Sprig compares the source, imports, project, lock file, classpath, compiler and runtime. If the inputs match, it can skip parsing, type checking and javac. Your program still gets a new JVM. Directories on the classpath are checked file by file, so recompiling a Java class invalidates the cache.
+- **`SPRIG_JAVAC_CACHE`** sets the program cache directory. The default is `~/.sprig/cache/javac`, with room for the latest 64 programs. Set it to `off` to disable both the program cache and the launcher's AppCDS archive. On a different JDK version, the first run compiles the runtime into `~/.sprig/cache/runtime`. The first `check`, `build`, `run` or `test` may create a shared class archive. If your JDK ships without a base archive, Sprig still starts normally and the program cache still works. When timing a program, record the first run separately. Then compare running it unchanged with running it after an edit.
 - **`run --stacktrace`**: when your program fails with an uncaught error, Sprig reports `SPR-RUNTIME-ERROR` or `SPR-RUNTIME-EXCEPTION` and points at the line in your source; when the failure happens inside an `@std` function, that's your line that called it. Add this option when you also want the full JVM stack trace.
 - **`build -d <dir>`**: `build` writes to `sprig-build/` by default, and `-d` picks another directory. If the check fails, no class files are written.
 - **`build --emit-java-only`**: runs the static checks and generates Java without calling javac. A project's classes go into the package `sprig.user.<project>` (the project name, with every character a Java package name can't hold replaced by `_`), and a single file outside a project into `sprig.user`. With `--json`, the result includes `javaSources`, `mainClass`, `generatedPackage`, `runtimePackage` and `javacInvoked: false`.
@@ -76,7 +80,7 @@ A small greeting program that runs successfully:
 ```json
 {
   "schemaVersion": 1,
-  "toolVersion": "sprig-compiler 0.10.0-beta.1",
+  "toolVersion": "sprig-compiler 0.11.0-beta.1",
   "command": "run",
   "exitCode": 0,
   "programOutput": "Hello, Ada!\n",
@@ -102,7 +106,7 @@ And with `--json` (the real `uri` is a full `file:` path, shortened here):
 ```json
 {
   "schemaVersion": 1,
-  "toolVersion": "sprig-compiler 0.10.0-beta.1",
+  "toolVersion": "sprig-compiler 0.11.0-beta.1",
   "command": "check",
   "exitCode": 1,
   "environment": {"classpath": []},
@@ -154,9 +158,9 @@ The full approach is in [working with AI assistants](/en/guide/agent-workflow).
 
 `sprig lsp` speaks the Language Server Protocol over standard input and output, so editors such as Neovim and Helix can use it directly, and the [VS Code extension](/en/guide/editor) starts it for you. It's new in v0.6.0-beta.1.
 
-It gives you errors as you type, hover, go to definition, references, an outline, completion, formatting, rename for local variables and parameters, and quick fixes: when an error's fix is one mechanical rewrite, your editor applies it in one click. All of it comes from the same compiler as `sprig check`, so your editor and the command line never disagree. Most semantic queries need parseable source; parameter hints can handle calls whose closing parenthesis is still missing. Quick fixes, parameter hints and semantic tokens are included in v0.8.0-beta.1. Parameter hints can handle unfinished calls, but other syntax errors may still disable semantic features.
+Type `Point(` and request completion to see which constructor fields you still need. On an incomplete `match` statement, a quick fix can add the missing branches. Each new branch starts with a failing assertion so that running it tells you exactly what remains to write.
 
-With a compiler built from `main`, type `Point(` to complete missing field names. A quick fix fills in missing `match` branches with failing assertions, so you can find each body you still need to write. You can rename declarations across one project and remove unused imports. If a line cannot parse, you can still navigate between unchanged lines from the last checked version.
+Rename a field with F2 to update the declaration, constructor labels and references in the project. Before offering to remove an unused import, the server checks for top-level statements in the imported modules. While you type, parameter hints can handle an unfinished call and some navigation can use the last checked version.
 
 Editor setup and the details of each feature are in the [language server reference](/en/reference/tooling/lsp).
 

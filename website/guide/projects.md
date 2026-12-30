@@ -39,12 +39,12 @@ sprig build                  # 生成 Java 和 class 文件
 sprig build --bundle         # 再打一个自带 Java 运行时的目录，给没装 JDK 的机器
 sprig test                   # 运行 tests/ 下的测试
 sprig project                # 查看项目信息
-sprig run path/to/file.spr   # 指定了文件，就以你指定的为准
+sprig run src/main.spr       # 指定了文件，就以你指定的为准
 ```
 
 `sprig project --json` 会给出项目的根目录、名称、版本、入口、锁文件状态和依赖列表，脚本和 AI 助手不用自己去解析 TOML。
 
-`tests/` 下的每个 `.spr` 文件都是一个普通程序，`sprig test` 会把它们分别放在独立的 JVM 里运行。`tests/compile_fail/` 下的文件则应该编译失败，同名的 `.expect.toml` 里写着预期的错误码。详见[项目测试（英文）](/en/reference/tooling/testing)。
+`sprig test` 会查找 `tests/` 下的 `.spr` 文件。每个普通测试在独立的 JVM 里运行。把预期编译失败的程序放在 `tests/compile_fail/` 下，在同名的 `.expect.toml` 文件里写明预期的错误码。详见[项目测试（英文）](/en/reference/tooling/testing)。
 
 ## 多个入口
 
@@ -60,16 +60,16 @@ entry = "src/server.spr"
 
 ## 添加依赖
 
-最省事的办法是 `sprig add`。它会修改 `sprig.toml`，并立刻更新锁文件：
+在项目根目录里，按需运行下面的命令。第一条用到[第 18 章](/tutorial/ch18-modules-projects)里建好的相邻目录 `math`。只想试 Git 和 Maven 的话，可以跳过第一条。
 
 ```bash
-sprig add math --path ../math                                     # 本地目录里的 Sprig 包
-sprig add math --git https://example.com/math.git --branch main   # Git 仓库里的 Sprig 包
-sprig add --jvm org.apache.commons:commons-text:1.12.0            # Maven 上的 Java 库
-sprig remove math
+sprig add math --path ../math
+sprig add http --git https://github.com/ColinHouse/Sprig.git \
+  --tag v0.11.0-beta.1 --subdir libraries/sprig-http
+sprig add --jvm org.apache.commons:commons-text:1.12.0
 ```
 
-`add` 和 `remove` 只改动对应的依赖块，`sprig.toml` 里的其他内容保持原样。
+`sprig add` 把依赖写进 `sprig.toml`，同时更新 `sprig.lock`。以后如果想移除这条 Git 依赖，运行 `sprig remove http`。其他依赖块会保留。
 
 你也可以手动编辑 `sprig.toml`，改完以后运行一次 `sprig resolve`。三种依赖分别是这样写的：
 
@@ -83,9 +83,10 @@ path = "../math"
 ```toml
 # Git 仓库：branch、tag、rev 三选一；subdir 可选，表示包在仓库里的子目录
 [[dependency]]
-name = "math"
-git = "https://example.com/math.git"
-branch = "main"
+name = "http"
+git = "https://github.com/ColinHouse/Sprig.git"
+tag = "v0.11.0-beta.1"
+subdir = "libraries/sprig-http"
 ```
 
 ```toml
@@ -100,13 +101,28 @@ version = "1.12.0"
 
 ### 从注册表添加
 
-不写 `--path`、`--git`、`--jvm`，`sprig add` 就去包注册表里查这个名字：
+在有 `sprig.toml` 的项目目录里，运行下面的命令。首次查公共索引需要 Git 和网络。
 
-```bash
-sprig search json            # 注册表里有哪些包，最新版本是什么
-sprig add json-codec         # 查到后写成普通的 Git 依赖（git、tag、subdir），锁文件照常锁定提交
-sprig add json-codec --version 0.7.1-beta.1
+```sh
+sprig search csv
+sprig add csv
+sprig api @csv/csv.spr --json
 ```
+
+打开 `sprig.toml` 看看，`csv` 对应的是 Git 仓库、标签和子目录。`sprig.lock` 还会记下对应的提交。提交这两个文件，其他人就能解析出相同的依赖。
+
+| 要做的事 | 在项目里运行 | 在程序里导入 |
+|---|---|---|
+| 读取命令行选项 | `sprig add cli` | `import "@cli/cli.spr" as cli` |
+| 读取 CSV 表格 | `sprig add csv` | `import "@csv/csv.spr" as csv` |
+| 发出 HTTP 请求 | `sprig add http` | `import "@http/http.spr" as http` |
+| 读写 JSON 字段 | `sprig add json-codec` | `import "@json-codec/codec.spr" as codec` |
+| 操作数据库 | `sprig add sqlite` | `import "@sqlite/sqlite.spr" as sqlite` |
+| 接收 HTTP 请求 | `sprig add web` | `import "@web/web.spr" as web` |
+
+只加需要的包。要固定到本书版本，可以在第一次添加时写 `sprig add csv --version 0.11.0-beta.1`。如果项目里已经有这个名字，先检查当前依赖。想把旧版切到新版，运行 `sprig remove csv`，再按上面的命令添加，检查清单和锁文件的差异。
+
+`sprig-ui` 跟着 SDK 一起安装，按[第 25 章](/tutorial/ch25-local-ui)用路径添加。以 `@std/` 开头的模块直接导入就能用。
 
 注册表只是一份索引：一个目录，里面每个包一个 `packages/名字.toml`，写着它的 Git 仓库、子目录和各个发布版本对应的 tag。它不是新的下载方式，`add` 之后清单里就是完整的 Git 依赖，`check`、`run` 不再碰注册表。项目用 `[[registry]]` 声明自己用哪些注册表：每个表都要有 `name`，再加本地 `path` 或 Git `url`，`--registry` 用的就是这个名字；一个都不写时，默认用 Sprig 仓库里的 `registry/` 目录，里面列着第一方库。
 
@@ -134,15 +150,16 @@ sprig publish --registry ../Sprig/registry --tag v1.0.0 --license Apache-2.0 --o
 name = "math"
 version = "0.1.0"
 language = "0.8"
+entry = "src/vector.spr"
 exports = ["vector.spr"]
 ```
 
-然后在你的项目里，用 `@` 加依赖名来导入：
+添加了 `math` 依赖后，把下面的代码放进自己项目的 `src/main.spr`。`@` 后面用的是 `sprig add` 时写的名字。运行 `sprig run` 看看结果。
 
-```sprig
-import "@math/vector.spr" as vector
+<<< @/snippets/book/ch18_dep/consumer/src/main.spr
 
-print(vector.length_squared(3, 4))
+```text
+25
 ```
 
 只有 `exports` 里列出的模块可以导入。路径会先被规范化，没法用 `..` 跳出依赖包的源码目录。

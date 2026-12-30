@@ -18,6 +18,38 @@ def invoke(*args):
 
 
 catalog = json.loads(invoke("capabilities", "--json"))
+lexer = (ROOT / "grammar/SprigLexer.g4").read_text(encoding="utf-8")
+keywords = set(re.findall(r"^[A-Z_0-9]+:\s*'([a-z]+)';", lexer, re.M))
+method_types = set(catalog["nativeTypes"]) - {"Unit"}
+method_types.update(name.split("[")[0] for name in catalog["collectionTypes"])
+codes = {item["code"] for item in json.loads(invoke("codes", "--json"))["codes"]}
+examples = {
+    "capabilities": invoke("capabilities").splitlines()[:4],
+    "help lsp": invoke("help", "lsp").splitlines(),
+    "explain SPR-FLOW-THROWS": invoke("explain", "SPR-FLOW-THROWS").splitlines(),
+    "explain SPR-TYPE-CAPTURE": invoke("explain", "SPR-TYPE-CAPTURE").splitlines(),
+}
+for locale in ("", "en"):
+    tutorial = ROOT / "website" / locale / "tutorial"
+    appendix = tutorial / "appendix-b-error-codes.md"
+    rows = re.findall(r"^\| `(SPR-[A-Z0-9-]+)` \|", appendix.read_text(encoding="utf-8"), re.M)
+    assert set(rows) == codes, (appendix, "missing", codes - set(rows), "obsolete", set(rows) - codes)
+    assert len(rows) == len(codes), (appendix, "duplicate codes")
+    builtins = tutorial / "appendix-c-keywords.md"
+    tables = builtins.read_text(encoding="utf-8")
+    words = re.findall(r"^\| `([a-z]+)` \|", tables, re.M)
+    assert sorted(words) == sorted(keywords), (builtins, "keywords", sorted(keywords ^ set(words)))
+    types = set(re.findall(r"^\| `([A-Z][A-Za-z0-9]*)(?:\[[^`]+\])?` \|", tables, re.M))
+    assert types == method_types, (builtins, "method tables", sorted(method_types ^ types))
+
+    chapter = tutorial / "ch23-tooling.md"
+    text = chapter.read_text(encoding="utf-8")
+    for command, expected in examples.items():
+        marker = f"$ sprig {command}\n"
+        assert marker in text, (chapter, "missing example", command)
+        quoted = text.split(marker, 1)[1].split("```", 1)[0]
+        assert quoted.splitlines() == expected, (chapter, "stale output", command)
+
 version = catalog["compilerVersion"]
 assert invoke("version").strip() == "sprig-compiler " + version
 assert json.loads((ROOT / "website" / "package.json").read_text())["version"] == version
@@ -57,8 +89,8 @@ assert "@std package comes from the installed SDK" in dependency_help
 assert "stdlib-sha256" not in dependency_help
 
 code_rows = (ROOT / "docs/tooling/diagnostic-codes.md").read_text()
-for item in json.loads(invoke("codes", "--json"))["codes"]:
-    assert "| " + item["code"] + " |" in code_rows, item["code"]
+for code in codes:
+    assert "| " + code + " |" in code_rows, code
 
 required = {
     "README.md": [published_version, published_tag, "Apache"],

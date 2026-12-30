@@ -1,10 +1,9 @@
-import sprig.runtime.jvm.HostBytes as HostBytes
+import "@std/bytes.spr" as bytes
 import java.util.Base64 as Base64
 
-# byte[] 是不透明的 Java 值：拿到、判空、原样传给另一个 Java 方法。
-let bytes = HostBytes.utf8("tea")
-if bytes != null:
-    print(HostBytes.length(bytes))
-    let encoder = Base64.getEncoder()
-    if encoder != null:
-        print(encoder.encodeToString(bytes))
+# 把副本传给接受 byte[] 的 Java 方法。
+let data = bytes.from_utf8("tea")
+print(data.length())
+let encoder = Base64.getEncoder()
+if encoder != null:
+    print(encoder.encodeToString(data.toJava()))

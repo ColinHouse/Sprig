@@ -2,7 +2,7 @@
 
 Welcome. This book teaches Sprig from scratch: a small language that runs on the JVM, looks like Python, and — when you get something wrong — tells you which line is wrong, why, and how to fix it.
 
-Every program in the book has really run, and the output under a program is what it printed. Every "Deliberate mistake" has really been rejected by the compiler, with the error text copied as it is. You do not need to have programmed before, and you do not need to know Java.
+You can start here without learning Java or any other programming language first. Run each example and read the output. Some examples contain deliberate mistakes so you can practise finding the line that needs a change.
 
 ## What kind of language Sprig is
 
@@ -19,10 +19,10 @@ done
 Those dozen lines already show several of Sprig's core ideas:
 
 - **Indentation is structure.** No braces, no semicolons, one thing per line.
-- **Types on signatures, inference in locals.** Function parameters and results always name a type; `let value = ...` inside a function body does not.
-- **Failure goes into the type.** `throws Error` is part of the signature, and a caller either handles the error or declares it as well. Nothing escapes silently.
-- **So does absence.** A value that may be missing says so in its type, and you need a `== null` check before you can use it as an ordinary value.
-- **No implicit conversions, no "nonzero is true", no fallback branch, and no inheritance.** You will meet each of these in the chapters.
+- **Function signatures name their types.** Write the parameter and return types. For a local variable like `let value = ...`, the compiler can infer the type.
+- **Functions declare the errors they can throw.** When you call a function with `throws Error`, handle the error with `try` or declare it on your own function.
+- **Types tell you when a value might be missing.** A `String?` can be `null`. Check that the value is present before using it as a `String`.
+- **Conditions are explicit.** To check for a positive count, write `if count > 0:`. When `match` handles a fixed set of cases, give each one a branch.
 
 This program uses functions, `Error`, and `try`/`catch`/`finally`. It is fine if none of that makes sense yet: Chapter 7 covers functions and Chapter 14 covers handling errors.
 
@@ -35,20 +35,20 @@ It is written for people who have never programmed, and for people coming from a
 
 ## How to read this book
 
-There are 24 chapters in three parts, with appendices after them.
+There are 25 chapters in three parts, with appendices after them.
 
 Each chapter starts with what you will learn and ends with a summary and exercises. The book's conventions:
 
 - A `text` block directly under a code block is the result of running it.
 - In a "Deliberate mistake" section the code does **not** compile, and the `text` block under it is the compiler's real error. The `SPR-...` at the start is the error code; `sprig explain` followed by that code gives the full explanation.
-- Every complete program in the book is a real `.spr` file in the repository, and you can run it with `sprig run <file>`.
+- Run a single file with `sprig run <file>`. For projects with several files or dependencies, follow the steps in the chapter before you run them.
 - The errors come from the compiler, not from a human. Another version may word them differently, but the codes do not change.
 
 ## Which compiler version you need
 
 This book uses the 0.8 language, reported as `language 0.8-dev` by `sprig capabilities`. The SDK release version and the language version describe different things.
 
-The published [v0.10.0-beta.1 SDK](https://github.com/ColinHouse/Sprig/releases/tag/v0.10.0-beta.1) includes the syntax and standard modules used in this book and requires JDK 21+. Install the SDK directly; you do not need to build the compiler first. Chapter 1 explains [installation and version checks](/en/tutorial/ch01-tools). This site follows `main`; see [release status](/en/project/release-status) for later differences and `sprig capabilities --json` for your installed compiler's capabilities.
+Use the [v0.11.0-beta.1 SDK](https://github.com/ColinHouse/Sprig/releases/tag/v0.11.0-beta.1) and JDK 21+. Chapter 1 walks you through installation and the version check. If you have an older SDK, read the [upgrade notes](/en/project/release-status) before trying `Data`, local functions, `Bytes` and the last chapter’s `sprig-ui`.
 
 ## Chapter map
 
@@ -89,7 +89,8 @@ The published [v0.10.0-beta.1 SDK](https://github.com/ColinHouse/Sprig/releases/
 | [21. Calling Java](/en/tutorial/ch21-java) | importing Java classes, nullable results, collection adapters |
 | [22. Concurrency](/en/tutorial/ch22-concurrency) | virtual threads, tasks, channels, locks |
 | [23. Tools and AI assistants](/en/tutorial/ch23-tooling) | the language server, `fmt`, structured queries, writing with an assistant |
-| [24. Project: an expense tracker](/en/tutorial/ch24-project-ledger) | the whole book in one complete program |
+| [24. Project: an expense tracker](/en/tutorial/ch24-project-ledger) | reading, validating and totaling expenses |
+| [25. A local web page](/en/tutorial/ch25-local-ui) | Typed buttons, state updates and a browser UI with `sprig-ui` |
 
 ### Appendices
 

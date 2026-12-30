@@ -1,6 +1,6 @@
 # Generics
 
-Sprig's generics are deliberately small. You declare type parameters in a `generic` block, a call works out its type arguments from the arguments you pass, generics have no variance, and one generic type never converts into another behind your back.
+Use a `generic` block to write a function or class once for several types. Sprig looks at what you pass first, then at the type you need back from that call.
 
 Here's a complete example first:
 
@@ -25,7 +25,7 @@ generic T:
 
 ## Type arguments
 
-Most of the time you don't write them. A call takes its type arguments from the arguments you pass. This is newer than v0.7.1-beta.1; with that release, you still write them on every call:
+You can leave out the brackets when the arguments supply the types.
 
 ```sprig
 let box = Box(value=42)                    # Box[Int]
@@ -35,7 +35,7 @@ let some = Option.Some(value=1)            # Option[Int].Some
 let groups = lists.group_by(orders, fn(o: Order) => o.customer)   # group_by[Order, String]
 ```
 
-You can always write them yourself, and then yours are used. It's all or nothing: once you write one, you write every one, in declaration order. Some places always need them:
+You can also supply every type argument in declaration order. Always include the brackets in a type annotation.
 
 ```sprig
 let box = Box[Int](value=42)
@@ -52,7 +52,7 @@ Here's how the compiler works them out:
 - When arguments give different types, the one the others fit into wins: `Int32` and `Int` make `Int`, and two cases of one variant make the variant. If there's no such type, the call is an error.
 - Java generic types such as `ArrayList[String]` always take written type arguments. A Java generic method infers its own type arguments when its arguments fix them (`Collections.sort(names)`); one that only the result or a lambda would fix is written out; see [JVM interop](/en/guide/jvm-interop).
 
-After that, every argument is checked against the types the compiler found, exactly as if you had written them. When the arguments can't say, the compiler stops and asks you to write them:
+Sprig checks each argument against the inferred types. In the next example the list has no elements and the binding has no type annotation. The compiler needs one more piece of information.
 
 <<< @/snippets/guide/generics_missing_args.spr
 

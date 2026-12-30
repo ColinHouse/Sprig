@@ -1,6 +1,6 @@
 # Appendix B. Error codes and where to read about them
 
-Every diagnostic from the compiler carries a fixed error code that starts with `SPR-`. A code's meaning never changes: new behavior gets a new code. This appendix lists the compiler's current 100 codes by category, one line each; the codes and the count change as the compiler does, so `sprig codes` always has the latest list.
+Every diagnostic has a code that starts with `SPR-`. Look up the prefix here, then use `sprig explain` to see how to fix the problem. Run `sprig codes` to list the diagnostics in your version, including warnings.
 
 ## B.1 How to read an error code
 
@@ -75,13 +75,16 @@ The tables below group the codes by prefix. Each line says only when the code ap
 | `SPR-NAME-IMPORT-CYCLE` | Sprig modules import each other in a cycle. |
 | `SPR-NAME-LET-ASSIGN` | A `let` binding or `let` field cannot be reassigned. |
 | `SPR-NAME-NOT-A-VALUE` | A type or module name was used as a value. |
+| `SPR-NAME-PRIVATE` | You tried to use a `priv` declaration or member from another file. Use a public function or factory. |
 | `SPR-NAME-UNRESOLVED` | A name has no declaration in the current scope chain. |
+| `SPR-NAME-UNUSED-IMPORT` | Warning. This file never uses the imported name. |
 
 ### B.5 Calls and construction
 
 | Code | When it appears |
 |---|---|
 | `SPR-CALL-ARITY` | The number of arguments is wrong. |
+| `SPR-CALL-DEFAULT` | Only trailing parameters of a named function or method can have defaults. |
 | `SPR-CALL-DUPLICATE-FIELD` | The same named field was given twice. |
 | `SPR-CALL-MISSING-FIELD` | A required field was not given. |
 | `SPR-CALL-NAMED-REQUIRED` | Sprig class and variant constructors require named arguments. |
@@ -130,7 +133,7 @@ The tables below group the codes by prefix. Each line says only when the code ap
 
 | Code | When it appears |
 |---|---|
-| `SPR-NUM-CONVERSION` | An implicit numeric conversion could lose precision or range; use an explicit method. |
+| `SPR-NUM-CONVERSION` | An implicit conversion could lose precision or range, or a map key has a floating-point type directly or inside a structural value. |
 | `SPR-NUM-DIVISION` | Integer `/` is rejected; for deliberate truncation use `divTrunc`, and for `Decimal` use `divide`. |
 | `SPR-NUM-MIXED` | A binary operation mixes integer and floating-point values, or binary floating-point and decimal. |
 | `SPR-NUM-RANGE` | A numeric literal is outside the target range, or underflows to zero. |
@@ -141,12 +144,13 @@ The tables below group the codes by prefix. Each line says only when the code ap
 |---|---|
 | `SPR-CLASS-ABSTRACT` | A contract class (a class whose methods have no bodies) declares fields, mixes methods with and without bodies, is generic, or is constructed. |
 | `SPR-COLLECTION-IMMUTABLE` | The `List`/`Map` is read-only; convert with `toMutableList()`/`toMutableMap()` first. |
+| `SPR-CONFORM-DATA` | A `Data` class needs public `let` fields of data types. Copying it or using it as a structural key also checks the type arguments. |
 | `SPR-CONFORM-EFFECTS` | A witness method declares checked exceptions the Java interface method does not allow. |
 | `SPR-CONFORM-MEMBER` | A class method does not exactly match the Java method it witnesses or overrides, or a required abstract method is missing. |
 | `SPR-CONFORM-OVERLOAD` | The Java interface requires overloaded abstract methods, which Sprig classes cannot represent. |
 | `SPR-CONFORM-PARENT` | A parent view (`as NAME`) only calls inherited methods; it is not a value, has no fields, and cannot call abstract methods. |
-| `SPR-CONFORM-SOURCE` | The left side of `conform` must be a non-generic Sprig class with method bodies declared in this module; there is no retroactive conformance, and a contract cannot conform. |
-| `SPR-CONFORM-TARGET` | The target of `conform` must be an imported public, non-generic, non-sealed Java interface; with parentheses it is a public, non-final, non-generic Java class (the built-in `Error` is one of these). |
+| `SPR-CONFORM-SOURCE` | Declare conformance in the same module as the concrete Sprig class. A generic class can conform only to `Data`. |
+| `SPR-CONFORM-TARGET` | Use `Data` or an imported public, non-generic, non-sealed Java interface. With parentheses, use a public, non-final, non-generic Java class. |
 
 ### B.10 Enums, variants and match
 
@@ -170,6 +174,7 @@ The tables below group the codes by prefix. Each line says only when the code ap
 | `SPR-JVM-CLASS` | The imported Java class cannot be loaded, or it lives in the unnamed package. |
 | `SPR-JVM-CLASSPATH` | A `--classpath` entry is missing, empty, or not a JAR or directory. |
 | `SPR-JVM-COMPILE` | The generated Java source did not compile; this may be a compiler bug. |
+| `SPR-JVM-DEPRECATED` | Warning. You imported a deprecated Java class or used a member marked `@Deprecated`. |
 | `SPR-JVM-INTERNAL` | Internal compiler or tooling failure. |
 | `SPR-JVM-MEMBER` | No Java method, constructor or field matches this call. |
 

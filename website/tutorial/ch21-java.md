@@ -260,7 +260,7 @@ true
 
 两个方向的转换都会复制内容。就算你后来给 Java 数组排序，`payload` 也不会变。字节内容相同的两个 `Bytes` 在 Sprig 的 Map 里算同一个键。
 
-Java 的数组在 Sprig 里是**不透明的值**：可以拿到、判空、原样传给别的 Java 方法，但不能在 Sprig 里构造、下标访问或遍历。最常见的是 `byte[]`，运行时为它准备了显式助手：
+Java 的数组是**不透明的值**。可以接收、判空、传给别的 Java 方法。要把 `Bytes` 交给接受 `byte[]` 的 Java 方法，在调用处复制一份。
 
 <<< @/snippets/book/ch13_bytes.spr
 
@@ -269,7 +269,7 @@ Java 的数组在 Sprig 里是**不透明的值**：可以拿到、判空、原�
 dGVh
 ```
 
-`HostBytes.utf8("tea")` 把文本编成 UTF-8 字节，`HostBytes.length(bytes)` 取长度；`Base64.getEncoder()` 是普通的 Java 调用，`encodeToString` 把字节编成 Base64 文本。`HostBytes` 还有 `utf8String(bytes)`（字节转文本）和 `hex(bytes)`。
+`tea` 编码成 UTF-8 后占 3 个字节。`data.toJava()` 生成一份数组，Java 的编码器用它得到 `dGVh`。如果只需要 Base64 字符串，直接写 `bytes.to_base64(data)` 就行。
 
 ## 21.7 Java 异常
 

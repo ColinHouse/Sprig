@@ -65,7 +65,7 @@ javac 26.0.1
 
 ## 1.3 装 Sprig，并且确认版本
 
-本书使用的语法和标准模块已包含在 [v0.10.0-beta.1 SDK](https://github.com/ColinHouse/Sprig/releases/tag/v0.10.0-beta.1) 中。安装发布的 SDK 就能开始，不需要先构建编译器。
+本书使用的语法和标准模块已包含在 [v0.11.0-beta.1 SDK](https://github.com/ColinHouse/Sprig/releases/tag/v0.11.0-beta.1) 中。安装发布的 SDK 就能开始，不需要先构建编译器。
 
 ### Linux / macOS：安装 SDK
 
@@ -79,7 +79,7 @@ sprig version
 
 安装脚本选择最新已发布的版本（包括 Beta），核对 ZIP 的 SHA-256，并将 SDK 安装到 `~/.sprig/versions/`，启动器放到 `~/.local/bin/sprig`。它不修改终端配置；上面的 `export` 只在当前终端生效。想让新终端也能找到 `sprig`，可以把这行 `export` 加到 zsh 的 `~/.zshrc` 或 bash 的 `~/.bashrc`。
 
-也可以手动下载、校验和解压 ZIP，详见[安装说明](/guide/getting-started)。使用 SDK 不需要 Python 或 Git；第一次解析 Maven 依赖仍可能需要联网。
+也可以[手动下载并校验 ZIP](/guide/getting-started)。跑单文件程序只要 SDK 和 JDK。后面的章节用 `sprig add` 从公共索引安装包时，要能运行 `git` 并且能联网。首次解析 Maven 依赖也需要网络。
 
 ### Windows：解压 SDK
 
@@ -94,7 +94,7 @@ sprig version
 当前 SDK 的输出是：
 
 ```text
-sprig-compiler 0.10.0-beta.1
+sprig-compiler 0.11.0-beta.1
 ```
 
 这表示 **SDK/编译器发布版本**。如果显示旧版本，在托管安装中运行 `sprig upgrade`；手动解压的 SDK 则重新下载。若仍显示旧版本，检查 `PATH` 和编辑器的 **Sprig: Compiler Path** 是否指向另一份编译器。
@@ -108,7 +108,7 @@ sprig capabilities
 它会列出编译器版本、`language 0.8-dev`、最低 JDK、命令、类型和已实现功能。`0.8-dev` 是**语言版本**，表示语言尚未冻结；它不表示你没有安装发布的 SDK。需要完整、可供编辑器或 AI 助手读取的清单时，用 `sprig capabilities --json`。
 
 ::: tip 两种版本各有什么用？
-`sprig version` 帮你确认安装的是哪一版 SDK；`sprig capabilities` 帮你确认它有哪些功能。网站随 `main` 分支维护，后续可能增加功能，因此排查问题时应同时提供版本和功能信息，见[发布状态](/project/release-status)。
+报告问题时，附上 `sprig version` 和 `sprig capabilities --json` 的输出，别人就能核对你安装的 SDK 和它支持的特性。见[发布状态](/project/release-status)。
 :::
 
 ### 从源码构建（可选）
@@ -154,7 +154,7 @@ sprig doctor
 
 ```text
 schemaVersion: 1
-compilerVersion: 0.10.0-beta.1
+compilerVersion: 0.11.0-beta.1
 languageVersion: 0.8-dev
 jdkMinimum: 21
 javaVersion: 26.0.1
@@ -170,7 +170,7 @@ javaVersion: 26.0.1
 
 - 终端是输入命令的地方；`cd`、`pwd`、`ls` 是三个最常用的导航命令。
 - 需要 JDK 21+，`java -version` 和 `javac -version` 都要有输出。
-- 安装已发布的 v0.10.0-beta.1 SDK 即可；从源码构建是可选步骤。
+- 安装已发布的 v0.11.0-beta.1 SDK 即可；从源码构建是可选步骤。
 - `sprig version` 确认 SDK 发布版本；`sprig capabilities` 列出功能和独立的语言版本。
 - `sprig doctor` 做环境体检，`jdkMinimum` 应为 21。
 - 缩进只用空格，不用 Tab。
@@ -197,10 +197,10 @@ javaVersion: 26.0.1
    当前发布的 SDK 输出：
 
    ```text
-   sprig-compiler 0.10.0-beta.1
+   sprig-compiler 0.11.0-beta.1
    ```
 
-   功能清单显示编译器 `0.10.0-beta.1`、语言 `0.8-dev`。新 SDK 的数字可能不同；若版本较旧，按 1.3 升级。
+   功能清单显示编译器 `0.11.0-beta.1`、语言 `0.8-dev`。新 SDK 的数字可能不同；若版本较旧，按 1.3 升级。
    :::
 
 3. 运行 `sprig doctor`，找出 `jdkMinimum` 和 `javacAvailable` 两行，说出它们应该是什么。

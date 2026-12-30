@@ -1,0 +1,14 @@
+[project]
+name = "events"
+version = "0.1.0"
+language = "0.8"
+source = "src"
+entry = "src/server.spr"
+
+[[dependency]]
+name = "web"
+path = "../../../../libraries/sprig-web"
+
+[[dependency]]
+name = "http"
+path = "../../../../libraries/sprig-http"

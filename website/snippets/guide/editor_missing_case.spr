@@ -1,0 +1,8 @@
+enum Status:
+    Ready
+    Busy
+
+let state = Status.Busy
+match state:
+    case Status.Ready:
+        print("ready")

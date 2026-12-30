@@ -1,8 +1,8 @@
 # Web and SQLite
 
-The SDK includes two libraries, `libraries/sprig-web` for HTTP services and `libraries/sprig-sqlite` for SQLite databases. It also includes example projects that use them: `examples/mini_web`, `examples/sqlite`, `examples/sqlite_migrations` and `examples/ledger`.
+To see two programs talk to each other, try the progress stream below. For a complete application, the SDK includes `examples/ledger`, which accepts requests over HTTP and stores entries in SQLite.
 
-These are experimental examples that show how far Sprig can go. They aren't frameworks you can put straight into production.
+Unpack the SDK and open a terminal in its root directory. Projects under `examples/` use the libraries in the same SDK.
 
 ## Build a local interface in Sprig
 
@@ -14,11 +14,11 @@ cd examples/gateboard
 
 Open the address in your terminal. Click **Failed** and expand a row to copy the error. **Open log** takes a file or pasted output from `python3 scripts/test.py`. Choose the previous run with **Compare**, then click **Slower** to see which checks took longer.
 
-This example uses [sprig-ui](https://github.com/ColinHouse/Sprig/tree/main/libraries/sprig-ui) on `main`. In `view`, connect a button to a message with `events.button`. Match the message in `update` and return the new state. A local Sprig process renders the page. When the browser submits a form, `req.form()` reads the URL-encoded fields, keeping the first value of each name and ignoring query parameters. Pass `serve_docs=false` to turn off `/docs` and `/openapi.json`.
+Gateboard uses [sprig-ui](https://github.com/ColinHouse/Sprig/tree/v0.11.0-beta.1/libraries/sprig-ui) from the SDK. Build the counter in [Chapter 25](/en/tutorial/ch25-local-ui) to see how a button sends a message and `update` changes the model. Stop Gateboard with Ctrl+C and return to the SDK root.
 
 ## Run the ledger backend
 
-`examples/ledger` is a complete bookkeeping backend: an HTTP API, SQLite storage and generated API documentation. From the root of a built Sprig repository, run:
+`examples/ledger` includes an HTTP API, SQLite storage and generated API documentation. Start in the SDK root.
 
 ```bash
 cd examples/ledger
@@ -76,24 +76,75 @@ app.get("/", fn(req: web.Request) => root(req))
 - If the body isn't valid JSON, `req.json()` throws an `Error`, and `web.json_response` throws one for a value it can't write as JSON. When the client needs no more than "bad request", declare `throws Error` like `echo` above and let it escape; when you want to say what's wrong, return a 400 `Response` yourself. Don't catch an error only to return a generic 400 or 500: the server does that.
 - Malformed requests get a 400 (so does a body `req.json()` can't parse, when the handler lets that error escape), unknown routes a 404, and any other error that escapes a handler a controlled 500.
 
+For an ordinary browser form, `req.form()` reads URL-encoded fields. It keeps the first value for each name and treats query parameters separately. For binary uploads, set `binary_body=true` on the `web.Route` and read `Bytes` with `req.body_bytes()`. The same size limit applies.
+
+## Receive progress one event at a time
+
+In a new terminal, go to the directory where you keep your projects. Try server-sent events (SSE) with two short programs. The first `sprig add` needs network access to download the dependencies.
+
+```sh
+sprig init events
+cd events
+sprig add web
+sprig add http
+```
+
+Save the sender as `src/server.spr`. Each call to `send` flushes an event. Port `0` lets the system pick a free port.
+
+<<< @/snippets/guide/events/src/server.spr
+
+Run `sprig run src/server.spr`. Copy the entire URL it prints, including `/events`. Leave the sender running. Open a second terminal in the same project and save the receiver as `src/client.spr`.
+
+<<< @/snippets/guide/events/src/client.spr
+
+Replace the example URL with the address you copied.
+
+```sh
+sprig run src/client.spr -- http://127.0.0.1:8080/events
+```
+
+```text
+Started
+Finished
+200
+```
+
+The callback returns `http.Next.More` after the first message. On `Finished`, `http.Next.Stop` ends the read and the program prints the response status. Change the condition to test for `"Started"` and run the client again. One line disappears. The client does not reconnect automatically. Press Ctrl+C in the first terminal when you're done.
+
 ## API documentation
 
 The OpenAPI document comes from `Schema`, `FieldSchema` and `QueryParameter` values that you write out explicitly; the library never reflects over arbitrary classes. These descriptions are documentation only, so handlers still validate the values they receive. Duplicate query parameters and conflicting path templates are rejected when you register a route.
 
-The [`libraries/sprig-web` README](https://github.com/ColinHouse/Sprig/blob/main/libraries/sprig-web/README.md) describes the behavior in full. After `sprig resolve`, `sprig api @web/app.spr --json` lists the signature of everything in the library.
+Set `serve_docs=false` on `web.App` to turn off `/docs` and `/openapi.json`. In a project that depends on `web`, run `sprig api @web/web.spr --json` for the public API. See the [sprig-web guide](https://github.com/ColinHouse/Sprig/blob/v0.11.0-beta.1/libraries/sprig-web/README.md) for details.
 
 ## SQL stays in plain sight
 
 The SQLite library gets a pinned `org.xerial:sqlite-jdbc:3.46.1.0` from Maven, recorded in the lock file.
 
-- SQL statements are ordinary strings that you write, and they count as trusted application code. Values from users always go in through prepared-statement parameters. There are four kinds, and you write them as `sqlite.int(id)`, `sqlite.text(name)`, `sqlite.bool(done)` and `sqlite.Parameter.Null`. This is not a SQL sandbox.
+Run `sprig add sqlite` in the `events` project and save this as `src/blob.spr`.
+
+```sprig
+import "@sqlite/sqlite.spr" as sqlite
+import "@std/bytes.spr" as bytes
+
+let db = sqlite.open("parcels.sqlite")
+let sql = "SELECT ? AS content"
+print(db.check(sql))
+let data = bytes.from_hex("00ff")
+let rows = db.query(sql, [sqlite.blob(data)])
+print(bytes.to_hex(rows.blob(0, "content")))
+```
+
+Run `sprig run src/blob.spr`. The first line is `1` because `check` prepares the statement and counts its parameters without running it. Then `query` runs it. The bytes come back as `00ff` with no text decoding.
+
+- Write the SQL yourself and bind external values to `?` placeholders. Use `sqlite.int(id)`, `sqlite.text(name)`, `sqlite.bool(done)`, `sqlite.blob(data)` or `sqlite.Parameter.Null`. An empty BLOB has zero bytes and is distinct from SQL `NULL`.
 - Each SQL string holds one statement. A trailing semicolon or comment is fine; a second statement is an error instead of being silently skipped, so a multi-statement script belongs in a migration file.
 - A query returns a typed snapshot of the results, already disconnected from the database. Connections, statements and result sets are closed when they're done. A single query can return at most 10,000 rows (more is an error), and the whole result is held in memory.
 - `Database.batch` runs a list of statements in one transaction; if any of them fails, all of them are rolled back. When a query (including `INSERT ... RETURNING`) fails, anything it wrote is rolled back too.
 - `sqlite.transaction(database, callback)` supports read-check-write workflows: the callback receives a `Transaction` with `query` and `execute` methods that share one connection and see earlier writes. Success commits and returns the callback result; an escaping `Error` or SQL failure rolls back. JDBC causes and primary failures survive cleanup. Even a caught SQL-operation error prevents commit.
 - A transaction is valid only during its synchronous callback and on that thread; use after return throws `Error`. Nested scoped transactions and savepoints are unsupported. Inside the callback, use the supplied `Transaction` throughout: a call on the database itself (`database.query`, `execute`, `batch`) throws `Error` right away, because it would open a second connection that can't see the transaction's writes. For a callback that returns nothing, call `sqlite.transaction_run(database, callback)`. Detached `Rows` may be returned and used later.
 - You can't write transaction statements such as `BEGIN` or `COMMIT` yourself; the library manages transactions. See the runnable [account transfer](https://github.com/ColinHouse/Sprig/blob/main/examples/sqlite/src/transfer.spr) example.
-- There's no ORM, no automatic conversion from REAL to Int, and no BLOB or Decimal parameters. A query whose result holds a REAL or BLOB value is an error as a whole, so write `CAST(price * 100 AS INTEGER)` in the SQL for a value you want to read. Only ordinary database files are supported, not `:memory:` databases.
+- A REAL value in a result fails the whole query. For amounts you can store integer cents, as the ledger does. There is no Decimal parameter. Use an ordinary database file. `:memory:` is unsupported.
 
 ### Database migrations (experimental)
 
@@ -108,7 +159,7 @@ See [`examples/sqlite_migrations`](https://github.com/ColinHouse/Sprig/tree/main
 
 ## Limitations
 
-This is a synchronous, single-user example. It has no authentication, sessions, connection pooling or async handling, and it isn't designed for public deployment. Request bodies and query results are held in memory in full. Type checking makes sure the types are right, but it can't make your business rules or arithmetic correct.
+The ledger is a local, single-user example. It has no authentication or connection pool. Request bodies and query results must fit in memory. The compiler checks argument types. You still decide whether an account can go overdrawn.
 
 ## How it's tested
 

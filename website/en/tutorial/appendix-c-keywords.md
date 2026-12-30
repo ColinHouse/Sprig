@@ -1,12 +1,12 @@
 # Appendix C. Keywords and built-in functions
 
-Keywords are words the language reserves; you cannot use them as variable or function names. Built-in functions and built-in methods need no import and work in any Sprig program. The lists here agree with the compiler's own help; you can check them with `sprig help language`, `sprig help types`, `sprig help numerics`, `sprig help strings` and `sprig help collections`.
+Words such as `priv` and `return` are keywords, so you cannot use them to name a variable or function. Built-in functions and methods such as `print` and `text.length()` need no import. Run `sprig help types`, `sprig help numerics`, `sprig help strings`, `sprig help bytes` or `sprig help collections` for examples.
 
 ## C.1 Keywords
 
-Sprig's 36 keywords:
+The table lists the keywords in alphabetical order.
 
-| Keyword | Purpose | First appears |
+| Keyword | Purpose | Where to look |
 |---|---|---|
 | `and` | logical and, short-circuiting | Chapter 3 |
 | `as` | import alias, match binding, `conform ... as parentView` | Chapters 12, 16, 18 |
@@ -14,7 +14,7 @@ Sprig's 36 keywords:
 | `case` | one branch of a match | Chapter 12 |
 | `catch` | catch an error | Chapter 14 |
 | `class` | declare a class | Chapter 11 |
-| `conform` | declare that a class satisfies a contract | Chapter 16 |
+| `conform` | Give a class field equality, satisfy a contract or work with a Java type | Chapters 11 and 16, Appendix F |
 | `continue` | skip to the next iteration of a loop | Chapter 6 |
 | `elif` | the next arm of a condition chain | Chapter 5 |
 | `else` | the fallback arm of a condition chain | Chapter 5 |
@@ -34,6 +34,7 @@ Sprig's 36 keywords:
 | `null` | the null literal, which belongs only to `T?` | Chapter 13 |
 | `or` | logical or, short-circuiting | Chapter 3 |
 | `pass` | a statement that does nothing | Chapter 6 |
+| `priv` | Keep a declaration, field or method private to its file | Chapters 11 and 18 |
 | `requires` | a capability constraint on a generic function | Chapter 16 |
 | `return` | return from a function | Chapter 7 |
 | `rethrows` | the function throws only what its function arguments throw | Chapter 15 |
@@ -53,7 +54,7 @@ Two words that look like keywords are not: `export` and `to` (in `conform A to B
 7
 ```
 
-Type names (`Int`, `String`, `List`, ...) are not keywords either; they are just names declared ahead of time.
+`Int`, `String`, `Bytes` and `List` are built-in type names. When you declare a type, give it a different name and avoid `Data` as well. For example, write `conform Point to Data` to compare points by their fields.
 
 ## C.2 Built-in functions
 
@@ -81,7 +82,7 @@ assert passed
 
 ## C.3 Built-in methods
 
-Methods are called with `.`. Here is the full list; parentheses hold the number of parameters or a note.
+Call a method with `.`. For a row marked “static”, put the type name before the dot. Otherwise use the value, as in `x.isNaN()`.
 
 **Number types**
 
@@ -99,7 +100,16 @@ Methods are called with `.`. Here is the full list; parentheses hold the number 
 | `BigInt` (static) | `BigInt.parse(text)`, `BigInt.parseOrNull(text)`, `BigInt.fromInt(n)`, `BigInt.fromJava(bigInteger)` |
 | `Bool` | `toString()` |
 
-`compareTo` returns an `Int32`: negative, zero or positive, in the same order as `<`; `a.compareTo(b)` is exactly Java's `Comparator`.
+`a.compareTo(b)` returns an `Int32`. A negative result puts `a` first, zero means a tie and a positive result puts `b` first. For floating-point values, `-0.0` sorts before `0.0` and `NaN` comes last. Two NaNs tie in this ordering even though they compare unequal with `==`.
+
+**`Bytes`**
+
+| Type | Methods |
+|---|---|
+| `Bytes` | `length()`, `byte_at(i)`, `slice(start, end)`, `toJava()`, `toString()` |
+| `Bytes` (static) | `Bytes.fromJava(array)` |
+
+`byte_at(i)` returns an `Int` from `0` through `255`. A slice includes its start and excludes its end. Conversions to and from Java `byte[]` copy the bytes in both directions. See [Chapter 21](/en/tutorial/ch21-java).
 
 **`String`**
 

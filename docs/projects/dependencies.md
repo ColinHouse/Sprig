@@ -25,7 +25,7 @@ branch = "main"
 [[dependency]]
 name = "json-codec"
 git = "https://github.com/ColinHouse/Sprig.git"
-tag = "REPLACE_WITH_A_PUBLISHED_TAG"
+tag = "v0.11.0-beta.1"
 subdir = "libraries/sprig-json-codec"
 ```
 
@@ -87,14 +87,14 @@ a formatter.
 ```sh
 sprig add math --path ../math
 sprig add json-codec --git https://github.com/ColinHouse/Sprig.git \
-  --tag REPLACE_WITH_A_PUBLISHED_TAG --subdir libraries/sprig-json-codec
+  --tag v0.11.0-beta.1 --subdir libraries/sprig-json-codec
 sprig add --jvm org.apache.commons:commons-text:1.12.0
 sprig remove math
 sprig remove --jvm org.apache.commons:commons-text
 ```
 
-The Git tag above is a placeholder; replace it with a real tag that contains
-the package. `add` and `remove` accept `--offline` and `--json`. Offline edits
+The example pins `json-codec` from the `v0.11.0-beta.1` SDK.
+`add` and `remove` accept `--offline` and `--json`. Offline edits
 reuse exact Git revisions from the existing lock when their URL, ref intent
 and package subdirectory still match, and fail when a new dependency is not
 already cached. `remove --jvm GROUP:ARTIFACT` removes direct declarations for
@@ -108,23 +108,28 @@ These commands install dependencies from path, Git and Maven sources, and
 
 ## Package registries
 
-A registry is an index of where packages live, not a new way to fetch code. It
-is a directory with an optional `registry.toml` and one `packages/NAME.toml` per
-package:
+A package registry contains one `packages/NAME.toml` file per package
+and an optional `registry.toml`. The resolver reads each entry to find
+the library source. Here is the entry for `json-codec`.
 
 ```toml
 [package]
 name = "json-codec"
 description = "Path-aware JSON decoding and encoding over @std/json"
 git = "https://github.com/ColinHouse/Sprig.git"
+subdir = "libraries/sprig-json-codec"
 license = "Apache-2.0"
 owners = ["ColinHouse"]
-subdir = "libraries/sprig-json-codec"
 
 [[release]]
 version = "0.7.1-beta.1"
 tag = "v0.7.1-beta.1"
 rev = "b7fe68eb1cc98cb018f1d07e472d69d73acf4328"
+
+[[release]]
+version = "0.11.0-beta.1"
+tag = "v0.11.0-beta.1"
+rev = "05f8ac8532abc6abc3ede22b1a1793efbfa09746"
 ```
 
 Each release is a SemVer version (`MAJOR.MINOR.PATCH`, optional `-pre` and
@@ -149,7 +154,12 @@ subdir = "registry"
 ```
 
 Without any `[[registry]]`, the default registry is the `registry/` directory
-of the Sprig repository, which lists the first-party libraries. An index whose
+of the Sprig repository. Run `sprig add csv` to install the newest CSV
+release, or `sprig add csv --version 0.11.0-beta.1` to select this version.
+The index also lists `cli`, `http`, `json-codec`, `sqlite` and `web`.
+For `ui`, add a path dependency on `libraries/sprig-ui` in the SDK.
+
+An index whose
 `registry.toml` says `moved_to = "URL"` (with an optional `moved_to_subdir`) is
 followed once, so an index can move without breaking older SDKs.
 

@@ -25,7 +25,7 @@ If you (or the assistant) are new to Sprig, start with `sprig help language`. It
 2. Write a small program that shows the problem and run `sprig check --json path/to/file.spr`.
 3. When there's an error, read its code, its location, the expected and actual types, and the hint. If it's still unclear, run `sprig explain <code> --json`.
 4. Work out what the error means before changing anything. The compiler won't choose a lossy conversion for you, and it won't relax its rules for a Java API just because you need it.
-5. Run `sprig test --json` (if your SDK has that command) and the relevant tests. When contributing to the Sprig repository, run the full contributor check as well. Finally, read through the change yourself and make sure no generated files are part of it.
+5. Run the example. In a project, run `sprig test --json` and read the failures. If the test files are independent, try `sprig test --jobs 4 --json`. When contributing to Sprig itself, run the [contributor checks](/en/project/contributing) too. Review the diff before committing.
 
 The [agent tooling reference](/en/reference/tooling/agent-guide) explains each JSON field, and every error code is listed in [diagnostic codes](/en/reference/tooling/diagnostic-codes).
 
@@ -51,6 +51,16 @@ The error from `sprig check --json` includes these fields (the rest are left out
 `expectedType` and `actualType` spell it out: an `Int` is needed here, but a `String` was given. How to fix it depends on what you meant: either change the value to an integer or declare the variable as a `String`. Don't add a conversion just to make the build pass.
 
 The tutorial has several deliberate mistakes like this one, starting with [chapter 3](/en/tutorial/ch03-values), and the docs check verifies every one of them. The same goes for new Sprig features: add programs that should pass and programs that should be rejected, so the tests prove that the compiler really refuses the wrong code.
+
+## What a suggested edit leaves for you
+
+Save this as `main.spr` and run `sprig check --json main.spr`.
+
+<<< @/snippets/guide/editor_missing_case.spr
+
+Find `SPR-MATCH-NONEXHAUSTIVE` in `diagnostics`. Its `suggestedEdits` entry gives you a range and replacement text. In this example it adds the `Status.Busy` case. Read the proposed text before accepting the [editor action](/en/guide/editor).
+
+Try `sprig run main.spr` after applying the edit. The file now passes the checker, but it reaches `assert(false, "not handled: Status.Busy")`. Decide what a busy status should do. If the goal is to show it, replace the assertion with `print("busy")`, run again and check for `busy`. Ask an assistant to show you that output along with the change.
 
 ## How well does AI write Sprig?
 

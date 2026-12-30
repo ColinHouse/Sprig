@@ -1,0 +1,3 @@
+let stops: Map[List[Int], String] = {[1250, 3750]: "pier"}
+let position: List[Int] = [1250, 3750]
+print(stops[position])

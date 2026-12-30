@@ -151,20 +151,57 @@ SPR-TYPE-NULLABLE [TYPE] main.spr:6:18: Nullable value is not assignable to Int 
 
 :::
 
-### 从样本开始
+### 从样本生成代码
+
+第二件包裹有没有标签？试试用两份样本生成读写函数。下面的命令在 macOS 或 Linux 的终端运行，从一个还没有 `parcels` 子目录的地方开始。
 
 ```sh
-sprig from-json first.json second.json --name Repo --out src/repo.spr
+sprig init parcels
+cd parcels
+sprig resolve --offline
+printf '%s\n' '{"id":7,"label":"tea"}' > a.json
+printf '%s\n' '{"id":8}' > b.json
+sprig from-json a.json b.json --name Parcel --out src/parcel.spr
+sprig check src/parcel.spr
 ```
 
-手边有两份 JSON 对象，就可以生成类和 `decode_repo`、`encode_repo` 两个函数。
-打开生成的文件，按你的接口调整。字段在某份样本里缺失或为 `null`，生成的类型就可空。
-碰到空数组，命令会列出路径，把还猜不出的元素类型保留为 `json.Value`。
-如果要保留数字的原始写法，可以改用 `codec.as_number_text`。
+打开 `src/parcel.spr`。`Parcel` 有个可空字段 `label: String?`，还有一个 `label_present: Bool`。为什么要两个字段？把下面这段保存为同一目录里的 `show.spr`。
 
-已经写好类了，就运行 `sprig codec src/models.spr --out src/models_json.spr`。
-生成的读取函数会拒绝未知字段，报错时保留字段路径。
-只想返回一个字段的话，直接写 `codec.single("error", codec.text(message))` 就行。
+```sprig
+import "./parcel.spr" as parcel
+import "@std/json.spr" as json
+import "@std/json_codec.spr" as codec
+
+for text in ["{\"id\":8}", "{\"id\":8,\"label\":null}"]:
+    let value = parcel.decode_parcel(codec.root(json.parse(text)))
+    print(value.label_present)
+    print(json.stringify(parcel.encode_parcel(value)))
+```
+
+在项目根目录运行 `sprig run src/show.spr`。
+
+```text
+false
+{"id":8}
+true
+{"id":8,"label":null}
+```
+
+两个包裹的 `label` 都是 `null`。第一个包裹没写 `label`，编码时就省略这个键。第二个包裹明确写了 `null`，编码时也保留它。这个区别适合做部分更新，比如“不改标签”和“清空标签”。
+
+`from-json` 根据样本猜类型。遇到空数组等信息不足的地方，命令会列出路径，保留 `json.Value`。读一遍生成的文件，按接口约定调整。要保留数字原文，用 `codec.as_number_text`。
+
+### 你已经有类了
+
+在同一个项目里试试 `sprig codec`。给它一个有公开 `let` 字段的具体类，它会把读写函数写进另一个文件。
+
+```sh
+printf '%s\n' 'class Price(item: String, cents: Int)' > src/price.spr
+sprig codec src/price.spr --out src/price_json.spr
+sprig check src/price_json.spr
+```
+
+`decode_price` 遇到未知字段会报错，并标出字段路径。如果只想返回一个字段，直接写 `codec.single("error", codec.text(message))` 就够了。
 
 ## 20.3 日期和时间：@std/dates 和 @std/time
 

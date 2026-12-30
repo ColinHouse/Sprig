@@ -46,7 +46,16 @@ Line by line:
 | `Box[String](value="x")` | written `T = String` | `Box[String]` |
 | `Entry(key="age", value=18)` | `K = String, V = Int` | `Entry[String, Int]` |
 
-Cases inference cannot handle are common: `[]`, `{}` and `null` "say nothing".
+An empty list has no elements. Tell Sprig that the first item, if there is one, should be an `Int`.
+
+<<< @/snippets/book/ch16_expected.spr
+
+```text
+null
+null
+```
+
+The first call gets its type from the binding, the second from the brackets. Both type-check and both find an empty list. What happens if you leave out both clues?
 
 ### Deliberate mistake: two empty lists cannot name `T`
 

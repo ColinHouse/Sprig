@@ -148,16 +148,16 @@ A facade lets your users import several public names from one place. Use `priv` 
 
 ## 18.3 Projects: sprig.toml
 
-A directory holding a set of modules, one entry point and a dependency list is a Sprig project. `sprig init` starts one:
+Run `sprig init` in an empty directory called `my-tool`. It creates a project manifest and an entry file. In the output below, `...` stands for the path to your workspace.
 
 ```text
 $ sprig init
-Created /private/tmp/sprig-book/my-tool/sprig.toml
-Created /private/tmp/sprig-book/my-tool/src/main.spr
+Created .../my-tool/sprig.toml
+Created .../my-tool/src/main.spr
 Run `sprig resolve` to create sprig.lock.
 ```
 
-(The paths in the output are absolute paths of the working directory; yours will differ.) The layout is:
+The paths depend on your workspace. Here are the files you’ll have **after you run `sprig resolve`** in the next step.
 
 ```text
 my-tool/
@@ -191,15 +191,15 @@ Commands run inside a project walk upward to the nearest `sprig.toml` and defaul
 
 ```text
 $ sprig resolve
-Resolved 0 Sprig dependency entries and 0 Maven artifacts/models into /private/tmp/sprig-book/my-tool/sprig.lock
+Resolved 0 Sprig dependency entries and 0 Maven artifacts/models into .../my-tool/sprig.lock
 
 $ sprig run
 Hello, Sprig!
 ```
 
-`sprig resolve` writes `sprig.lock`, which pins every dependency to an exact version or commit. Three habits to remember:
+`sprig resolve` records dependencies in `sprig.lock`. It pins a Git dependency to a commit. A local path still reads the source in that directory, so you see edits right away. Keep three things in mind.
 
-- **Commit `sprig.lock`.** Anyone with the same lock gets exactly the build you got;
+- **Commit `sprig.lock`.** Everyone can then use the same Git commits. For a path dependency, share the source as well.
 - **Only `resolve`, `add` and `remove` write it.** `check`, `run` and `build` only read it;
 - **When the manifest and the lock disagree, commands refuse to run.** Run `sprig resolve` again after editing `sprig.toml`.
 
@@ -211,6 +211,7 @@ Right after `init`, before any `resolve`:
 $ sprig run
 SPR-PROJECT-LOCK-MISSING [CLI] Project 'my-tool' has no sprig.lock
   hint: Run `sprig resolve`.
+1 error(s); run 'sprig explain <code>' for details on a diagnostic code.
 ```
 
 `SPR-PROJECT-LOCK-MISSING` says the project has no lockfile, and the `hint` gives the next step. After a manual manifest edit with a lock that no longer matches, you get the related `SPR-PROJECT-LOCK-STALE`:
@@ -219,11 +220,12 @@ SPR-PROJECT-LOCK-MISSING [CLI] Project 'my-tool' has no sprig.lock
 $ sprig run
 SPR-PROJECT-LOCK-STALE [CLI] sprig.toml and sprig.lock do not match
   hint: Run `sprig resolve`.
+1 error(s); run 'sprig explain <code>' for details on a diagnostic code.
 ```
 
 ### One project, several entry points
 
-A project can have more than one executable entry, declared with `[[bin]]`:
+Create a new `tools` directory. In it, make `src/hello.spr` containing `print("hello")` and `src/bye.spr` containing `print("bye")`. Save the following as `tools/sprig.toml`. Each `[[bin]]` names an entry point.
 
 ```toml
 [project]
@@ -240,13 +242,13 @@ name = "bye"
 entry = "src/bye.spr"
 ```
 
-With several `[[bin]]` tables, `sprig run` must pick one with `--bin name`:
+In `tools`, run `sprig resolve` first. This manifest has two entries and no default. Select one with `--bin`.
 
 ```text
 $ sprig run
 SPR-PROJECT-ENTRY [CLI] sprig.toml: Multiple binaries require --bin or an explicit [project] entry
   hint: Name one: --bin hello, --bin bye. sprig check with no file checks every bin.
-
+1 error(s); run 'sprig explain <code>' for details on a diagnostic code.
 $ sprig run --bin hello
 hello
 ```
@@ -255,11 +257,38 @@ hello
 
 ## 18.4 Dependencies
 
-To use modules from another project, declare a dependency first. Say a colleague keeps math helpers in `../math`:
+Start in the directory where you keep your projects. Make two projects side by side. The `math` library provides a function and `consumer` calls it.
+
+```bash
+mkdir -p dep/math/src
+cd dep
+sprig init consumer
+```
+
+Save the following as `math/sprig.toml`. List the modules other projects can import in `exports`, using paths relative to `src`.
+
+```toml
+[project]
+name = "math"
+version = "0.1.0"
+language = "0.8"
+entry = "src/vector.spr"
+exports = ["vector.spr"]
+```
+
+Create `math/src/vector.spr`. This function computes the squared length of a vector.
+
+<<< @/snippets/book/ch18_dep/math/src/vector.spr
+
+In `consumer`, add `../math` as a local dependency.
+
+```bash
+cd consumer
+```
 
 ```text
 $ sprig add math --path ../math
-Added sprig-path dependency math and updated /private/tmp/sprig-book/dep/consumer/sprig.lock
+Added sprig-path dependency math and updated .../dep/consumer/sprig.lock
 ```
 
 `sprig add` edits `sprig.toml` and updates `sprig.lock` right away. The manifest gains:
@@ -270,42 +299,29 @@ name = "math"
 path = "../math"
 ```
 
-Then the source imports through `@` and the dependency name:
+Replace `consumer/src/main.spr` with this code. The name after `@` is the dependency you just added. Run `sprig run` in `consumer` to compute `3 × 3 + 4 × 4`.
 
-```sprig
-import "@math/vector.spr" as vector
-```
-
+<<< @/snippets/book/ch18_dep/consumer/src/main.spr
 ```text
-$ sprig run
 25
 ```
 
-The dependency decides which of its modules can be imported through its own `sprig.toml`:
-
-```toml
-[project]
-name = "math"
-version = "0.1.0"
-language = "0.8"
-exports = ["vector.spr"]
-```
-
-Only the modules listed in `exports` can be imported. If your colleague adds a `hidden.spr` without listing it, importing it gives:
+If you add `hidden.spr` under `math/src` without listing it in `exports`, importing `@math/hidden.spr` on the first line of `main.spr` gives this error.
 
 ```text
 SPR-PROJECT-NOT-EXPORTED [NAME] main.spr:1:1: Dependency 'math' does not export 'hidden.spr'
   hint: Only modules listed in the dependency's [project] exports are importable.
+1 error(s); run 'sprig explain <code>' for details on a diagnostic code.
 ```
 
 `@std/...` is the one exception: standard-library modules come with the compiler installation, need no dependency declaration and are not written into the lockfile.
 
-Besides a local directory, `sprig add` understands Git and Maven sources:
+You can also try a Git package and a Java library from Maven in `consumer`. The first run needs a network connection. The `--subdir` option points to the directory containing the package’s `sprig.toml` inside the Git repository.
 
 ```bash
-sprig add math --path ../math                                     # a local directory
-sprig add format --git https://example.com/format.git --tag v1.0  # a Git repository
-sprig add --jvm org.apache.commons:commons-text:1.12.0            # a Java library from Maven
+sprig add http --git https://github.com/ColinHouse/Sprig.git \
+  --tag v0.11.0-beta.1 --subdir libraries/sprig-http
+sprig add --jvm org.apache.commons:commons-text:1.12.0
 ```
 
 A Git dependency can point at a version with `--branch`, `--tag` or `--rev`, and `resolve` pins the result to an exact commit. Maven coordinates are for Java libraries and are covered in chapter 21. `check`, `run`, `resolve`, `add`, `remove` and `test` all accept `--offline`: verified caches only, and a missing piece reports `SPR-DEP-OFFLINE` instead of fetching silently.
@@ -316,12 +332,14 @@ When you cannot remember a package's Git URL, ask the registry:
 
 ```text
 $ sprig search json
-json-codec  0.7.1-beta.1  https://github.com/ColinHouse/Sprig.git libraries/sprig-json-codec  Apache-2.0
+json-codec  0.11.0-beta.1  https://github.com/ColinHouse/Sprig.git libraries/sprig-json-codec  Apache-2.0
     Path-aware JSON decoding and encoding over @std/json
 1 package(s) in 1 registry(ies); add one with: sprig add NAME [--version V]
 ```
 
 `sprig add json-codec` looks it up and writes an **ordinary Git dependency** into your manifest; `check` and `run` never consult the registry again. A registry is only an index with no central server: the default index is the `registry/` directory of the Sprig repository, and a team registers its own with `[[registry]]`. Publishing means committing an entry to that index; `sprig publish --registry DIR --tag v1.0.0` writes the current package into it (the default registry also requires `--license` and `--owner`), and the command then tells you to open the pull request.
+
+For the six library names and their import paths, see [Adding from a registry](/en/guide/projects). Upgrading the SDK leaves locked dependencies at their existing versions.
 
 ## Summary
 

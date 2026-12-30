@@ -52,7 +52,7 @@ SPR-SYNTAX-ERROR [SYNTAX] main.spr:1:20: 'func double(n: Int)' has no result typ
 
 `1:20` points at the colon at the end of the line: the function header stopped there, with no `->` or result type. The hint offers the two possibilities: a result means `-> Int`, no result means `-> Unit` (the next section). A missing parameter type will not compile either; add it at the definition.
 
-### Default arguments (`main`)
+### Default arguments
 
 <<< @/snippets/book/ch07_defaults.spr
 

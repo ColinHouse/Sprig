@@ -260,7 +260,7 @@ Use `Bytes` when the data itself matters. Indexes start at zero. A byte gives yo
 
 Both conversions copy the bytes, so sorting the Java array later leaves `payload` unchanged. Equal byte sequences are the same key in a Sprig map.
 
-A Java array is an **opaque value** in Sprig: you can hold it, check it for null, and pass it to another Java method, but you cannot build it, index it or loop over it in Sprig source. The common case is `byte[]`, and the runtime ships explicit helpers:
+You can hold a Java array, check it for null and pass it to another Java method. The array itself is **opaque**. When a Java method takes a `byte[]`, hand it a copy of your `Bytes` at the call site.
 
 <<< @/snippets/book_en/ch13_bytes.spr
 
@@ -269,7 +269,7 @@ A Java array is an **opaque value** in Sprig: you can hold it, check it for null
 dGVh
 ```
 
-`HostBytes.utf8("tea")` encodes text as UTF-8 bytes and `HostBytes.length(bytes)` gives their count; `Base64.getEncoder()` is an ordinary Java call and `encodeToString` turns the bytes into Base64 text. `HostBytes` also has `utf8String(bytes)` (bytes back to text) and `hex(bytes)`.
+`tea` takes three bytes in UTF-8. `data.toJava()` creates an array for the Java encoder, which returns `dGVh`. If all you need is a Base64 string, call `bytes.to_base64(data)` directly.
 
 ## 21.7 Java exceptions
 

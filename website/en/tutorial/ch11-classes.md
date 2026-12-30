@@ -30,7 +30,7 @@ Point(x=3, y=4)
 - Since chapter 9 you have seen classes used in place of tuples: the one-line class `class Point(x: Int, y: Int)` is the same class as the block form above, just without the line breaks. A one-line class can only declare `let` fields.
 - `Point(x=3, y=4)` creates an object. **Construction writes the field names**, which is called named arguments; you can reorder them, and nobody reading the code has to remember the field order.
 - `let start = ...` binds the object to a name.
-- Printing an object lists all its fields: `Point(x=3, y=4)`. That is handy when debugging.
+- `print(start)` shows the public fields. Here you get `Point(x=3, y=4)`.
 - `start.x` reads a field (dot notation). `start.x + start.y` is 3 + 4.
 
 Construction cannot rename fields, and leaving out a required field stops the compiler:
@@ -69,7 +69,18 @@ true
 
 One detail: **method arguments are positional**, like plain functions. Construction writes field names (`Expense(item=..., cents=...)`) — only object construction does that, and chapter 12's variant construction too. Calling a method writes `coffee.describe()` or `c.add(4)`, never `c.add(amount=4)`; the latter gives `SPR-CALL-POSITIONAL-REQUIRED`.
 
-Fields and methods are public by default. Write `priv let token: String` or `priv func reset() -> Unit:` to keep one inside this file. With even one private field, callers in other files need a factory function to make an instance. Private fields stay out of the printed text. You cannot define custom constructors or static members.
+Fields and methods are public by default. Put `priv` before a declaration to keep it in this file. Try printing this parcel.
+
+<<< @/snippets/book/ch11_private.spr
+
+```text
+Parcel(id=7)
+false
+```
+
+Only this file can read `route`, and printing skips it. The two parcels look the same. The comparison gives `false` because you created two separate objects. Section 11.5 shows how to compare their contents.
+
+Even one private field makes construction private to the file. To let other modules create parcels, write a public function here that fills in the internal fields and returns a parcel. Use `priv func` to keep a method private.
 
 ## 11.3 Objects that change: methods that write fields
 
@@ -99,8 +110,8 @@ Follow `counter.count` step by step:
 - Construction writes no `new`: just `Counter()`. Fields and methods are read with a dot.
 - There is no `this`/`self`: a method writes the field name directly. Spelling out the current object is an error (`SPR-NAME-UNRESOLVED`).
 - Construction requires field names, like Python keyword arguments, except that in Sprig they are mandatory.
-- Printing an object lists every field. In Python the default `__repr__` gives an address; Java's `toString` does too.
-- There is no inheritance and no static members. Chapter 12's variants and chapter 16's contract classes cover "one of a fixed set" and "a shared set of methods" respectively.
+- While debugging, call `print(counter)` to see its public fields.
+- A Sprig class cannot extend another Sprig class or declare static members. To extend a class from a Java framework, see [Appendix F.5](/en/tutorial/appendix-f-advanced-java).
 :::
 
 ## 11.4 Deliberate mistake: a parameter named after a field
@@ -150,19 +161,18 @@ Use public `let` fields. You can nest data classes, variants with data payloads 
 
 ## 11.6 When to use a class
 
-Classes suit things with identity that change: a counter, a list being edited, a connection. The test is simple:
-
-- Does the same content count as "the same thing"? If it changes and has its own identity — a class.
-- For one shape of immutable data, use `Data`. For several shapes, see variants in chapter 12.
+- Two counters both start at zero. Incrementing one should leave the other alone. Use an ordinary class so each object keeps its identity.
+- Two points with identical coordinates represent the same position. Use `Data` and copy with `.with(...)` when you need a new position.
+- A result might contain a number on success and a message on failure. When a value can take several shapes, see variants in Chapter 12.
 
 A one-line class is for bundling a few values that will not change afterwards; when you need `var` fields, defaults or methods, write the block form. A class works as a field type, lives in lists and is passed as an argument, just like the value types.
 
-Sprig classes have no inheritance, so "a base class plus subclasses" is written differently here: the fixed shapes go into a variant and the shared behavior becomes a plain function. Chapter 12 shows the full pattern.
+To model a fixed set of shapes, put them in a `variant` and write their shared behavior as a function. Chapter 12 shows how. If you need a shared set of methods, see contract classes in Chapter 16.
 
 ## Summary
 
 - A `class` holds fields and methods; fields have types, `let` fields cannot change, `var` fields can, and fields may have defaults.
-- Construction writes field names: `Point(x=3, y=4)`. Printing an object lists all its fields.
+- Supply field names when you construct an object, as in `Point(x=3, y=4)`. `print` lists public fields only.
 - A method uses field names directly, with no `this`/`self`; method arguments are positional, and a parameter may not share a field's name.
 - `==` compares identity by default. Use `conform C to Data` for field equality and `.with(...)` for copies.
 

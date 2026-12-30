@@ -234,7 +234,7 @@ hi ada
 
 ## F.5 扩展 Java 类：`conform ... to J(fields) as parent`
 
-**为什么。** 有些 Java 框架要求你继承它的类并覆盖方法（比如模板方法）。Sprig 类没有继承，但可以用 `conform C to J(字段, ...) as parent` 让生成的类 `extends J`。
+有些 Java 框架要求你继承它提供的类，覆盖其中的方法。`conform C to J(字段, ...) as parent` 会让编译器为 `C` 生成 `extends J`。这里的 `J` 必须是 Java 类。
 
 <<< @/snippets/book/ch13_conform_class.spr
 
@@ -398,14 +398,14 @@ class Library:
 | `char` | `String` | 一个 UTF-16 单元的字符串字面量 |
 | 装箱类型（`Long`、`Integer`…） | 可空版本（`Int?`、`Int32?`…） | 结果默认可空 |
 | 引用结果 | `T?` | `toString()` 和有非空注解的除外 |
-| `byte[]` 等数组 | 不透明值 | 用 `HostBytes` 助手处理 `byte[]` |
+| `byte[]` 等数组 | 不透明值 | 用 `Bytes.fromJava(array)` 复制 `byte[]` |
 | `List`/`Map` 等集合 | 不自动转换 | 用 `@std/jvm` 显式复制 |
 
 几条容易忘的：
 
 - `Int` 变量传给 `int`/`Integer` 形参时自动收窄并做运行时范围检查，有精确的 `long` 重载时仍优先 `long`；字面量放不进 `int` 时在静态检查就报错（`SPR-JVM-MEMBER`）。
 - `Float` 永不自动变 `float`：写 `toFloat32Lossy()`（允许舍入）或 `toFloat32Exact()`。
-- 数组不能构造、下标访问或遍历；`byte[]` 用 `HostBytes.utf8`/`utf8String`/`length`/`hex`。
+- Java 数组没有对应的构造、下标或遍历语法。用 `data.toJava()` 把 `Bytes` 复制成 `byte[]`，用 `@std/bytes` 做编码转换。
 - 泛型类写具体实参（`ArrayList[String]()`），泛型方法能推断就推断、不能就写（F.3）。
 - Java 形参默认非空；`Int?` 传给 `int` 槽要先收窄（`if x != null` 或 `or_else`）。
 

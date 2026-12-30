@@ -234,7 +234,7 @@ The rules (`sprig help conform`):
 
 ## F.5 Extending a Java class: `conform ... to J(fields) as parent`
 
-**Why.** Some Java frameworks require you to extend their class and override methods (a template method, say). Sprig classes have no inheritance, but `conform C to J(field, ...) as parent` makes the generated class `extends J`.
+Some Java frameworks ask you to extend one of their classes and override a method. With `conform C to J(field, ...) as parent`, the compiler generates `extends J` for `C`. Here `J` must be a Java class.
 
 <<< @/snippets/book_en/ch13_conform_class.spr
 
@@ -398,14 +398,14 @@ class Library:
 | `char` | `String` | a string literal of one UTF-16 unit |
 | boxed types (`Long`, `Integer`, ...) | nullable counterparts (`Int?`, `Int32?`, ...) | results are nullable by default |
 | reference results | `T?` | except `toString()` and non-null annotations |
-| arrays such as `byte[]` | opaque values | use the `HostBytes` helpers for `byte[]` |
+| arrays such as `byte[]` | opaque values | copy a `byte[]` with `Bytes.fromJava(array)` |
 | collections such as `List`/`Map` | no implicit conversion | copy explicitly with `@std/jvm` |
 
 A few easy-to-forget points:
 
 - an `Int` passed to an `int`/`Integer` formal narrows automatically with a runtime range check, and an exact `long` overload is still preferred; a literal that does not fit an `int` fails at check time (`SPR-JVM-MEMBER`);
 - a `Float` never becomes a `float` on its own: write `toFloat32Lossy()` (rounding allowed) or `toFloat32Exact()`;
-- arrays cannot be constructed, indexed or iterated; use `HostBytes.utf8`/`utf8String`/`length`/`hex` for `byte[]`;
+- Java arrays have no constructor, indexing or iteration syntax in Sprig. Copy `Bytes` to a Java `byte[]` with `data.toJava()`. Use `@std/bytes` for encoding and decoding.
 - a generic class takes concrete arguments (`ArrayList[String]()`); a generic method infers when it can and is written otherwise (F.3);
 - Java parameters are non-null by default; an `Int?` going to an `int` slot must be narrowed first (`if x != null` or `or_else`).
 

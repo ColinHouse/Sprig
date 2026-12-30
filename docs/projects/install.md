@@ -1,10 +1,11 @@
 # Sprig SDK install and upgrade
 
-The current published SDK is [v0.10.0-beta.1](https://github.com/ColinHouse/Sprig/releases/tag/v0.10.0-beta.1). It includes the 0.8 tutorial features and requires a separate JDK 21+; building from source is optional. The language version remains `0.8-dev`, independently of the SDK release version.
+The current published SDK is [v0.11.0-beta.1](https://github.com/ColinHouse/Sprig/releases/tag/v0.11.0-beta.1). It includes the 0.8 tutorial features and requires a separate JDK 21+; building from source is optional. The language version remains `0.8-dev`, independently of the SDK release version.
 
 The managed SDK installer supports Linux and macOS with JDK 21+ (`java` and
 `javac`), `curl`, `unzip`, and `shasum` or `sha256sum`. Windows remains an
-experimental preview. The installer does not require Maven.
+experimental preview. The installer does not require Maven. Git is needed to add a library
+from the public package index. The bundled examples use local library paths.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/ColinHouse/Sprig/main/scripts/install-sprig.sh | sh
@@ -159,9 +160,10 @@ output. `run --no-cache` bypasses the program cache for one run.
 The launcher can also share compiler classes between JVMs. The first `check`,
 `build`, `run` or `test` can create an AppCDS archive for that installation
 and compiler under `$XDG_CACHE_HOME/sprig/cli` (default `~/.cache/sprig/cli`)
-or `%LOCALAPPDATA%\sprig\cli`. If the archive is missing or unusable, the
-JVM starts normally. `SPRIG_JAVAC_CACHE=off` disables both the program cache
-and the launcher's shared archive.
+or `%LOCALAPPDATA%\sprig\cli`. AppCDS needs the JDK's base archive.
+Some JDKs ship without it. In that case, or if the shared archive is
+unusable, the JVM starts normally and the program cache still works.
+`SPRIG_JAVAC_CACHE=off` disables both caches.
 
 `sprig doctor --json` reports `runtimeClasses`: the shipped directory when
 it serves the running JDK, otherwise `null`.

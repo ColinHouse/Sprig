@@ -2,7 +2,21 @@
 
 Once you've done the [tutorial](/en/tutorial/), these fuller programs are a good next step. They all live in the repository's `examples/` directory, and each one's README explains how to run it, what it depends on and what its limits are.
 
-## Start with small local tools
+## Compare two test runs
+
+![Gateboard sample showing 17 passes and one failure](/gateboard.png)
+
+Open a terminal at the SDK root and run these commands. Open the URL the terminal prints. Choose **Failed**, then open the row to read the test output. The page identifies the sample data.
+
+```sh
+cd examples/gateboard
+../../bin/sprig resolve --offline
+../../bin/sprig run
+```
+
+If you have logs from `python3 scripts/test.py`, load today's output with **Open log** and an earlier run with **Compare**. Read the [Gateboard source](https://github.com/ColinHouse/Sprig/tree/v0.11.0-beta.1/examples/gateboard) or start with the smaller example in [Chapter 25](/en/tutorial/ch25-local-ui).
+
+## More local tools
 
 - [Task Tracker](https://github.com/ColinHouse/Sprig/tree/main/examples/task-tracker): a command-line task list that keeps its data in a local JSON file. It shows file I/O, a typed data model and reading JSON fields with `@std/json_codec`, with no network access.
 - [json_select](https://github.com/ColinHouse/Sprig/tree/main/examples/json_select): a command-line tool for picking fields out of JSON, split across several files, using the `sprig-cli` library for options.

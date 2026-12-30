@@ -9,8 +9,8 @@ If you can already program, you can skim Chapters 1–4, but read Chapter 3 (num
 | Python habit | How Sprig writes it |
 |---|---|
 | `print(a, b)` | `print` takes one value: `print(a)`; build the text first |
-| `1 / 2` gives `0.5` | `Int` `/` is rejected: `7.divTrunc(2)` or `7.toFloatExact() / 2.toFloatExact()` |
-| `//` floor division | `a.divTrunc(b)` |
+| `7 / 2` gives `3.5` | Write `7.0 / 2.0` for a fractional result. For two `Int` values call `toFloatExact()` on each before dividing. |
+| `-7 // 3` rounds down to `-3` | `(-7).divTrunc(3)` truncates toward zero and gives `-2`. Watch for this difference with negative numbers. |
 | `-7 % 3` gives `2` | `-7 % 3` gives `-1`: the sign of `%` follows the dividend (as in Java) |
 | `if x:` truthiness | the condition must be `Bool`: `if x != 0:`, `if text != "":` |
 | `len(s)`, `len(xs)` | `s.length()` (`String`), `xs.size()` (collections) |
@@ -50,7 +50,7 @@ Line by line:
 | JavaScript habit | How Sprig writes it |
 |---|---|
 | `const` / `let` | `let` binds once and `var` can be reassigned (the opposite of JS) |
-| `===` / `!==` | `==` / `!=`, which are strict already: there are no implicit conversions |
+| `===` / `!==` | Use `==` / `!=`. Comparing `7 == "7"` gives a type error. |
 | `undefined` | does not exist; the only absence is `null`, and only inside `T?` |
 | template strings `` `n = ${n}` `` | `"n = " + n` |
 | `array.length` | `xs.size()` |
@@ -61,8 +61,8 @@ Line by line:
 | `async`/`await`, Promises | virtual threads and tasks from `@std/concurrent` (Chapter 22) |
 | `function f(x) {}` | `func f(x: Int) -> Int:`, with a type on every parameter and the result |
 | `Math.floor(x)` | `Float.floor(x)`; also `sqrt`, `ceil` and `abs` |
-| `parseInt(s)` | `s.toIntOrNull()` (returns `null` when missing) or `s.toInt()` (throws on failure) |
-| `NaN === NaN` is `false` | test with `Float.isNaN(x)`; for approximate equality use `x.approxEqual(y, tolerance)` |
+| `parseInt(s)` | `s.toIntOrNull()` returns `null` if parsing fails. `s.toInt()` throws an error in that case. |
+| `NaN === NaN` is `false` | Test for NaN with `x.isNaN()`. For approximate equality use `x.approxEqual(y, tolerance)`. |
 | `for (const x of xs)` | `for x in xs:` |
 | every number is a double | `Int` is a 64-bit integer and `Float` is binary64; the two never mix implicitly |
 
@@ -96,10 +96,10 @@ Line by line:
 | integer `/` truncates | `/` is rejected: deliberate truncation is `a.divTrunc(b)` |
 | `int` is 32-bit, `long` is 64-bit | `Int` is 64-bit; write `Int32` for 32 bits |
 | `double`, `float` | `Float` (binary64), `Float32` |
-| `a.equals(b)` | `==` already compares by value (numbers, `Bool`, `String`, lists, maps, enums, variants) |
-| `==` on class objects compares references | the same: identity; equal fields do not make two objects equal |
+| `a.equals(b)` | Use `==` for value equality on numbers, `Bool`, `String`, `Bytes`, lists, maps, enums and variants |
+| `==` on objects compares references | Ordinary classes have identity. Write `conform Point to Data` for field equality on an immutable point |
 | interfaces | contract classes (methods without bodies) plus `conform` (Chapter 16) |
-| `extends` | no inheritance; use contracts, composition or variants |
+| `extends` | Use contracts, composition or a `variant` for Sprig types. To extend a Java class, see [Appendix F.5](/en/tutorial/appendix-f-advanced-java). |
 | generics `<T>` | a `generic T:` block (Chapter 16) |
 | checked exceptions | recoverable errors are `throws Error` or an error class you define; checked Java exceptions are checked too |
 | a Java method may return `null` | in Sprig that result is `T?`; you must check it before use |

@@ -46,7 +46,16 @@ age:18
 | `Box[String](value="x")` | 写明 `T = String` | `Box[String]` |
 | `Entry(key="age", value=18)` | `K = String, V = Int` | `Entry[String, Int]` |
 
-推断不出来的情况很常见：`[]`、`{}`、`null` 都"什么也不说"。
+空列表没有元素。试着告诉编译器，拿到的第一个数应该是 `Int?`。
+
+<<< @/snippets/book/ch16_expected.spr
+
+```text
+null
+null
+```
+
+第一次把类型写在变量上，第二次写在调用上。都能通过检查，也都拿不到元素。去掉两处类型信息会怎样？
 
 ### 故意写错：两个空列表说不出 `T` 是什么
 

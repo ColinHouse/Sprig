@@ -6,7 +6,7 @@
 
 - `@std/test` 的四件工具：`check`、`check_error`、`equal_*` 和 `finish`；
 - 一个测试就是普通程序，正常结束就算通过；
-- `sprig test` 一次运行 `tests/` 下的所有测试，`--filter` 只挑名字匹配的；
+- 用 `sprig test` 运行整个测试目录，用 `--filter` 按路径筛选，用 `--jobs` 并行运行独立的测试；
 - `tests/compile_fail/` 给"编译器应该拒绝这种写法"写测试；
 - 为什么测试导入做事的模块，永远不要导入 `main.spr`。
 
@@ -46,7 +46,7 @@ greeting: expected "Hi, Ada!", got "Hello, Ada!"
 sum: expected 4, got 3
 ```
 
-最后一行标出了第一个不同的字符。行和列都从 1 开始数。比较列表或映射时，`equal` 会给你下标或键，比如 `[1][0]` 或 `["title"]`。如果 `assert(price + tax == total)` 失败，你会看到 `price + tax` 和 `total` 各自的值。两边各算一次。
+第二行指出第一个不同的字符。两个问候语都以 `H` 开头，接下来一个是 `i`，另一个是 `e`。行和列都从 1 开始数。比较列表或映射时，`equal` 会给你下标或键，比如 `[1][0]` 或 `["title"]`。如果 `assert(price + tax == total)` 失败，你会看到 `price + tax` 和 `total` 各自的值。两边各算一次。
 
 消息的格式是 `说明: expected 期望值, got 实际值`。`equal_text` 会把两边都加上引号、把换行和制表符转义，所以行尾多了个空格、Windows 的 `\r\n` 和 Unix 的 `\n` 这类看不见的差别也能一眼认出来。`equal_int`、`equal_bool`、`equal_text` 和 `equal`（任何支持 `==` 的值，包括列表和映射）是一个系列，用法相同。
 
@@ -64,7 +64,7 @@ FAIL greeting: greeting: expected "Hi, Ada!", got "Hello, Ada!"
 0 passed, 1 failed
 ```
 
-这段输出来自一个测试文件，它的第一条检查通过，第二条把 `"Hello, Ada!"` 和 `"Hi, Ada!"` 比反了。读法：
+第一项检查通过了。第二项期望得到 `"Hi, Ada!"`，实际得到 `"Hello, Ada!"`。这里有两层统计。
 
 - `FAIL failing.spr`：这个测试文件没有通过；
 - `ok two plus two`：第一条检查通过；
@@ -77,29 +77,26 @@ FAIL greeting: greeting: expected "Hi, Ada!", got "Hello, Ada!"
 
 ## 19.2 项目里的测试：sprig test
 
-真实的测试放在项目的 `tests/` 目录里。布局和三个文件：
+在空目录里创建 `greeter` 项目。先写一个测试文件，后面再加两个。以下命令适用于 Bash 和 Zsh。
 
-```text
-greeter/
-├── sprig.toml
-├── src/
-│   ├── main.spr
-│   └── app.spr
-└── tests/
-    ├── app_test.spr
-    └── compile_fail/
-        └── not_int.spr
+```bash
+sprig init greeter
+cd greeter
+sprig resolve
+mkdir -p tests/compile_fail
 ```
 
-`app.spr` 是真正做事的模块，只有函数：
+先准备三个文件。
+
+新建 `src/app.spr`。这个模块只定义函数，供主程序和测试调用。
 
 <<< @/snippets/book/ch19_testing/src/app.spr
 
-`main.spr` 只处理参数，把工作交给 `app.run`：
+把 `src/main.spr` 换成下面的代码，读取参数后调用 `app.run`。
 
 <<< @/snippets/book/ch19_testing/src/main.spr
 
-`tests/app_test.spr` 导入 `app.spr`，直接调用它的函数：
+新建 `tests/app_test.spr`。它直接调用 `app.spr` 里的函数。在 `greeter` 目录执行 `sprig run tests/app_test.spr`，就能看到每一项检查的输出。
 
 <<< @/snippets/book/ch19_testing/tests/app_test.spr
 
@@ -110,19 +107,17 @@ ok needs a name
 2 passed, 0 failed
 ```
 
-中间那行 `usage: greet NAME` 不是测试框架打印的，是 `app.run([])` 自己打印的——传了空参数列表，它当然抱怨。测试文件用 `sprig run` 直接跑时，你能看到每项检查；交给 `sprig test` 时，它只报告整个文件通过与否：
+`usage: greet NAME` 是 `app.run([])` 收到空参数列表时打印的。现在运行 `sprig test`。它按文件统计，两个检查都在同一个文件里，所以下面只显示一项通过。
 
 ```text
 $ sprig test
 PASS app_test.spr
-PASS compile_fail/not_int.spr
-PASS tempdir.spr
 
-3 passed, 0 failed
+1 passed, 0 failed
 ```
 
-- `sprig test` 运行 `tests/` 下所有 `.spr` 文件（包括子目录）；每个文件在自己的 JVM 里跑；
-- `PASS 文件名` 表示这个文件正常结束；
+- `sprig test` 会找出 `tests/` 及其子目录下的 `.spr` 文件，默认逐个处理。
+- 每个普通测试在独立的 JVM 里运行，正常结束就算通过。`tests/compile_fail/` 里的程序只检查编译错误，见 19.4。
 - `sprig test --filter app` 只跑路径里包含 `app` 的文件：
 
 ```text
@@ -134,19 +129,21 @@ PASS app_test.spr
 
 如果各文件互不依赖，用 `sprig test --jobs 4` 可以同时跑最多四个文件。结果仍按路径排序。测试共用项目目录，如果都要写同一个文件，就保持默认的逐个运行方式。
 
+使用 v0.11.0-beta.1 的话，多个测试文件用到 Java 泛型时，先保留默认的 `sprig test`。并行检查偶尔会把 `@std/jvm.spr` 中正确的返回值报成 `SPR-TYPE-RETURN`。如果串行也报错，请核对报错位置和实际类型。
+
 `--filter` 匹配的是**文件名或路径**，不是检查名：`--filter greets` 不会因为检查名叫 `greets` 而跑任何文件。`sprig test --json` 输出机器可读的结果，给以后要用的工具；`sprig test` 和项目里的其他命令一样，需要一份最新的 `sprig.lock`（先 `sprig resolve`）。
 
 ### 每个测试文件的临时目录
 
-测试经常要写文件，又不该弄脏你的目录。`testing.temp_dir()` 返回 `sprig test` 为这个测试文件准备的临时目录，文件跑完就被删除。这里的一个测试先写文件再读回来：
+新建 `tests/tempdir.spr`。每个测试文件都可以通过 `testing.temp_dir()` 拿到自己的临时目录。下面的检查在里面写一个文件，读回来比较，测试结束后由 `sprig test` 清理。
 
 <<< @/snippets/book/ch19_testing/tests/tempdir.spr
 
-它出现在上面 `sprig test` 输出的第三行 `PASS tempdir.spr`。注意 `temp_dir()` 只在 `sprig test` 里能用：直接 `sprig run` 这个文件会因为拿不到测试环境而报错。
+运行 `sprig test --filter tempdir`，你会看到 `PASS tempdir.spr`。单独用 `sprig run` 运行它会失败，因为没有测试运行器提供的临时目录。
 
 ## 19.3 故意写错：测试导入 main.spr
 
-一个测试文件如果这样开头：
+试着在 `tests/wrong_way.spr` 里只写一行。
 
 ```sprig
 import "../src/main.spr" as main
@@ -165,7 +162,7 @@ usage: greet NAME
 
 读法：`main.spr` 拿到空的参数列表，打印 `usage: greet NAME`，返回 2；`process.exit(2)` 直接把进程结束掉。测试文件里写的检查一项都没跑（连 `ok never runs` 都没有），`sprig test` 只看到进程以状态 2 退出，算这个文件失败。如果程序恰好以 0 退出，`sprig test` 甚至可能显示通过——检查其实从未运行。
 
-规矩很简单：`main.spr` 只留着参数处理那几行，真正的工作放进另一个模块（这里是 `app.spr`），`main.spr` 和测试都导入它。
+把 `tests/wrong_way.spr` 移出 `tests/`，再继续下一节。保留现在的分工，`main.spr` 处理参数，`app.spr` 定义函数，测试和入口都导入 `app.spr`。
 
 ## 19.4 给"应该编译不过"写测试
 
@@ -185,7 +182,16 @@ SPR-TYPE-NULL [TYPE] main.spr:2:14: null is not assignable to Int (initializer);
 codes = ["SPR-TYPE-NULL"]
 ```
 
-`expect.toml` 不需要写全整段报错，只要错误码。检查时编译器真的编译这个文件，看它是否按预期失败、错误码是否对得上。这个文件在项目测试里就是刚才 `sprig test` 输出第二行的 `PASS compile_fail/not_int.spr`：它"通过"的含义是"确实编译失败了，而且失败得和期望一致"。
+在 `.expect.toml` 里写预期的错误码就够了。现在再跑一次 `sprig test`。第二个文件通过，说明编译器按预期拒绝了那段代码。你也可以试试 `sprig test --jobs 4`，这三个文件彼此独立。
+
+```text
+$ sprig test
+PASS app_test.spr
+PASS compile_fail/not_int.spr
+PASS tempdir.spr
+
+3 passed, 0 failed
+```
 
 如果哪天有人放松了编译器，这行检查会变成 `FAIL`——这就是这类测试的价值。
 

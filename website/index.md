@@ -47,6 +47,8 @@ SPR-MATCH-NONEXHAUSTIVE [FLOW] main.spr:9:12: Missing case: Shape.Triangle
 
 ## 能用来做什么
 
+**给命令行工具加一个本地界面。** [Gateboard](/guide/web-sqlite) 能读两次测试的日志，找出变慢的检查，点开失败项就能看原始输出。装好 SDK，用自带的样例数据就能试。想自己写一个，从[做一个计数器](/tutorial/ch25-local-ui)开始。
+
 - 命令行小工具和自动化脚本
 - 处理 JSON 和文本数据
 - 小型 Web 服务和 SQLite 应用（见[示例](/examples)）
@@ -55,7 +57,7 @@ SPR-MATCH-NONEXHAUSTIVE [FLOW] main.spr:9:12: Missing case: Shape.Triangle
 
 ## 现在能用吗？
 
-Sprig 还在早期。当前发布的版本是实验性的 [v0.10.0-beta.1](https://github.com/ColinHouse/Sprig/releases/tag/v0.10.0-beta.1)，需要 JDK 21+；上面列出的功能和教程使用的语法已包含在这个 SDK 里。它没有 Sprig 类继承，泛型没有协变和逆变，也不建议用在生产环境。网站随 `main` 分支维护，后续改动以[发布状态](/project/release-status)和你安装的编译器输出为准。完整限制见[已知限制](/en/reference/language/known-limitations)（英文）。
+先装 JDK 21 或更新的版本，再装 [v0.11.0-beta.1](https://github.com/ColinHouse/Sprig/releases/tag/v0.11.0-beta.1)。这是实验版，适合试做小工具。开始一个长期项目之前，先看[升级说明](/project/release-status)和[已知限制](/en/reference/language/known-limitations)（英文）。
 
 ## 五分钟跑起来
 
@@ -68,7 +70,7 @@ sprig resolve
 sprig run
 ```
 
-看到 `Hello, Sprig!` 就可以开始[入门教程](/tutorial/)了：它是一本按章节编排的书，从第一个程序到一个完整的记账小工具。
+看到 `Hello, Sprig!` 就可以开始[入门教程](/tutorial/)了。最后两章会带你做一个记账工具和一个浏览器里的计数器。
 
 ## 参与进来
 

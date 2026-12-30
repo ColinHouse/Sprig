@@ -40,6 +40,7 @@ class ReleaseHandler(BaseHTTPRequestHandler):
 def sdk_zip(tag, printed_version=None):
     printed_version = printed_version or tag
     data = f'''#!/bin/sh
+if [ -n "$JAVA_TOOL_OPTIONS" ]; then echo "JVM startup notice" >&2; fi
 if [ "$1" = version ]; then echo "{printed_version}"; exit 0; fi
 echo "fake sdk"
 '''.encode()
@@ -114,6 +115,12 @@ def main():
             assert subprocess.run([str(launcher), "version"], env=env, text=True, capture_output=True).stdout.strip() == "v1.2.3"
             run("--version", "v1.2.3")
 
+            # The JDK emits an extra line on stderr before the version.
+            # Exercise both real version probes and the SDK's own launcher.
+            noisy = {"JAVA_TOOL_OPTIONS": "-Dsprig.install.note=1.2.3"}
+            run("--version", "v1.2.3", extra_env=noisy)
+            assert current.resolve() == (sdk_root / "versions/v1.2.3").resolve()
+
             no_jdk = subprocess.run(["/bin/sh", str(INSTALLER), "--version", "v1.2.3"],
                                     env={**env, "HOME": str(work / "no-jdk"), "PATH": str(work)},
                                     text=True, capture_output=True, timeout=5)
@@ -141,6 +148,8 @@ def main():
             publish("v2.0.0", actual_tag="wrong-version")
             failed_smoke = run("--version", "v2.0.0", expect=1)
             assert "smoke test" in failed_smoke.stderr.lower()
+            noisy_failure = run("--version", "v2.0.0", expect=1, extra_env=noisy)
+            assert "smoke test" in noisy_failure.stderr.lower()
             assert current.resolve() == (sdk_root / "versions/v1.2.3").resolve()
 
             unsafe_tag = "v2.1.0"

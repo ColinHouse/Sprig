@@ -22,7 +22,7 @@ Hello, Ada
 
 ## E.2 async/await and Promises
 
-There is no `async`, no `await` and no `Promise`, and there are no "colored functions": a function is either ordinary or does not exist.
+Pass the work to `concurrent.spawn` and call `task.await()` to get its result. Here `await` is a method name. You can call it from an ordinary function.
 
 The replacement is `@std/concurrent` in the standard library: `spawn` runs an ordinary function on a JDK virtual thread, and `scope` waits for every task to finish. Blocking Java calls (HTTP, JDBC, sockets) go into a task as they are, with no rewrite.
 
@@ -151,7 +151,7 @@ What to write instead: **named methods**. `a.plus(b)` is longer than `a + b`, bu
 
 ## E.10 Arrays, varargs and Java functional interfaces
 
-- **Sprig source has no arrays.** Day to day, use `List[T]`; when a Java API needs an array, a Java array crosses as an opaque value (`byte[]` has the `HostBytes` helpers), or use the adapters in `@std/jvm`. Appendix F has the details.
+- **Sprig has no array syntax.** Use `List[T]` for a sequence or `Bytes` for binary data. Copy a Java `byte[]` with `Bytes.fromJava(array)` and get a fresh array with `data.toJava()`. You can pass other arrays on to a compatible Java method. See [Chapter 21](/en/tutorial/ch21-java).
 - **Sprig cannot declare varargs** (`func f(xs: Int...)` does not exist), but it can call Java varargs: the trailing arguments are packed into an array, and you may also pass an array explicitly.
 - **Java functional interfaces take at most eight parameters.** Beyond eight parameters, or with type-variable varargs (`T...`), you need a named wrapper or a different Java API.
 
@@ -161,13 +161,16 @@ Generics are **invariant**: `Box[Cat]` is not `Box[Animal]`, even when a `Cat` c
 
 What to write instead: decide which type argument is right, and when you need a conversion, write an explicit conversion function (Chapter 16).
 
-## E.12 Inference from the expected type
+## E.12 Inferring types from later uses
 
-Type parameters are inferred only from **the arguments of the call**, never from "what you want it to be" (the assignment target, the return type, the field type).
+<<< @/snippets/book/ch16_expected.spr
 
-- `let box = Box(value=41)` works: `41` says that `T` is `Int`.
-- `let xs: List[Int] = []` must write the type: an empty `[]` says nothing.
-- `identity(1)` infers from the argument; when that is not enough, write it out: `identity[Int](value=1)`.
+```text
+null
+null
+```
+
+An empty list has no element to look at. The first call gets `Int` from the annotation `Int?`. The second spells out `[Int]`. Without either clue, `let first = lists.first([])` fails. Writing `print(first)` on the next line cannot supply a type to an earlier call. See [Chapter 16](/en/tutorial/ch16-generics-contracts).
 
 ## E.13 A central registry
 

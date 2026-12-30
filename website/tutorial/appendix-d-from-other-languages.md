@@ -9,8 +9,8 @@
 | Python 的习惯 | Sprig 的写法 |
 |---|---|
 | `print(a, b)` | `print` 只收一个值：`print(a)`；先拼好再打印 |
-| `1 / 2` 得 `0.5` | `Int` 的 `/` 被拒绝：`7.divTrunc(2)` 或 `7.toFloatExact() / 2.toFloatExact()` |
-| `//` 整除 | `a.divTrunc(b)` |
+| `7 / 2` 得 `3.5` | 需要小数时写 `7.0 / 2.0`。两个 `Int` 先分别调用 `toFloatExact()` 再相除 |
+| `-7 // 3` 向下取整得 `-3` | `(-7).divTrunc(3)` 向零截断得 `-2`。处理负数时留意这个差别 |
 | `-7 % 3` 得 `2` | `-7 % 3` 得 `-1`：`%` 的符号跟着被除数（和 Java 一样） |
 | `if x:` 真值判断 | 条件必须是 `Bool`：`if x != 0:`、`if text != "":` |
 | `len(s)`、`len(xs)` | `s.length()`（`String`）、`xs.size()`（集合） |
@@ -50,7 +50,7 @@ found nut
 | JavaScript 的习惯 | Sprig 的写法 |
 |---|---|
 | `const` / `let` | `let` 只绑定一次、`var` 可重新赋值（注意和 JS 正好相反） |
-| `===` / `!==` | `==` / `!=`，本来就是严格比较，没有隐式转换 |
+| `===` / `!==` | 用 `==` / `!=`。例如，比较 `7 == "7"` 会报类型错误 |
 | `undefined` | 不存在；缺失只有 `null`，而且只在 `T?` 里合法 |
 | 模板字符串 `` `n = ${n}` `` | `"n = " + n` |
 | `array.length` | `xs.size()` |
@@ -61,8 +61,8 @@ found nut
 | `async`/`await`、Promise | `@std/concurrent` 的虚拟线程与任务（第 22 章） |
 | `function f(x) {}` | `func f(x: Int) -> Int:`，参数和返回值都要写明类型 |
 | `Math.floor(x)` | `Float.floor(x)`；还有 `sqrt`、`ceil`、`abs` |
-| `parseInt(s)` | `s.toIntOrNull()`（缺失返回 `null`）或 `s.toInt()`（失败抛错） |
-| `NaN === NaN` 是 `false` | 用 `Float.isNaN(x)` 判断；近似相等用 `x.approxEqual(y, 误差)` |
+| `parseInt(s)` | 用 `s.toIntOrNull()`，解析失败返回 `null`。用 `s.toInt()` 会在解析失败时抛错 |
+| `NaN === NaN` 是 `false` | 判断 `x` 是否为 NaN 用 `x.isNaN()`。近似相等用 `x.approxEqual(y, 误差)` |
 | `for (const x of xs)` | `for x in xs:` |
 | 数字都是 double | `Int` 是 64 位整数、`Float` 是 binary64，两者不隐式混用 |
 
@@ -96,10 +96,10 @@ true
 | 整数 `/` 截断 | 拒绝 `/`：有意截断写 `a.divTrunc(b)` |
 | `int` 是 32 位、`long` 是 64 位 | `Int` 是 64 位；要 32 位写 `Int32` |
 | `double`、`float` | `Float`（binary64）、`Float32` |
-| `a.equals(b)` | `==` 就是按值比较（数字、`Bool`、`String`、列表、map、enum、variant） |
-| 类对象 `==` 比引用 | 一样是按同一性比较；字段相同不代表相等 |
+| `a.equals(b)` | 数字、`Bool`、`String`、`Bytes`、列表、映射、枚举和变体都用 `==` 比内容 |
+| 类对象用 `==` 比引用 | 普通类默认比身份。给一组不可变字段加上 `conform Point to Data` 就能按字段比较 |
 | 接口 | 契约类（方法没有函数体）+ `conform`（第 16 章） |
-| `extends` | 没有继承；用契约、组合或 variant |
+| `extends` | Sprig 类之间用契约、组合或 `variant`。继承 Java 类见[附录 F.5](/tutorial/appendix-f-advanced-java) |
 | 泛型 `<T>` | `generic T:` 块（第 16 章） |
 | 受检异常 | 可恢复错误是 `throws Error` 或自己定义的错误类；Java 受检异常也会被检查 |
 | Java 方法返回的对象可能为 `null` | Sprig 里这类结果默认是 `T?`，用前必须检查 |

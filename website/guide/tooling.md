@@ -2,7 +2,7 @@
 
 Sprig 只有一个命令行程序 `sprig`，所有功能都是它的子命令。它没有常驻后台的进程，连语言服务器也是一个子命令 `sprig lsp`，由编辑器自己启动。VS Code 里的支持见 [VS Code 插件](/guide/editor)。
 
-这页按 `main` 分支维护。当前发布的 v0.10.0-beta.1 包含这里列出的命令，包括 `sprig build --bundle`、`sprig search`、`sprig publish` 和 `run --no-cache`。安装版本的具体能力以 `sprig capabilities --json` 为准。
+本页使用 v0.11.0-beta.1。运行 `sprig version` 核对版本，用 `sprig capabilities --json` 查看你安装的 SDK 支持哪些功能。
 
 ## 命令一览
 
@@ -12,7 +12,7 @@ Sprig 只有一个命令行程序 `sprig`，所有功能都是它的子命令。
 |---|---|
 | `sprig check [文件]` | 只检查、不运行，一次列出所有错误 |
 | `sprig run [文件] [-- 参数]` | 检查、编译并运行，`--` 后面的内容会传给程序 |
-| `sprig test [路径]` | 运行项目测试，可以用 `--filter` 按名字筛选 |
+| `sprig test [路径]` | 用 `--filter` 筛选测试。文件互相独立时，试试 `--jobs 4` 并行跑四个文件 |
 | `sprig build [文件]` | 生成 Java 源码和 class 文件 |
 | `sprig build --bundle [--archive]` | 打出一个自带 Java 运行时的目录，没装 JDK 的机器也能运行，见下面 |
 | `sprig fmt <文件或目录>` | 格式化代码，加 `--check` 只检查、不修改 |
@@ -45,6 +45,8 @@ Sprig 只有一个命令行程序 `sprig`，所有功能都是它的子命令。
 
 | 命令 | 作用 |
 |---|---|
+| `sprig from-json a.json b.json --name Parcel --out src/parcel.spr` | 用 JSON 样本生成类和读写函数，见[第 20 章](/tutorial/ch20-stdlib) |
+| `sprig codec src/price.spr --out src/price_json.spr` | 为现有的类生成 JSON 读写函数 |
 | `sprig wrap <Java 类> --out <文件>` | 为 Java 类生成 Sprig 包装代码，见 [JVM 互操作](/guide/jvm-interop) |
 | `sprig upgrade` | 升级 SDK；加 `--check` 只看有没有新版本 |
 | `sprig lsp` | 给编辑器用的语言服务器，见[语言服务器](#语言服务器) |
@@ -56,7 +58,9 @@ Sprig 只有一个命令行程序 `sprig`，所有功能都是它的子命令。
 
 - **`check --syntax-only`**：`check` 本来就不生成代码；加上这个选项更快，只检查词法、缩进和语法。
 - **`run --keep`**：保留生成的 Java 文件，方便查看。
-- **`run --no-cache`**：即使同一个程序之前跑过，也重新调用 javac。默认情况下 `run` 和 `test` 会把每个程序编译出的 class 文件留在 `~/.sprig/cache/javac` 下（保留最近的 64 个），键由生成的 Java、编译器和 Java 版本、运行时和 classpath 决定（`--classpath` 指向目录时按里面的每个文件算，所以你重新编译其中的类会被发现），所以再次运行没改过的程序会跳过 javac。真要调用 javac 时，它也只编译你的程序：运行时已经随 SDK 编译好，直接复制到你的 class 文件旁边。如果你用的 JDK 和构建 SDK 的不是同一个版本，第一次运行会把运行时编译一次，放进 `~/.sprig/cache/runtime`。设置 `SPRIG_JAVAC_CACHE=off` 关闭程序的缓存，设成一个目录路径则换个位置。在 `main` 上，程序没变时，`run` 还可以跳过解析和类型检查。Sprig 会核对源码、导入文件和 classpath 中的文件内容，以及项目配置、锁文件、编译器和运行时。每次执行仍会启动新的 JVM。`SPRIG_JAVAC_CACHE=off` 也会关闭启动器的 AppCDS 缓存。
+- **`test --jobs 4`** 同时跑最多 4 个文件，结果按路径排列。测试共享项目目录。临时文件用 `testing.temp_dir()` 隔开。如果几项测试会同时写同一个数据库，或者绑定同一个端口，保留默认的串行执行。 v0.11.0-beta.1 并行检查 Java 泛型时可能误报返回类型错误。多个文件使用 `@std/jvm.spr` 时建议运行 `sprig test`，暂时省略 `--jobs`。
+- **`run --no-cache`** 强制重新编译。正常运行时，Sprig 比对源码、导入、项目和锁文件、类路径、编译器和运行时。内容没变，就能跳过解析、类型检查和 javac，程序仍在新的 JVM 里运行。类路径里的目录按文件检查，重新编译 Java 类也会使缓存失效。
+- **`SPRIG_JAVAC_CACHE`** 可以设为缓存目录，默认 `~/.sprig/cache/javac`，保留最近 64 个程序。设为 `off` 会关闭程序缓存和启动器的 AppCDS 归档。换用其他版本的 JDK 时，首次运行会把运行时编译到 `~/.sprig/cache/runtime`。首次执行 `check`、`build`、`run` 或 `test` 时，启动器可能会创建共享类归档。如果 JDK 缺少基础归档，Sprig 仍能正常启动，程序缓存也照常工作。测速时，单独记录第一次的耗时，再分别测原样重跑和改一行后重跑。
 - **`run --stacktrace`**：程序运行时出了没被捕获的错误，Sprig 会报 `SPR-RUNTIME-ERROR` 或 `SPR-RUNTIME-EXCEPTION`，并指出是源码的哪一行；错误出在 `@std` 的函数里时，指的是你调用它的那一行。需要完整的 JVM 堆栈时，加上这个选项。
 - **`build -d <目录>`**：`build` 默认输出到 `sprig-build/`，`-d` 可以换个目录。检查没通过时不会生成 class 文件。
 - **`build --emit-java-only`**：只做静态检查和生成 Java，不调用 javac。项目的类生成在 `sprig.user.<项目名>` 这个包里（项目名里 Java 包名不能用的字符换成 `_`），项目之外的单个文件生成在 `sprig.user` 里。加 `--json` 时，结果里会有 `javaSources`、`mainClass`、`generatedPackage`、`runtimePackage` 和 `javacInvoked: false`。
@@ -76,7 +80,7 @@ Sprig 只有一个命令行程序 `sprig`，所有功能都是它的子命令。
 ```json
 {
   "schemaVersion": 1,
-  "toolVersion": "sprig-compiler 0.10.0-beta.1",
+  "toolVersion": "sprig-compiler 0.11.0-beta.1",
   "command": "run",
   "exitCode": 0,
   "programOutput": "Hello, Ada!\n",
@@ -102,7 +106,7 @@ SPR-MATCH-NONEXHAUSTIVE [FLOW] main.spr:6:12: Missing case: Shape.Square
 ```json
 {
   "schemaVersion": 1,
-  "toolVersion": "sprig-compiler 0.10.0-beta.1",
+  "toolVersion": "sprig-compiler 0.11.0-beta.1",
   "command": "check",
   "exitCode": 1,
   "environment": {"classpath": []},
@@ -154,9 +158,9 @@ SPR-MATCH-NONEXHAUSTIVE [FLOW] main.spr:6:12: Missing case: Shape.Square
 
 `sprig lsp` 通过标准输入输出说 Language Server Protocol（LSP），Neovim、Helix 这类编辑器可以直接用它，[VS Code 插件](/guide/editor)也会自动启动它。它是 v0.6.0-beta.1 新加的。
 
-它提供边写边报错、悬停提示、跳转到定义、查找引用、大纲、补全、格式化、局部变量和参数的重命名，以及快速修复：错误的改法是一处机械改写时，在编辑器里点一下就能改好。这些都来自和 `sprig check` 同一个编译器，所以编辑器里看到的和命令行永远一致。大多数语义查询需要能解析的源码；参数提示能处理暂时缺少右括号的调用。快速修复、参数提示和语义着色已包含在 v0.8.0-beta.1 中；未完成的调用可以获得参数提示，但其他语法错误仍可能让语义功能失效。
+输入 `Point(` 后请求补全，编辑器会列出还没填的构造字段。对缺分支的 `match` 语句，快速修复能补上分支。每个分支先放一个会失败的断言，运行时走到那里，你就知道哪一段还没写。
 
-用 `main` 编译的版本时，输入 `Point(` 就能补全还没写的字段名。快速修复能补齐 `match` 缺少的分支，先填入会失败的断言，提醒你写完每个分支。你也可以在项目内跨文件重命名声明，或一键移除没用到的导入。写到一半有语法错误时，还能利用上一次检查的结果在没改过的行之间跳转。
+在项目里给字段改名时，F2 会同时更新声明、构造参数和引用。移除未使用的导入前，语言服务器会检查初始化有没有副作用。语句还没写完时，参数提示仍能工作，部分跳转也能用上一次检查的结果。
 
 编辑器怎么配置、每项功能的细节，见[语言服务器参考（英文）](/en/reference/tooling/lsp)。
 

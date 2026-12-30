@@ -36,13 +36,16 @@ done
 if ! command -v java >/dev/null 2>&1 || ! command -v javac >/dev/null 2>&1; then
     fail 'JDK 21 or newer is required (both java and javac must be on PATH). Install a JDK, then retry.'
 fi
-javac_version=$(javac -version 2>&1 | sed -E 's/^javac[[:space:]]+//')
-javac_major=${javac_version%%.*}
-case "$javac_major" in *[!0-9]*|'') fail "cannot determine javac version: $javac_version" ;; esac
+# JVM startup notices (including JAVA_TOOL_OPTIONS) can precede version
+# output. Match the JDK's own lines, even when it writes them to stderr.
+javac_major=$(javac -version 2>&1 | sed -nE 's/^javac[[:space:]]+([0-9]+)([.+ -].*)?$/\1/p')
+case "$javac_major" in *[!0-9]*|'') fail 'cannot determine javac version' ;; esac
 if [ "$javac_major" -lt 21 ]; then
-    fail "JDK 21 or newer is required; javac reports $javac_version"
+    fail "JDK 21 or newer is required; javac reports $javac_major"
 fi
-java_version=$(java -version 2>&1 | sed -nE '1s/.*version "([0-9]+)(\.[0-9]+)?.*/\1/p; 1s/^openjdk ([0-9]+).*/\1/p')
+java_version=$(java -version 2>&1 | sed -nE '
+    s/^(java|openjdk) version "([0-9]+)([.+-][^"]*)?".*/\2/p
+    s/^openjdk ([0-9]+)([.+ -].*)?$/\1/p')
 case "$java_version" in *[!0-9]*|'') fail 'cannot determine java runtime version' ;; esac
 if [ "$java_version" -lt 21 ]; then
     fail "JDK 21 or newer is required; java reports version $java_version"
@@ -151,7 +154,7 @@ extracted_links=$(find "$work/extracted" -type l -print) || fail 'cannot inspect
 [ -z "$extracted_links" ] || fail 'extracted SDK contains a symbolic link'
 candidate=$work/extracted/sprig-$tag-jdk
 [ -x "$candidate/bin/sprig" ] || fail 'release archive does not contain bin/sprig'
-reported=$("$candidate/bin/sprig" version 2>&1) || fail "new SDK smoke test failed: $reported"
+reported=$("$candidate/bin/sprig" version) || fail "new SDK smoke test failed"
 reported=$(printf '%s\n' "$reported" | awk 'NR == 1 { print $NF }')
 case "$reported" in v*) ;; *) reported=v$reported ;; esac
 [ "$reported" = "$tag" ] || fail "new SDK smoke test reported '$reported', expected '$tag'"

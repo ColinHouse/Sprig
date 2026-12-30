@@ -6,7 +6,7 @@ In this chapter you will learn:
 
 - the four tools of `@std/test`: `check`, `check_error`, `equal_*` and `finish`;
 - a test is an ordinary program; finishing normally counts as a pass;
-- `sprig test` runs every test under `tests/` at once, and `--filter` picks the matching ones;
+- how to run the suite with `sprig test`, select files by path with `--filter` and run independent tests in parallel with `--jobs`;
 - `tests/compile_fail/` tests that "the compiler must reject this";
 - why a test imports the module that does the work and never `main.spr`.
 
@@ -46,7 +46,7 @@ greeting: expected "Hi, Ada!", got "Hello, Ada!"
 sum: expected 4, got 3
 ```
 
-The last line points to the first differing character. Lines and columns start at one. For a list or map, `equal` shows an index or key such as `[1][0]` or `["title"]`. When `assert(price + tax == total)` fails, you see both `price + tax` and `total` with their values. Each side runs once.
+The second line shows the first difference. Both greetings start with `H`. The next characters are `i` and `e`. Lines and columns start at one. For a list or map, `equal` shows an index or key such as `[1][0]` or `["title"]`. When `assert(price + tax == total)` fails, you see both `price + tax` and `total` with their values. Each side runs once.
 
 The message format is `what: expected EXPECTED, got ACTUAL`. `equal_text` quotes both sides and escapes newlines and tabs, so invisible differences such as a trailing space or a Windows `\r\n` versus a Unix `\n` are immediately visible. `equal_int`, `equal_bool`, `equal_text` and `equal` (any value that supports `==`, lists and maps included) are one family with the same shape.
 
@@ -64,7 +64,7 @@ FAIL greeting: greeting: expected "Hi, Ada!", got "Hello, Ada!"
 0 passed, 1 failed
 ```
 
-That output came from a test file whose first check passed and whose second compared `"Hello, Ada!"` with `"Hi, Ada!"` the wrong way round. Reading it:
+The first check passed. The second expected `"Hi, Ada!"` and got `"Hello, Ada!"`. The output includes two sets of counts.
 
 - `FAIL failing.spr`: this test file did not pass;
 - `ok two plus two`: the first check passed;
@@ -77,29 +77,26 @@ A failing `check` does not stop the later checks — both checks ran. That is th
 
 ## 19.2 Tests in a project: sprig test
 
-Real tests live in a project's `tests/` directory. The layout and three files:
+In an empty directory, create a project named `greeter`. Start with one test file and add two more later. The following commands work in Bash and Zsh.
 
-```text
-greeter/
-├── sprig.toml
-├── src/
-│   ├── main.spr
-│   └── app.spr
-└── tests/
-    ├── app_test.spr
-    └── compile_fail/
-        └── not_int.spr
+```bash
+sprig init greeter
+cd greeter
+sprig resolve
+mkdir -p tests/compile_fail
 ```
 
-`app.spr` is the module that does the work, and it has only functions:
+Start with these three files.
+
+Create `src/app.spr`. This module defines the functions that the program and the tests call.
 
 <<< @/snippets/book_en/ch19_testing/src/app.spr
 
-`main.spr` only handles arguments and hands the work to `app.run`:
+Replace `src/main.spr` with the following code to read the arguments and call `app.run`.
 
 <<< @/snippets/book_en/ch19_testing/src/main.spr
 
-`tests/app_test.spr` imports `app.spr` and calls its functions directly:
+Create `tests/app_test.spr`. It calls the functions in `app.spr` directly. Run `sprig run tests/app_test.spr` from `greeter` to see the output of each check.
 
 <<< @/snippets/book_en/ch19_testing/tests/app_test.spr
 
@@ -110,19 +107,17 @@ ok needs a name
 2 passed, 0 failed
 ```
 
-The middle line, `usage: greet NAME`, is not printed by the test framework; `app.run([])` prints it itself, complaining about the empty argument list. Run a test file directly with `sprig run` and you see each check; hand it to `sprig test` and it reports only whether the whole file passed:
+The line `usage: greet NAME` comes from calling `app.run([])` with no arguments. Now run `sprig test`. It counts files. Both checks live in one file, so you see one pass.
 
 ```text
 $ sprig test
 PASS app_test.spr
-PASS compile_fail/not_int.spr
-PASS tempdir.spr
 
-3 passed, 0 failed
+1 passed, 0 failed
 ```
 
-- `sprig test` runs every `.spr` file under `tests/`, subdirectories included, each in its own JVM;
-- `PASS file` means the file finished normally;
+- `sprig test` finds `.spr` files under `tests/`, including subdirectories. By default, it handles one file at a time.
+- Each ordinary test runs in its own JVM and passes when it exits successfully. For files in `tests/compile_fail/`, Sprig checks for the expected compiler errors. See section 19.4.
 - `sprig test --filter app` runs only the files whose path contains `app`:
 
 ```text
@@ -134,19 +129,21 @@ PASS app_test.spr
 
 For independent tests, use `sprig test --jobs 4` to run up to four files at once. Results stay in path order. Tests share the project directory, so keep the default of one file at a time if they write to the same file.
 
+If several test files use Java generics on v0.11.0-beta.1, use the default `sprig test`. Parallel checking can report `SPR-TYPE-RETURN` inside `@std/jvm.spr` for a valid return value. If the serial run reports a mismatch too, check the source location and the types.
+
 `--filter` matches the **file name or path**, not check names: `--filter greets` runs nothing just because a check is called `greets`. `sprig test --json` gives a machine-readable result for tools; like the project's other commands, `sprig test` needs a current `sprig.lock` (run `sprig resolve` first).
 
 ### A temporary directory per test file
 
-Tests often write files, and they should not dirty your working directory. `testing.temp_dir()` returns the directory `sprig test` prepared for this test file; it is deleted when the file finishes. This test writes a file and reads it back:
+Create `tests/tempdir.spr`. Each test file gets a separate directory from `testing.temp_dir()`. This test writes a file there and reads it back. The runner cleans up afterward.
 
 <<< @/snippets/book_en/ch19_testing/tests/tempdir.spr
 
-It is the third `PASS tempdir.spr` line in the `sprig test` output above. Note that `temp_dir()` works only inside `sprig test`: running the file with plain `sprig run` fails because there is no test environment.
+Run `sprig test --filter tempdir` to see `PASS tempdir.spr`. Running this file directly with `sprig run` fails because it needs the directory supplied by the test runner.
 
 ## 19.3 Deliberate mistake: a test imports main.spr
 
-What happens when a test file starts like this?
+Try putting this single line in `tests/wrong_way.spr`.
 
 ```sprig
 import "../src/main.spr" as main
@@ -165,7 +162,7 @@ usage: greet NAME
 
 Reading it: `main.spr` gets an empty argument list, prints `usage: greet NAME` and returns 2; `process.exit(2)` ends the process on the spot. None of the checks in the test file ran (there is not even an `ok never runs` line), and `sprig test` only sees a process that exited with status 2, so the file fails. If the program happened to exit 0, `sprig test` might even report a pass — while the checks never ran.
 
-The rule is simple: keep `main.spr` down to argument handling, put the real work in another module (`app.spr` here), and have both `main.spr` and the tests import it.
+Move `tests/wrong_way.spr` out of `tests/` before you continue. Keep argument handling in `main.spr` and the functions in `app.spr`. Both the tests and the entry point can import `app.spr`.
 
 ## 19.4 Testing what must not compile
 
@@ -185,7 +182,16 @@ SPR-TYPE-NULL [TYPE] main.spr:2:14: null is not assignable to Int (initializer);
 codes = ["SPR-TYPE-NULL"]
 ```
 
-The `expect.toml` does not restate the whole message, only the code. The checker really compiles the file and looks for the expected failure and code. This file is the `PASS compile_fail/not_int.spr` line in the `sprig test` output above: it "passes" meaning "it really did fail to compile, in exactly the expected way".
+Only the expected code goes in the `.expect.toml` file. Run `sprig test` again. The second file passes because the compiler rejected the example with that code. You can also try `sprig test --jobs 4` since these three files are independent.
+
+```text
+$ sprig test
+PASS app_test.spr
+PASS compile_fail/not_int.spr
+PASS tempdir.spr
+
+3 passed, 0 failed
+```
 
 If someone ever loosens the compiler, that line turns into `FAIL` — that is what this kind of test is for.
 

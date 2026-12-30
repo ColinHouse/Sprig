@@ -50,6 +50,11 @@ must be a positive integer. Text and JSON results stay in path order. Files
 share the project directory, so use `testing.temp_dir()` for scratch files
 and keep the default if tests depend on a shared database or a fixed port.
 
+With the v0.11.0-beta.1 SDK, run files that use Java generics serially. For
+example, checking several tests that import `@std/jvm.spr` concurrently can
+report a spurious `SPR-TYPE-RETURN` on a Java collection. See [the fix on
+main](https://github.com/ColinHouse/Sprig/pull/312).
+
 `@std/test.spr` provides the test-specific helpers:
 
 ```sprig

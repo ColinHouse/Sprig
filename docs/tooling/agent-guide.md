@@ -80,7 +80,10 @@ are stable ids (`varargs-expansion`, `wildcard-bounds`,
 `raw-generic-boundary`, `explicit-type-arguments-required`,
 `generic-wrapper-unsupported`, ...) and
 `adaptation` names an explicit helper when one exists (`byte-array` via
-`sprig.runtime.jvm.HostBytes`, `collection-adapter` via `@std/jvm.spr`). Java
+`sprig.runtime.jvm.HostBytes`, `collection-adapter` via `@std/jvm.spr`).
+For binary data in Sprig, prefer `Bytes`. After checking a Java `byte[]`
+result for null, call `Bytes.fromJava(array)` to take a snapshot. Pass
+`data.toJava()` to Java when it needs its own array. Java
 arrays cross as opaque values with their exact JVM class; concrete generic
 arguments require explicit `Type[Arg]` application. Raw generic values never
 become concrete evidence: a parameterized target requires matching arguments

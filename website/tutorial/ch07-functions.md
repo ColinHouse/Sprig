@@ -52,7 +52,7 @@ SPR-SYNTAX-ERROR [SYNTAX] main.spr:1:20: 'func double(n: Int)' has no result typ
 
 `1:20` 指向行尾冒号的位置：函数头到那里就结束了，`->` 和结果类型没写。提示给了两种可能：有结果就写 `-> Int`，没有结果就写 `-> Unit`（下一节讲）。参数类型漏了也一样不行，同样要在定义处补上。
 
-### 默认参数（`main` 版）
+### 默认参数
 
 <<< @/snippets/book/ch07_defaults.spr
 

@@ -12,7 +12,7 @@
 
 ## 14.1 失败写进类型：throws
 
-有些操作会失败：数字解析不了、文件不存在、网络断了。Sprig 不用隐藏的异常，它把失败放在**签名**里：`-> Int throws Error` 读作“返回 `Int`，或者以 `Error` 失败”。
+数字可能解析不了，文件可能不存在，网络也可能断开。函数可以在**签名**里声明这些错误。`-> Int throws Error` 表示它能返回一个 `Int`，也可能抛出一个 `Error`。像列表下标越界这样的运行时错误另有规则，本章后面会讲到。
 
 <<< @/snippets/book/ch09_errors.spr
 
@@ -112,7 +112,7 @@ SPR-CONFORM-TARGET [TYPE] main.spr:3:1: sprig.runtime.SprigError has no public o
 `code` 是 `Int`，编译器找不到接受它的错误构造，报 `SPR-CONFORM-TARGET`。读这条报错不需要理解每个词：位置指向 `conform` 那一行，消息说没有匹配的构造，提示让你用类型对得上的字段。把字段改成 `String` 就通过了。
 :::
 
-### 两种错误一起处理（`main` 版）
+### 两种错误一起处理
 
 <<< @/snippets/book/ch14_multi_catch.spr
 

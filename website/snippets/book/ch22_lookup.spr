@@ -1,0 +1,20 @@
+import "@std/concurrent.spr" as concurrent
+
+variant Lookup:
+    Found(label: String)
+    Missing
+
+func lookup(id: Int) -> Lookup:
+    let users = {1: "Mira"}
+    let label = users[id]
+    if label == null:
+        return Lookup.Missing
+    return Lookup.Found(label=label)
+
+let results = concurrent.parallel_map([1, 2], lookup)
+for result in results:
+    match result:
+        case Lookup.Found as hit:
+            print(hit.label)
+        case Lookup.Missing:
+            print("unknown")

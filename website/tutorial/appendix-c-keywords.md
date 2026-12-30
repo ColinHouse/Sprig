@@ -1,12 +1,12 @@
 # 附录 C. 关键字和内置函数
 
-关键字是语言里保留的词，不能拿来当变量或函数的名字；内置函数和内置方法不需要导入，任何 Sprig 程序都能直接用。本附录的清单与编译器自身的帮助一致，可以用 `sprig help language`、`sprig help types`、`sprig help numerics`、`sprig help strings` 和 `sprig help collections` 复核。
+写 `priv` 或 `return` 时，你用的是语言关键字，不能拿来给变量或函数起名。`print` 和 `text.length()` 这样的内置函数和方法，无需导入就能用。在终端运行 `sprig help types`、`sprig help numerics`、`sprig help strings`、`sprig help bytes` 或 `sprig help collections` 可以查看对应的用法。
 
 ## C.1 关键字
 
-Sprig 的 36 个关键字：
+下面按字母顺序列出关键字。
 
-| 关键字 | 用途 | 最早出现 |
+| 关键字 | 用途 | 相关章节 |
 |---|---|---|
 | `and` | 逻辑与，短路 | 第 3 章 |
 | `as` | import 别名、match 绑定、`conform ... as 父类视图` | 第 12、16、18 章 |
@@ -14,7 +14,7 @@ Sprig 的 36 个关键字：
 | `case` | match 的一个分支 | 第 12 章 |
 | `catch` | 捕获错误 | 第 14 章 |
 | `class` | 声明类 | 第 11 章 |
-| `conform` | 声明类满足契约 | 第 16 章 |
+| `conform` | 让类按字段比较、满足契约或对接 Java 类型 | 第 11、16 章，附录 F |
 | `continue` | 跳过本轮循环 | 第 6 章 |
 | `elif` | 条件链的下一支 | 第 5 章 |
 | `else` | 条件链的兜底分支 | 第 5 章 |
@@ -34,6 +34,7 @@ Sprig 的 36 个关键字：
 | `null` | 空值字面量，只属于 `T?` | 第 13 章 |
 | `or` | 逻辑或，短路 | 第 3 章 |
 | `pass` | 什么也不做的语句 | 第 6 章 |
+| `priv` | 把声明、字段或方法的可见范围限制在当前文件 | 第 11、18 章 |
 | `requires` | 泛型函数的能力约束 | 第 16 章 |
 | `return` | 从函数返回 | 第 7 章 |
 | `rethrows` | 函数只抛它的函数参数抛出的错 | 第 15 章 |
@@ -53,7 +54,7 @@ Sprig 的 36 个关键字：
 7
 ```
 
-类型名（`Int`、`String`、`List`……）也不是关键字，只是预先声明好的名字。
+`Int`、`String`、`Bytes`、`List` 等是内置类型名。声明自己的类型时也要避开这些名字和 `Data`。例如，要让 `Point` 按字段比较，写 `conform Point to Data`。
 
 ## C.2 内置函数
 
@@ -81,7 +82,7 @@ assert passed
 
 ## C.3 内置方法
 
-方法用 `.` 调用。完整清单如下；括号里是参数个数或说明。
+内置方法用 `.` 调用。在标有“静态”的行里，点号前面写类型名。其他行里，点号前面写值，比如 `x.isNaN()`。
 
 **数字类型**
 
@@ -99,7 +100,16 @@ assert passed
 | `BigInt`（静态） | `BigInt.parse(text)`、`BigInt.parseOrNull(text)`、`BigInt.fromInt(n)`、`BigInt.fromJava(bigInteger)` |
 | `Bool` | `toString()` |
 
-`compareTo` 返回 `Int32`，负数、零或正数，和 `<` 的顺序一致；`a.compareTo(b)` 就是 Java 的 `Comparator`。
+`a.compareTo(b)` 返回一个 `Int32`。负数表示 `a` 排在 `b` 前面，零表示两者排序相同，正数表示 `a` 排在后面。浮点数排序时，`-0.0` 排在 `0.0` 前面，`NaN` 排在所有数值之后。两个 `NaN` 的排序相同，尽管 `NaN == NaN` 为假。
+
+**`Bytes`**
+
+| 类型 | 方法 |
+|---|---|
+| `Bytes` | `length()`、`byte_at(i)`、`slice(start, end)`、`toJava()`、`toString()` |
+| `Bytes`（静态） | `Bytes.fromJava(array)` |
+
+`byte_at(i)` 返回 `0` 到 `255` 之间的 `Int`。切片包含起点，不包含终点。与 Java 的 `byte[]` 互转时，两边都拿到各自的副本，见[第 21 章](/tutorial/ch21-java)。
 
 **`String`**
 

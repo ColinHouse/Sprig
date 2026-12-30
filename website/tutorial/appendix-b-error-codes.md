@@ -1,6 +1,6 @@
 # 附录 B. 报错码速查
 
-编译器的每个诊断都带一个固定的错误码，以 `SPR-` 开头。码的含义不会改变：新行为用新码。这份附录按类别列出编译器当前的 100 个码，每个码一行；码和数量都会随编译器更新，最新列表永远以 `sprig codes` 为准。
+每条诊断都有一个以 `SPR-` 开头的码。你可以先在这里按前缀查用途，再用 `sprig explain` 看修法。要看你安装的版本能给出哪些诊断，运行 `sprig codes`。警告也有自己的码。
 
 ## B.1 怎么读一个错误码
 
@@ -75,13 +75,16 @@ Bad:
 | `SPR-NAME-IMPORT-CYCLE` | Sprig 模块互相导入形成环。 |
 | `SPR-NAME-LET-ASSIGN` | `let` 绑定和 `let` 字段不能再赋值。 |
 | `SPR-NAME-NOT-A-VALUE` | 把类型名或模块名当成了值。 |
+| `SPR-NAME-PRIVATE` | 你从别的文件访问了 `priv` 声明或成员。请用公开的函数或工厂。 |
 | `SPR-NAME-UNRESOLVED` | 名字在当前作用域链里没有声明。 |
+| `SPR-NAME-UNUSED-IMPORT` | 警告。当前文件没用到这个导入的名字。 |
 
 ### B.5 调用与构造
 
 | 错误码 | 什么时候出现 |
 |---|---|
 | `SPR-CALL-ARITY` | 实参个数不对。 |
+| `SPR-CALL-DEFAULT` | 只有具名函数和方法末尾的连续几个参数能有默认值。 |
 | `SPR-CALL-DUPLICATE-FIELD` | 同一个命名字段给了两次。 |
 | `SPR-CALL-MISSING-FIELD` | 必填字段没有给。 |
 | `SPR-CALL-NAMED-REQUIRED` | Sprig 类和 variant 的构造必须用命名参数。 |
@@ -130,7 +133,7 @@ Bad:
 
 | 错误码 | 什么时候出现 |
 |---|---|
-| `SPR-NUM-CONVERSION` | 隐式数值转换可能丢精度或越界，必须用显式方法。 |
+| `SPR-NUM-CONVERSION` | 隐式转换可能丢精度或越界，或者 `Map` 的键类型直接或间接包含浮点数。 |
 | `SPR-NUM-DIVISION` | 整数 `/` 被拒绝；有意截断用 `divTrunc`，Decimal 用 `divide`。 |
 | `SPR-NUM-MIXED` | 二元运算混用了整数和浮点，或者二进制浮点和十进制。 |
 | `SPR-NUM-RANGE` | 数字字面量超出目标范围，或者小到变成 0。 |
@@ -141,12 +144,13 @@ Bad:
 |---|---|
 | `SPR-CLASS-ABSTRACT` | 契约类（方法没有函数体的类）声明了字段、混有带体方法、是泛型的，或者被构造了。 |
 | `SPR-COLLECTION-IMMUTABLE` | List/Map 是只读的；要改先 `toMutableList()`/`toMutableMap()`。 |
+| `SPR-CONFORM-DATA` | `Data` 的字段必须是公开的 `let`，类型也要满足数据要求。复制或用作结构键时还会检查具体类型实参。 |
 | `SPR-CONFORM-EFFECTS` | 实现方法声明了 Java 接口方法不允许的受检异常。 |
 | `SPR-CONFORM-MEMBER` | 类方法没有精确匹配它要见证或覆盖的 Java 方法，或者缺少必需的抽象方法。 |
 | `SPR-CONFORM-OVERLOAD` | Java 接口要求重载的抽象方法，Sprig 类表示不了。 |
 | `SPR-CONFORM-PARENT` | 父类视图（`as NAME`）只能调用继承来的方法；它不是值、没有字段，也不能调用抽象方法。 |
-| `SPR-CONFORM-SOURCE` | `conform` 左边必须是本模块声明的、非泛型、带方法体的 Sprig 类；没有追溯 conform，契约也不能 conform。 |
-| `SPR-CONFORM-TARGET` | `conform` 目标必须是导入的 public、非泛型、非 sealed 的 Java 接口；带括号时是 public、非 final、非泛型的 Java 类（内置 `Error` 也在此列）。 |
+| `SPR-CONFORM-SOURCE` | `conform` 左边必须是本模块声明的具体 Sprig 类。泛型类只能声明 `conform … to Data`。 |
+| `SPR-CONFORM-TARGET` | 目标可以是 `Data` 或导入的公开、非泛型、非 `sealed` 的 Java 接口。带括号时，目标必须是公开、非 `final`、非泛型的 Java 类。 |
 
 ### B.10 枚举、variant 与 match
 
@@ -170,6 +174,7 @@ Bad:
 | `SPR-JVM-CLASS` | 导入的 Java 类加载不了，或者它位于无名包。 |
 | `SPR-JVM-CLASSPATH` | `--classpath` 项不存在、为空，或者不是 JAR/目录。 |
 | `SPR-JVM-COMPILE` | 生成的 Java 源码没有通过 javac；可能是编译器 bug。 |
+| `SPR-JVM-DEPRECATED` | 警告。你导入了已弃用的 Java 类，或用到了标有 `@Deprecated` 的成员。 |
 | `SPR-JVM-INTERNAL` | 编译器或工具内部故障。 |
 | `SPR-JVM-MEMBER` | 没有 Java 方法、构造器或字段匹配这次调用。 |
 

@@ -2,7 +2,21 @@
 
 做完[入门教程](/tutorial/)以后，可以看看这些更完整的程序。它们都放在仓库的 `examples/` 目录里，每个目录的 README 都写了怎么运行、用到了哪些依赖，以及还有哪些限制。
 
-## 先从本地小工具看起
+## 比较两次测试
+
+![Gateboard 的样例数据中有 17 项通过，1 项失败](/gateboard.png)
+
+在 SDK 根目录打开终端，运行下面的命令。打开终端里打印的网址，点 **Failed** 找到失败项，再点开这一行看测试输出。页面上有样例数据标记。
+
+```sh
+cd examples/gateboard
+../../bin/sprig resolve --offline
+../../bin/sprig run
+```
+
+手边有 `python3 scripts/test.py` 的日志时，用 **Open log** 载入这次的输出，**Compare** 载入上次的输出。想看实现可以读 [Gateboard 源码](https://github.com/ColinHouse/Sprig/tree/v0.11.0-beta.1/examples/gateboard)，或者从[第 25 章](/tutorial/ch25-local-ui)学起。
+
+## 其他本地工具
 
 - [Task Tracker](https://github.com/ColinHouse/Sprig/tree/main/examples/task-tracker)：命令行任务清单，数据存在本地的 JSON 文件里。演示文件读写、带类型的数据模型，以及用 `@std/json_codec` 读取 JSON 字段，不需要联网。
 - [json_select](https://github.com/ColinHouse/Sprig/tree/main/examples/json_select)：从 JSON 里挑选字段的命令行工具，由多个文件组成，用 `sprig-cli` 库解析命令行选项。
