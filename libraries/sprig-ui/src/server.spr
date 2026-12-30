@@ -11,6 +11,7 @@ priv generic Model, Message:
         let html: String
         let actions: List[fn(ui.Fields) -> Message]
         let revision: String
+        let targets: render.Targets
 
         func message(action: Int, fields: ui.Fields) -> Message:
             let decode = actions[action]
@@ -38,6 +39,29 @@ priv func origin_ok(request: web.Request, port: Int) -> Bool:
     let origin = request.header("Origin")
     return request.header("Host") == host and (origin == null or origin == "http://" + host)
 
+# The browser supplies only a page revision and an index. Never use a path
+# or an arbitrary header value supplied by the client.
+priv func filename(value: String) -> String:
+    let fallback = "download.txt"
+    if value.length() < 5 or value.length() > 100 or not (value.endsWith(".csv") or value.endsWith(".txt")):
+        return fallback
+    let letters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+    let allowed = letters + "-_."
+    if not letters.contains(value.substring(0, 1)):
+        return fallback
+    for index in range(value.length()):
+        if not allowed.contains(value.substring(index, index + 1)):
+            return fallback
+    return value
+
+priv func attachment(file: ui.Attachment) -> web.Response throws Error:
+    let name = filename(file.name)
+    var mime = "text/plain; charset=utf-8"
+    if name.endsWith(".csv"):
+        mime = "text/csv; charset=utf-8"
+    let result = web.Response(status=200, content_type=mime, body=file.read())
+    return result.with_header("Content-Disposition", "attachment; filename=\"" + name + "\"").with_header("X-Content-Type-Options", "nosniff").with_header("Cache-Control", "no-store")
+
 priv func stylesheet(css: String) -> web.Response:
     return web.Response(status=200, content_type="text/css; charset=utf-8", body=assets.styles + "\n" + css)
 
@@ -59,10 +83,11 @@ generic Model, Message:
         priv var listener: web.App? = null
 
         # Bind callback indexes to one immutable rendering.
-        priv func page(state: Model, revision: String, buttons: render.Targets? = null) -> Page[Model, Message]:
+        priv func page(state: Model, revision: String) -> Page[Model, Message]:
+            let buttons = render.targets()
             let events = ui.View[Message]()
             let tree = view(state, events)
-            return Page(state=state, html=render.document(title, tree, revision, buttons), actions=events.actions.toList(), revision=revision)
+            return Page(state=state, html=render.document(title, tree, revision, buttons), actions=events.actions.toList(), revision=revision, targets=buttons)
 
         # Find a session without treating a client value as a new id.
         priv func session(id: String) -> Session[Model, Message]?:
@@ -102,6 +127,20 @@ generic Model, Message:
             client.page = page(model, next)
             return web.text("", 303).with_header("Location", "/").with_header("Cache-Control", "no-store")
 
+        priv func download(id: String, revision: String, index: Int) -> web.Response:
+            let client = session(id)
+            if client == null:
+                return refused()
+            let current = client.page
+            if current.revision != revision:
+                return web.text("This page has changed. Reload it before downloading again.", 409)
+            if index < 0 or index >= current.targets.files.size():
+                return web.text("Unknown download", 400)
+            try:
+                return attachment(current.targets.files[index])
+            catch problem: Error:
+                return web.text("Could not prepare this download.", 500).with_header("Cache-Control", "no-store")
+
         # Only loopback requests for this instance enter the view.
         priv func receive(app: web.App, request: web.Request) -> web.Response throws Error:
             let port = app.port()
@@ -110,7 +149,7 @@ generic Model, Message:
             let key = "sprig_ui_" + port
             let id = cookie(request, key)
             let next = random.uuid()
-            if request.method == "GET":
+            if request.method == "GET" and request.path == "/":
                 let fresh = random.uuid()
                 return concurrent.locked(guard, fn() => show(key, id, fresh, next))
             let revision = request.path_param("revision")
@@ -120,6 +159,8 @@ generic Model, Message:
             let index = action.toIntOrNull()
             if index == null:
                 return web.text("Unknown action", 400)
+            if request.method == "GET":
+                return concurrent.locked(guard, fn() => download(id, revision, index))
             let fields = ui.Fields(values=request.form())
             return concurrent.locked(guard, fn() => dispatch(id, revision, index, fields, next))
 
@@ -129,10 +170,11 @@ generic Model, Message:
             if listener != null:
                 throw Error("UI is already running")
             let app = web.App(title=title, serve_docs=false, max_body_bytes=max_body_bytes)
-            app.get("/", fn(req: web.Request) => receive(app, req))
-            app.post("/event/{revision}/{action}", fn(req: web.Request) => receive(app, req))
-            app.get("/ui.css", fn(req: web.Request) => stylesheet(css))
-            app.get("/ui.js", fn(req: web.Request) => script())
+            app.get("/", fn(req) => receive(app, req))
+            app.get("/download/{revision}/{action}", fn(req) => receive(app, req))
+            app.post("/event/{revision}/{action}", fn(req) => receive(app, req))
+            app.get("/ui.css", fn(req) => stylesheet(css))
+            app.get("/ui.js", fn(req) => script())
             app.run(port)
             listener = app
             return app.port()
@@ -155,7 +197,6 @@ generic Model, Message:
     class TestSession:
         priv let app: App[Model, Message]
         priv var current: Page[Model, Message]
-        priv var buttons: render.Targets
 
         # Inspect the state used to build the current page.
         func model() -> Model:
@@ -167,14 +208,17 @@ generic Model, Message:
 
         # Apply a typed message directly and render the new page.
         func dispatch(message: Message) -> Unit:
-            let next = render.targets()
-            current = app.page(app.update(current.state, message), "test", next)
-            buttons = next
+            current = app.page(app.update(current.state, message), "test")
+
+        # Request the text of one visible link. Never dispatch an action.
+        func download(label: String) -> String throws Error:
+            let file = current.targets.attachment(label)
+            return file.read()
 
         # Submit by exact button label. Supply the form values as they would
         # arrive on the server. A missing or ambiguous label is an error.
         func click(label: String, fields: Map[String, String] = {}) -> Unit throws Error:
-            let action = buttons.find(label)
+            let action = current.targets.find(label)
             if action >= current.actions.size():
                 throw Error("Unknown action for button: " + label)
             dispatch(current.message(action, ui.Fields(values=fields)))
@@ -182,6 +226,4 @@ generic Model, Message:
 # Start at the initial model with the same view and decoders as a browser.
 generic Model, Message:
     func test_session(app: App[Model, Message]) -> TestSession[Model, Message]:
-        let buttons = render.targets()
-        let first = app.page(app.initial(), "test", buttons)
-        return TestSession(app=app, current=first, buttons=buttons)
+        return TestSession(app=app, current=app.page(app.initial(), "test"))

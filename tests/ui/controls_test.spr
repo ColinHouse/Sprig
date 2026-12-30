@@ -80,6 +80,55 @@ func rejects_absent() -> Unit throws Error:
             assert(problem.message.contains("not found") and problem.message.contains(label))
     test.equal_int(session.model(), 0, "missing and stale controls leave the model alone")
 
+func table_controls() -> Unit throws Error:
+    let requests: MutableList[Int] = []
+    func page(n: Int, events: ui.View[Int]) -> ui.Node:
+        func output() -> String:
+            requests.append(n)
+            return "count=" + n
+        let items = ui.nodes([ui.field("note", "Note", "", "Your <note>")])
+        items.append(ui.select("amount", "Count <&>", ["2", "7", "a&b", "<bad>"], "7", "Skip"))
+        let edit = events.dialog("Edit", items.toList(), fn(f) => f.get("amount").length(), "", "", "Apply")
+        let child = ui.map_messages(events, fn(value: String) => value.length())
+        let table = ui.table([ui.text("Name"), ui.text("Action")],
+            [[ui.text("<item>"), child.button("Add", "++")]], "scores")
+        let unused = ui.download("Hidden", "private.txt", output)
+        return ui.stack([edit, table, ui.disabled("Next"), ui.download("Get results", "score.txt", output)])
+    let app = ui.app("Table", fn() => 1, fn(a, b) => a + b, page)
+    let session = ui.test_session(app)
+    let markup = session.html()
+    assert(markup.contains("<table class=\"scores\">"))
+    assert(markup.contains("<th scope=\"col\"><span>Name</span></th>"))
+    assert(markup.contains("value=\"7\" selected") and markup.contains("value=\"\">Skip</option>"))
+    assert(markup.contains("Count &lt;&amp;&gt;") and markup.contains("a&amp;b") and not markup.contains("<bad>"))
+    assert(markup.contains("placeholder=\"Your &lt;note&gt;\""))
+    assert(markup.contains("disabled") and not markup.contains("count=1"))
+    session.click("Add")
+    session.click("Apply", {"amount": "7"})
+    test.equal_int(requests.size(), 0, "rendering does not generate files")
+    test.equal_text(session.download("Get results"), "count=4", "latest page")
+    test.equal_int(requests.size(), 1, "one request")
+    try:
+        session.download("Hidden")
+        assert(false)
+    catch problem: Error:
+        assert(problem.message.contains("not found"))
+    try:
+        session.click("Next")
+        assert(false)
+    catch problem: Error:
+        assert(problem.message.contains("not found"))
+    func repeated(n: Int, events: ui.View[Int]) -> ui.Node:
+        let link = ui.download("Count", "count.txt", fn() => "" + n)
+        return ui.row([link, link])
+    let duplicates = ui.test_session(ui.app("Two", fn() => 0, fn(a, b) => a + b, repeated))
+    try:
+        duplicates.download("Count")
+        assert(false)
+    catch problem: Error:
+        assert(problem.message.contains("ambiguous"))
+
+test.check("table controls and lazy downloads", table_controls)
 test.check("parent, child and nested form", drives_events)
 test.check("ambiguous actions", rejects_ambiguous)
 test.check("absent actions", rejects_absent)

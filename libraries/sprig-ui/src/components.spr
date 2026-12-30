@@ -6,11 +6,36 @@ variant Node:
     Meter(percent: Int, label: String, style: String)
     Disclosure(summary: Node, body: Node, expanded: Bool, style: String)
     Code(content: String)
-    Field(name: String, label: String, value: String, search: Bool)
-    Upload(name: String, label: String, placeholder: String, limit: Int)
+    Field(name: String, label: String, value: String, search: Bool, placeholder: String)
+    Select(name: String, label: String, options: List[String], value: String, empty: String)
+    Upload(name: String, label: String, placeholder: String, limit: Int, accept: String, value: String, file: String)
+    Table(headers: List[Node], rows: List[List[Node]], style: String)
+    Download(label: String, file: Attachment, style: String)
+    Disabled(label: String, style: String)
     Submit(label: String, style: String)
     Form(action: Int, children: List[Node], style: String)
-    Dialog(title: String, action: Int, children: List[Node], style: String, error: String)
+    Dialog(title: String, action: Int, children: List[Node], style: String, error: String, confirm: String)
+
+# A server-side text file. Only rendering its link registers it on the page.
+class Attachment:
+    let name: String
+    let read: fn() -> String throws Error
+
+# Start a mutable list for a conditional layout or a loop.
+func nodes(initial: List[Node] = []) -> MutableList[Node]:
+    return initial.toMutableList()
+
+# The first cell of each row is its row header. Cells can contain controls.
+func table(headers: List[Node], rows: List[List[Node]], style: String = "") -> Node:
+    return Node.Table(headers=headers, rows=rows, style=style)
+
+# Generate UTF-8 text on a download request. Use a short .txt or .csv basename.
+func download(label: String, filename: String, read: fn() -> String throws Error, style: String = "") -> Node:
+    return Node.Download(label=label, file=Attachment(name=filename, read=read), style=style)
+
+# A disabled button has no associated action.
+func disabled(label: String, style: String = "") -> Node:
+    return Node.Disabled(label=label, style=style)
 
 # A line of escaped text. Style is a CSS class name, tip an optional tooltip.
 func text(value: String, style: String = "", tip: String = "") -> Node:
@@ -45,17 +70,22 @@ func code(content: String) -> Node:
     return Node.Code(content=content)
 
 # A named single-line text field for a form.
-func field(name: String, label: String, value: String = "") -> Node:
-    return Node.Field(name=name, label=label, value=value, search=false)
+func field(name: String, label: String, value: String = "", placeholder: String = "") -> Node:
+    return Node.Field(name=name, label=label, value=value, search=false, placeholder=placeholder)
+
+# The selected option is submitted verbatim. A non-empty final label adds
+# an option that submits an empty string, for example "Skip".
+func select(name: String, label: String, options: List[String], value: String = "", empty: String = "") -> Node:
+    return Node.Select(name=name, label=label, options=options, value=value, empty=empty)
 
 # A search field. Enter submits the form.
 func search(name: String, label: String, value: String = "") -> Node:
-    return Node.Field(name=name, label=label, value=value, search=true)
+    return Node.Field(name=name, label=label, value=value, search=true, placeholder=label)
 
 # A text area with an optional local UTF-8 file picker. The limit is in bytes.
 # Also validate input in your update function. The picker is a browser aid.
-func upload(name: String, label: String, placeholder: String = "", limit: Int = 1048576) -> Node:
-    return Node.Upload(name=name, label=label, placeholder=placeholder, limit=limit)
+func upload(name: String, label: String, placeholder: String = "", limit: Int = 1048576, accept: String = ".txt,.log,text/plain", value: String = "", file: String = "") -> Node:
+    return Node.Upload(name=name, label=label, placeholder=placeholder, limit=limit, accept=accept, value=value, file=file)
 
 # A submit button inside a form.
 func submit(label: String, style: String = "") -> Node:
@@ -93,16 +123,16 @@ generic Message:
 
         # Send a message on click. The message stays on the server.
         func button(label: String, message: Message, style: String = "") -> Node:
-            return form([submit(label, style)], fn(values: Fields) => message, "ui-action")
+            return form([submit(label, style)], fn(values) => message, "ui-action")
 
         # Show a button and a form in a dialog. An error reopens the dialog.
-        func dialog(title: String, children: List[Node], decode: fn(Fields) -> Message, style: String = "", error: String = "") -> Node:
-            return Node.Dialog(title=title, action=bind(decode), children=children, style=style, error=error)
+        func dialog(title: String, children: List[Node], decode: fn(Fields) -> Message, style: String = "", error: String = "", confirm: String = "") -> Node:
+            return Node.Dialog(title=title, action=bind(decode), children=children, style=style, error=error, confirm=confirm)
 
 # Give a component its own message type. Register each action directly on the
 # parent page so parent and child controls can be built in any order.
 generic Parent, Child:
     func map_messages(parent: View[Parent], lift: fn(Child) -> Parent) -> View[Child]:
         func bind_child(decode: fn(Fields) -> Child) -> Int:
-            return parent.bind(fn(fields: Fields) => lift(decode(fields)))
+            return parent.bind(fn(fields) => lift(decode(fields)))
         return View[Child](register=bind_child)
