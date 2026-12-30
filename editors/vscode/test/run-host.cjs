@@ -1,6 +1,7 @@
 const fs=require('node:fs');const os=require('node:os');const path=require('node:path');const {runTests,downloadAndUnzipVSCode}=require('@vscode/test-electron');
 (async()=>{
- const temp=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'sprig-vscode-host-')));const workspace=path.join(temp,'workspace');fs.mkdirSync(workspace);fs.mkdirSync(path.join(workspace,'.vscode'));
+ // Leave space for VS Code's IPC socket below profile/ on long macOS temp paths.
+ const temp=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'spr-vsc-')));const workspace=path.join(temp,'workspace');fs.mkdirSync(workspace);fs.mkdirSync(path.join(workspace,'.vscode'));
  const restricted=process.env.SPRIG_TEST_RESTRICTED==='1';
  const extensionPath=process.env.SPRIG_EXTENSION_PATH || path.resolve(__dirname,'..');
  const profile=path.join(temp,'profile');fs.mkdirSync(path.join(profile,'User'),{recursive:true});

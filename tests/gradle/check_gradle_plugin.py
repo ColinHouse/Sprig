@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = Path(__file__).resolve().parent / "fixtures" / "java"
@@ -52,6 +53,24 @@ def require(condition: bool, message: str) -> None:
         raise AssertionError(message)
 
 
+def wait_for_daemons(pids: list[str]) -> None:
+    # --stop acknowledges the request before the JVM has flushed its caches.
+    # Wait for the specific processes from our own home. A zombie has already
+    # closed its files and may wait indefinitely for the CI runner to reap it.
+    deadline = time.monotonic() + 30
+    while pids:
+        result = subprocess.run(["ps", "-p", ",".join(pids), "-o", "pid=", "-o", "stat="],
+                                text=True, capture_output=True, timeout=10)
+        if result.returncode == 1 and not result.stdout.strip() and not result.stderr.strip():
+            return  # no matching processes
+        result.check_returncode()
+        pids = [pid for pid, status in (row.split() for row in result.stdout.splitlines())
+                if not status.startswith("Z")]
+        if pids:
+            require(time.monotonic() < deadline, f"Gradle daemons did not exit after --stop: {pids}")
+            time.sleep(0.1)
+
+
 def gradle_session(work: Path, env: dict[str, str], cleanup: ExitStack) -> list[str]:
     """Keep one daemon for the fixture, separate from a developer's Gradle builds."""
     command = gradle_command()
@@ -71,7 +90,11 @@ def gradle_session(work: Path, env: dict[str, str], cleanup: ExitStack) -> list[
 
     def stop():
         if (home / "daemon").is_dir():
-            run([*prefix, "--stop"], cwd=work, env=env)
+            pids = [log.name.removeprefix("daemon-").removesuffix(".out.log")
+                    for log in (home / "daemon").glob("*/daemon-*.out.log")]
+            stopped = run([*prefix, "--stop"], cwd=work, env=env)
+            require(stopped.returncode == 0, "could not stop the private Gradle daemon")
+            wait_for_daemons([pid for pid in pids if pid.isdecimal()])
 
     cleanup.callback(stop)
     return [*prefix, "--daemon"]

@@ -174,10 +174,19 @@ exports.run=async()=>{
  await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(terminalSource));
  const terminal=await vscode.commands.executeCommand('sprig.runInTerminal');assert.ok(terminal,'integrated terminal created');
  try {
-  const readMarker=()=>{try{return fs.readFileSync(marker,'utf8')}catch{return null}};
-  let content=readMarker();
-  for(let i=0;i<100 && content!=='terminal execution';i++){await new Promise(r=>setTimeout(r,100));content=readMarker();}
-  assert.equal(content,'terminal execution','actual terminal JVM must execute the saved source');
+  // A terminal is created before its pty and JVM start. Wait for the
+  // matching process to finish, including startup on a cold runner.
+  await new Promise((resolve,reject)=>{
+   const closed=vscode.window.onDidCloseTerminal(t=>{
+    if(t===terminal){clearTimeout(timer);closed.dispose();resolve();}
+   });
+   const timer=setTimeout(()=>{
+    closed.dispose();reject(new Error('Sprig terminal did not exit within 60 seconds'));
+   },60000);
+   if(terminal.exitStatus){clearTimeout(timer);closed.dispose();resolve();}
+  });
+  assert.equal(terminal.exitStatus?.code,0,'the terminal JVM must exit successfully');
+  assert.equal(fs.readFileSync(marker,'utf8'),'terminal execution','actual terminal JVM must execute the saved source');
  } finally {terminal.dispose();}
  // Rendered pages open beside the editor and may take focus some time later,
  // depending on the VS Code version, so they run last: no later step needs the editor.
