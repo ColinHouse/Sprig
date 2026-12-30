@@ -72,6 +72,22 @@ jobs:
         with:
           distribution: temurin
           java-version: ${{ matrix.java }}
+      # Intel Temurin for macOS can ship without classes.jsa. Make the
+      # archive once for all the JVM starts in the suite. Leave the runner's
+      # tool cache intact, even if JAVA_HOME itself is a symlink.
+      - name: Prepare the macOS class data archive
+        if: needs.changes.outputs.registry_only != 'true' && runner.os == 'macOS'
+        shell: bash
+        run: |
+          if [ ! -s "$JAVA_HOME/lib/server/classes.jsa" ]; then
+            home="$RUNNER_TEMP/sprig-jdk/Contents/Home"
+            mkdir -p "$home"
+            cp -R "$JAVA_HOME/." "$home/"
+            "$home/bin/java" -Xshare:dump
+            "$home/bin/java" -Xshare:on -version
+            echo "JAVA_HOME=$home" >> "$GITHUB_ENV"
+            echo "$home/bin" >> "$GITHUB_PATH"
+          fi
       - uses: actions/setup-python@v7
         if: needs.changes.outputs.registry_only != 'true'
         with:

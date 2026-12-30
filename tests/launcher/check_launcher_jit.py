@@ -111,6 +111,22 @@ def check_cds(work):
         with ThreadPoolExecutor(max_workers=4) as pool:
             list(pool.map(launch, [["check", "case.spr", "--json"]] * 3 + [["lsp", "--stdio"]]))
 
+    # Dynamic AppCDS needs a base archive. Some JDKs (including Temurin on
+    # Intel macOS) ship without one. Exercise the real launcher's fallback,
+    # then run all the archive checks on a private image of the same JDK.
+    probe = subprocess.run(["java", "-Xshare:on", "-version"], env=env, capture_output=True, timeout=60)
+    if probe.returncode != 0:
+        fallback = work / "without base"
+        env[cache_var] = str(fallback)
+        parallel()
+        assert not list(fallback.rglob("*.jsa")), probe.stderr
+        print("launcher CDS: check and LSP started without a base archive")
+        image = work / "runtime"
+        subprocess.run(["jlink", "--add-modules", "java.se,jdk.compiler,jdk.httpserver,jdk.zipfs,jdk.unsupported",
+                        "--generate-cds-archive", "--output", str(image)], env=env, check=True, timeout=300)
+        env["JAVA_HOME"] = str(image)
+        env["PATH"] = str(image / "bin") + os.pathsep + env["PATH"]
+        env[cache_var] = str(base)
     parallel()
     archives = list((base / "sprig/cli").rglob("*.jsa"))
     assert len(archives) == 1 and archives[0].stat().st_size > 0, archives
