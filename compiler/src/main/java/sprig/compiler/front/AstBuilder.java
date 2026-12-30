@@ -436,7 +436,7 @@ public final class AstBuilder {
         List<Stmt.Try.CatchClause> catches = new ArrayList<>();
         for (SprigParser.CatchClauseContext catchCtx : ctx.catchClause()) {
             Stmt.Try.CatchClause clause = new Stmt.Try.CatchClause(catchCtx.IDENT().getText(),
-                    buildTypeRef(catchCtx.typeRef()), buildSuite(catchCtx.suite()));
+                    catchCtx.typeRef().stream().map(this::buildTypeRef).toList(), buildSuite(catchCtx.suite()));
             clause.nameSpan = span(catchCtx.IDENT());
             catches.add(clause);
         }

@@ -655,7 +655,7 @@ public final class TypeRefResolver {
                 collectExpr(f.iterable, refs); collectStatements(f.body, refs);
             } else if (stmt instanceof Stmt.Try t) {
                 collectStatements(t.body, refs); collectStatements(t.finallyBody, refs);
-                for (Stmt.Try.CatchClause c : t.catches) { refs.add(c.typeRef); collectStatements(c.body, refs); }
+                for (Stmt.Try.CatchClause c : t.catches) { refs.addAll(c.typeRefs); collectStatements(c.body, refs); }
             } else if (stmt instanceof Stmt.Match m) {
                 collectExpr(m.scrutinee, refs);
                 // Case owners are intentionally unapplied, not value type annotations.

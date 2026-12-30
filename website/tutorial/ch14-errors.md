@@ -112,6 +112,18 @@ SPR-CONFORM-TARGET [TYPE] main.spr:3:1: sprig.runtime.SprigError has no public o
 `code` 是 `Int`，编译器找不到接受它的错误构造，报 `SPR-CONFORM-TARGET`。读这条报错不需要理解每个词：位置指向 `conform` 那一行，消息说没有匹配的构造，提示让你用类型对得上的字段。把字段改成 `String` 就通过了。
 :::
 
+### 两种错误一起处理（`main` 版）
+
+<<< @/snippets/book/ch14_multi_catch.spr
+
+```text
+enter a code
+request a new code
+A8
+```
+
+两种错误的处理方式相同时，可以把名字写在一起。这里 `problem` 的类型是 `Error`。想读 `Missing` 独有的字段，就给它单独写一段 `catch`。不能把 `Missing` 和 `Error` 放在同一组，因为 `Error` 已经能接住 `Missing` 了。
+
 ## 14.5 重新抛出：给错误加上下文
 
 底层函数抛出的消息有时对调用者不够用。`catch` 里可以再 `throw` 一个新的错误，把原来的消息包进去：

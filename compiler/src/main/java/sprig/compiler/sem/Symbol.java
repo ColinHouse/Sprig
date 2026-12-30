@@ -20,6 +20,7 @@ public final class Symbol {
     public Decl decl;
     public Decl.ClassDecl owner;
     public boolean mutable;
+    public boolean multiCatch;
     public Module module;
     public Span span;
     public Class<?> javaClass;

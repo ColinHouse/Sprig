@@ -1016,5 +1016,13 @@
   {"file": "default_not_enough.spr", "expected_diagnostic": "SPR-CALL-ARITY", "status": "implemented", "source": "#268: default not enough"},
   {"file": "default_throws.spr", "expected_diagnostic": "SPR-FLOW-THROWS", "status": "implemented", "source": "#268: default throws"},
   {"file": "default_java_checked.spr", "expected_diagnostic": "SPR-FLOW-THROWS", "status": "implemented", "source": "#268: default java checked"},
-  {"file": "default_field_throws.spr", "expected_diagnostic": "SPR-FLOW-THROWS", "status": "implemented", "source": "#268: default field throws"}
+  {"file": "default_field_throws.spr", "expected_diagnostic": "SPR-FLOW-THROWS", "status": "implemented", "source": "#268: default field throws"},
+  {"file": "catch_group_duplicate.spr", "expected_diagnostic": "SPR-FLOW-THROWS", "status": "implemented", "source": "#271: catch group duplicate"},
+  {"file": "catch_group_subtype.spr", "expected_diagnostic": "SPR-FLOW-THROWS", "status": "implemented", "source": "#271: catch group subtype"},
+  {"file": "catch_group_supertype.spr", "expected_diagnostic": "SPR-FLOW-THROWS", "status": "implemented", "source": "#271: catch group supertype"},
+  {"file": "catch_group_shadow.spr", "expected_diagnostic": "SPR-FLOW-THROWS", "status": "implemented", "source": "#271: catch group shadow"},
+  {"file": "catch_group_type.spr", "expected_diagnostic": "SPR-TYPE-MISMATCH", "status": "implemented", "source": "#271: catch group type"},
+  {"file": "catch_group_no_throw.spr", "expected_diagnostic": "SPR-FLOW-CATCH-NEVER-THROWN", "status": "implemented", "source": "#271: catch group no throw"},
+  {"file": "catch_group_member.spr", "expected_diagnostic": "SPR-JVM-MEMBER", "status": "implemented", "source": "#271: catch group member"},
+  {"file": "catch_group_partial.spr", "expected_diagnostic": "SPR-FLOW-THROWS", "status": "implemented", "source": "#271: catch group partial"}
 ]

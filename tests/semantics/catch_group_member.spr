@@ -1,0 +1,10 @@
+class Missing:
+    let status: String
+conform Missing to Error(status)
+class Expired:
+    let status: String
+conform Expired to Error(status)
+try:
+    pass
+catch e: Missing, Expired:
+    print(e.status)

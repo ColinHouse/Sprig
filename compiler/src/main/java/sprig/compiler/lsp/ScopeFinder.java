@@ -162,9 +162,11 @@ final class ScopeFinder {
         } else if (stmt instanceof Stmt.Try tryStmt) {
             block(tryStmt.body);
             for (Stmt.Try.CatchClause clause : tryStmt.catches) {
-                typeRef(clause.typeRef);
+                clause.typeRefs.forEach(this::typeRef);
                 int mark = scope.size();
-                scope.add(new Binding(clause.name, clause.name + ": " + clause.typeRef.display(), false));
+                String type = clause.caughtType == null ? String.join(", ", clause.typeRefs.stream().map(TypeRef::display).toList())
+                        : clause.caughtType.display();
+                scope.add(new Binding(clause.name, clause.name + ": " + type, false));
                 block(clause.body);
                 truncate(mark);
             }

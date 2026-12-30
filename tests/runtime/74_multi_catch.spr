@@ -1,0 +1,47 @@
+import java.lang.Throwable as Throwable
+import java.io.IOException as IOException
+import java.io.EOFException as EOFException
+import java.io.FileNotFoundException as FileNotFoundException
+
+class Missing:
+    let reason: String
+conform Missing to Error(reason)
+
+class Expired:
+    let reason: String
+conform Expired to Error(reason)
+
+func sprig_case(flag: Bool) -> Unit throws Missing, Expired:
+    if flag:
+        throw Missing(reason="missing")
+    throw Expired(reason="expired")
+
+func java_case(flag: Bool) -> Unit throws EOFException, FileNotFoundException:
+    if flag:
+        throw EOFException("eof")
+    throw FileNotFoundException("not found")
+
+func mixed(flag: Bool) -> Unit throws Error, IOException:
+    if flag:
+        throw Error("sprig")
+    throw IOException("java")
+
+for flag in [true, false]:
+    try:
+        sprig_case(flag)
+    catch problem: Missing, Expired:
+        let common: Error = problem
+        let message: String = common.message
+        print(message)
+    try:
+        java_case(flag)
+    catch problem: EOFException, FileNotFoundException:
+        let common: IOException = problem
+        print(common.message)
+    try:
+        mixed(flag)
+    catch problem: IOException, Error:
+        let common: Throwable = problem
+        print(common.message)
+    finally:
+        print("finished")

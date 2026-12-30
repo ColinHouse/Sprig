@@ -143,6 +143,12 @@ Errors are `Error("text")` or an error class: a class with a `message: String`
 field plus `conform NotFound to Error(message)`. It is thrown, declared with
 `throws NotFound`, caught by name or as `Error`, and shows its message like an
 `Error`; a lambda that throws one has `throws Error`.
+A handler can list disjoint alternatives (`catch problem: Missing, Expired:`).
+Each checked exception must be reachable. The binding has type `Error` for
+Sprig errors, the nearest common Java superclass for Java exceptions, or
+`java.lang.Throwable` for a mixed group. Only the listed alternatives are
+caught, even when the binding has a broader type.
+
 `Int` is checked signed 64-bit, `Int32` checked signed 32-bit, `Float` is IEEE
 binary64, and `Float32` binary32. No implicit lossy numeric conversion occurs.
 See `sprig help numerics` for syntax and [numeric semantics](numeric-semantics.md) for details.

@@ -618,10 +618,12 @@ public final class NameResolver {
         } else if (stmt instanceof Stmt.Try tryStmt) {
             resolveBlock(module, scope, tryStmt.body);
             for (Stmt.Try.CatchClause clause : tryStmt.catches) {
-                clause.caughtType = typeResolver.resolve(module, clause.typeRef, bodyTypeParams);
+                clause.alternatives = clause.typeRefs.stream()
+                        .map(ref -> typeResolver.resolve(module, ref, bodyTypeParams)).toList();
                 Scope catchScope = childScope(scope);
-                Symbol symbol = declareLocal(module, catchScope, clause.name, clause.typeRef.span, false,
-                        clause.caughtType);
+                Symbol symbol = declareLocal(module, catchScope, clause.name, clause.nameSpan, false,
+                        clause.alternatives.size() == 1 ? clause.alternatives.get(0) : NativeType.ERROR);
+                if (symbol != null) symbol.multiCatch = clause.alternatives.size() > 1;
                 clause.symbol = symbol;
                 resolveBlockIn(module, catchScope, clause.body);
             }

@@ -1515,8 +1515,17 @@ public final class JavaGenerator {
         }
         w.close();
         for (Stmt.Try.CatchClause clause : tryStmt.catches) {
-            String type = javaType(clause.caughtType);
-            w.open("catch (" + type + " " + localName(clause.symbol) + ")");
+            String name = localName(clause.symbol);
+            if (clause.alternatives.size() == 1) {
+                w.open("catch (" + javaType(clause.caughtType) + " " + name + ")");
+            } else {
+                String alternatives = String.join(" | ", clause.alternatives.stream().map(this::javaType).toList());
+                String error = freshTemp("caught");
+                w.open("catch (" + alternatives + " " + error + ")");
+                // Java's multi-catch can infer an intersection with extra members.
+                // Bind the same static type the Sprig checker used for overloads.
+                w.line("final " + javaType(clause.caughtType) + " " + name + " = " + error + ";");
+            }
             for (Stmt child : clause.body) {
                 emitStmt(w, child);
             }

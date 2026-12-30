@@ -149,9 +149,7 @@ func parse(source: String, format: Format = Format()) -> Table throws Error:
             line = parser.getCurrentLineNumber()
             record_number = parser.getRecordNumber() + 1
             parser.close()
-    catch problem: IOException:
-        throw CsvError(message="CSV parse failed near record " + record_number + ", line " + line + ": " + reason(problem), cause=problem)
-    catch problem: UncheckedIOException:
+    catch problem: IOException, UncheckedIOException:
         throw CsvError(message="CSV parse failed near record " + record_number + ", line " + line + ": " + reason(problem), cause=problem)
 
 # Serialize all records with CRLF terminators and RFC-style quote escaping.
@@ -194,9 +192,7 @@ func read(path: String, format: Format = Format()) -> Table throws Error:
             return parse(source, format)
         catch problem: CsvError:
             throw CsvError(message="CSV read " + path + ": " + problem.message, cause=problem)
-    catch problem: IOException:
-        throw CsvError(message="CSV read " + path + ": " + reason(problem), cause=problem)
-    catch problem: InvalidPathException:
+    catch problem: IOException, InvalidPathException:
         throw CsvError(message="CSV read " + path + ": " + reason(problem), cause=problem)
 
 # Encode before opening the destination, then replace through a temporary
@@ -207,7 +203,5 @@ func write(path: String, table: Table, format: Format = Format()) -> Unit throws
         HostFiles.atomicWriteUtf8(path, source)
     catch problem: CsvError:
         throw CsvError(message="CSV write " + path + ": " + problem.message, cause=problem)
-    catch problem: IOException:
-        throw CsvError(message="CSV write " + path + ": " + reason(problem), cause=problem)
-    catch problem: InvalidPathException:
+    catch problem: IOException, InvalidPathException:
         throw CsvError(message="CSV write " + path + ": " + reason(problem), cause=problem)

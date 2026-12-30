@@ -31,6 +31,10 @@ FIXED = {
         default_earlier default_type default_foreign default_not_enough
         default_throws default_java_checked default_field_throws
     """,
+    "catch alternative reachability, member access or propagation is the subject": """
+        catch_group_duplicate catch_group_subtype catch_group_supertype catch_group_shadow
+        catch_group_type catch_group_no_throw catch_group_member catch_group_partial
+    """,
     "return, reachability, loop or throw rule needs its enclosing control flow": """
         wrong_return no_truthiness unreachable break_outside missing_return return_outside
         while_true_break_missing_return unit_return_value throw_plain_class expected_argument_wins

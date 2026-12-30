@@ -1093,32 +1093,56 @@ public final class TypeChecker {
         loopDepth--;
     }
 
+    /** Keep the individual alternatives for effect checking. Only the binding sees
+     * their common class. Mixing Sprig and Java errors exposes Throwable's API. */
+    private static Type catchBinding(List<Type> alternatives) {
+        if (alternatives.size() == 1) return alternatives.get(0);
+        Class<?> common = null;
+        boolean sprig = false, foreign = false;
+        for (Type type : alternatives) {
+            if (type == NativeType.ERROR) return NativeType.ERROR;
+            Class<?> base = type instanceof JavaType javaType ? javaType.clazz : ((ClassType) type).decl.superclass;
+            if (SprigError.class.isAssignableFrom(base)) sprig = true;
+            else foreign = true;
+            if (common == null) common = base;
+            while (!common.isAssignableFrom(base)) common = common.getSuperclass();
+        }
+        return new JavaType(sprig ? (foreign ? Throwable.class : SprigError.class) : common);
+    }
+
     private void checkTry(Stmt.Try tryStmt) {
         List<Type> caught = new ArrayList<>();
         for (Stmt.Try.CatchClause clause : tryStmt.catches) {
-            Type type = clause.caughtType;
-            if (type == null) {
-                type = NativeType.ERROR;
-            }
-            if (type != NativeType.ERROR && !Semantics.isErrorType(type)) {
-                diagnostics.add(Diagnostic.error(Codes.TYPE_MISMATCH, Phase.TYPE,
-                        "catch requires an error type", module.uri, clause.typeRef.span)
-                        .withTypes("Error, an error class or imported Throwable", type.display()));
-                type = NativeType.ERROR;
-            }
-            clause.caughtType = type;
-            if (clause.symbol != null) {
-                clause.symbol.type = type;
-            }
-            for (Type previous : caught) {
-                if (Semantics.isAssignable(previous, type)
-                        && previous != NativeType.ERROR && type != NativeType.ERROR) {
-                    diagnostics.add(Diagnostic.error(Codes.FLOW_THROWS, Phase.FLOW,
-                            "Catch of " + type.display() + " is unreachable: " + previous.display()
-                                    + " already catches it", module.uri, clause.typeRef.span));
+            int first = caught.size();
+            for (int i = 0; i < clause.alternatives.size(); i++) {
+                Type type = clause.alternatives.get(i);
+                Span span = clause.typeRefs.get(i).span;
+                if (type == null) type = NativeType.ERROR;
+                if (!Semantics.isErrorType(type)) {
+                    diagnostics.add(Diagnostic.error(Codes.TYPE_MISMATCH, Phase.TYPE,
+                            "catch requires an error type", module.uri, span)
+                            .withTypes("Error, an error class or imported Throwable", type.display()));
+                    type = NativeType.ERROR;
                 }
+                for (int j = 0; j < caught.size(); j++) {
+                    Type previous = caught.get(j);
+                    if (previous == NativeType.ERROR || type == NativeType.ERROR) continue;
+                    boolean sameClause = j >= first;
+                    if (Semantics.isAssignable(previous, type)
+                            || sameClause && Semantics.isAssignable(type, previous)) {
+                        String reason = sameClause
+                                ? "Catch alternatives " + previous.display() + " and " + type.display()
+                                        + " overlap. List only disjoint error types."
+                                : "Catch of " + type.display() + " is unreachable: " + previous.display()
+                                        + " already catches it";
+                        diagnostics.add(Diagnostic.error(Codes.FLOW_THROWS, Phase.FLOW, reason, module.uri, span));
+                        break;
+                    }
+                }
+                caught.add(type);
             }
-            caught.add(type);
+            clause.caughtType = catchBinding(caught.subList(first, caught.size()));
+            if (clause.symbol != null) clause.symbol.type = clause.caughtType;
         }
         caughtStack.push(caught);
         tryThrown.push(new ArrayList<>());
@@ -1129,12 +1153,15 @@ public final class TypeChecker {
         caughtStack.pop();
         List<Type> thrown = tryThrown.pop();
         for (Stmt.Try.CatchClause clause : tryStmt.catches) {
-            Type type = clause.caughtType;
-            if (isTrackedChecked(type) && !related(type, thrown)) {
-                diagnostics.add(Diagnostic.error(Codes.FLOW_CATCH_NEVER_THROWN, Phase.FLOW,
-                        "Catch of " + type.display() + " can never run: nothing in the try block can throw it",
-                        module.uri, clause.typeRef.span)
-                        .withHint("Remove this catch clause; catch Error if the block calls Sprig functions that fail with Error."));
+            for (int i = 0; i < clause.alternatives.size(); i++) {
+                Type type = clause.alternatives.get(i);
+                if (isTrackedChecked(type) && !related(type, thrown)) {
+                    diagnostics.add(Diagnostic.error(Codes.FLOW_CATCH_NEVER_THROWN, Phase.FLOW,
+                            "Catch of " + type.display() + " can never run: nothing in the try block can throw it",
+                            module.uri, clause.typeRefs.get(i).span)
+                            .withHint(clause.alternatives.size() > 1 ? "Remove this alternative."
+                                    : "Remove this catch clause; catch Error if the block calls Sprig functions that fail with Error."));
+                }
             }
         }
         // An error can leave the try block after any of its statements, also
@@ -4839,10 +4866,15 @@ public final class TypeChecker {
             field.receiverType = javaType;
             return field;
         }
-        diagnostics.add(Diagnostic.error(Codes.JVM_MEMBER, Phase.JVM,
+        Diagnostic missing = Diagnostic.error(Codes.JVM_MEMBER, Phase.JVM,
                 javaOwner(clazz) + " has no "
                         + (staticContext ? "static " : "") + "member '" + access.name + "'",
-                module.uri, access.span));
+                module.uri, access.span);
+        if (access.receiver instanceof Expr.Name name && name.symbol != null && name.symbol.multiCatch) {
+            missing.withHint("The shared catch binding has type " + javaType.display()
+                    + ". Use a separate catch for a member specific to one error type.");
+        }
+        diagnostics.add(missing);
         return errorField(access);
     }
 

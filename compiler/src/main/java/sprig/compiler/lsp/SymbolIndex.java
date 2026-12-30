@@ -382,7 +382,7 @@ final class SymbolIndex {
             } else if (stmt instanceof Stmt.Try tryStmt) {
                 statements(tryStmt.body);
                 for (Stmt.Try.CatchClause clause : tryStmt.catches) {
-                    typeRef(clause.typeRef);
+                    clause.typeRefs.forEach(this::typeRef);
                     local(clause.name, clause.nameSpan, clause.nameSpan, clause, clause.symbol);
                     statements(clause.body);
                 }

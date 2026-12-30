@@ -181,6 +181,7 @@
     "book/ch14_ex3.spr",
     "book/ch14_ex4.spr",
     "book/ch14_ex5.spr",
+    "book/ch14_multi_catch.spr",
     "book/ch14_rethrow.spr",
     "book/ch14_scope.spr",
     "book/ch14_tolerate.spr",

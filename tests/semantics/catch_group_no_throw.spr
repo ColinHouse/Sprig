@@ -1,0 +1,7 @@
+import java.io.IOException as IOException
+import java.io.EOFException as EOFException
+import java.lang.IllegalArgumentException as Invalid
+try:
+    pass
+catch e: Invalid, IOException:
+    pass

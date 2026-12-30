@@ -210,7 +210,7 @@ final class Describe {
             return binding(varDecl, target);
         }
         if (target.node instanceof Stmt.Try.CatchClause clause) {
-            return target.name + typeSuffix(target, clause.typeRef);
+            return target.name + typeSuffix(target, clause.typeRefs.size() == 1 ? clause.typeRefs.get(0) : null);
         }
         return target.name + typeSuffix(target, null);
     }
