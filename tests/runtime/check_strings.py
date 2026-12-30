@@ -2,12 +2,15 @@
 """Focused Unicode code-point String semantics: golden values and bounds behavior."""
 import os
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SPRIG = ROOT / "bin" / ("sprig.cmd" if os.name == "nt" else "sprig")
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT / "tests/support"))
+from check_batch import dispatch_many
 passed = 0
 failed = []
 
@@ -89,16 +92,20 @@ POSITIVE = {
 
 with tempfile.TemporaryDirectory(prefix="sprig-strings-") as work:
     directory = Path(work)
-    for name, (source, expected) in RUNTIME_ERRORS.items():
-        path = directory / (name.replace(" ", "_") + ".spr")
-        path.write_text(source, encoding="utf-8")
-        result = call("run", path)
+    # Reuse the compiler across snippets. Each program still gets its own JVM.
+    runs = []
+    for cases in (RUNTIME_ERRORS, POSITIVE):
+        for name, (source, _) in cases.items():
+            path = directory / (name.replace(" ", "_") + ".spr")
+            path.write_text(source, encoding="utf-8")
+            runs.append(["run", path])
+    results = iter(dispatch_many(runs, timeout=60))
+    for name, (_, expected) in RUNTIME_ERRORS.items():
+        result = next(results)
         verify(f"runtime {name}", result.returncode != 0 and expected in result.stdout + result.stderr,
                f"exit={result.returncode} {result.stdout}{result.stderr}")
-    for name, (source, expected) in POSITIVE.items():
-        path = directory / (name.replace(" ", "_") + ".spr")
-        path.write_text(source, encoding="utf-8")
-        result = call("run", path)
+    for name, (_, expected) in POSITIVE.items():
+        result = next(results)
         verify(f"positive {name}", result.returncode == 0 and result.stdout.rstrip("\n") == expected,
                f"exit={result.returncode} {result.stdout!r} {result.stderr}")
 
@@ -133,13 +140,18 @@ with tempfile.TemporaryDirectory(prefix="sprig-strings-") as work:
                                                + '        out = i + out\n    return out\nprint(build())\n',
                                                False, "210"),
     }
-    for name, (source, kept_in_builder, expected) in ACCUMULATORS.items():
+    commands = []
+    outputs = []
+    for name, (source, _, _) in ACCUMULATORS.items():
         path = directory / (name.replace(" ", "_").replace("=", "") + ".spr")
         path.write_text(source, encoding="utf-8")
         java = directory / (path.stem + " java")
-        built = call("build", path, "--emit-java-only", "-d", java)
+        outputs.append(java)
+        commands.extend([["build", path, "--emit-java-only", "-d", java], ["run", path]])
+    results = iter(dispatch_many(commands, timeout=60))
+    for (name, (_, kept_in_builder, expected)), java in zip(ACCUMULATORS.items(), outputs, strict=True):
+        built, result = next(results), next(results)
         generated = "".join(file.read_text(encoding="utf-8") for file in sorted(java.rglob("*.java")))
-        result = call("run", path)
         verify(f"accumulator {name}",
                built.returncode == 0 and ("sprig.runtime.TextAccumulator" in generated) == kept_in_builder
                and result.returncode == 0 and result.stdout.rstrip("\n") == expected,
