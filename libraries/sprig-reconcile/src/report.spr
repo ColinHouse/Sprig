@@ -1,0 +1,104 @@
+import "./compare.spr" as engine
+import "./mapping.spr" as mapping
+import "@csv/csv.spr" as csv
+import "@std/bytes.spr" as bytes
+import "@std/maps.spr" as maps
+import "@std/text.spr" as text
+
+# Quoting alone does not stop spreadsheets from evaluating formulas.
+# Double a leading apostrophe too, so a saved note is reversible.
+priv func literal(value: String) -> String:
+    let trimmed = value.trim()
+    if value.startsWith("'") or value.startsWith("\t") or value.startsWith("\n") or value.startsWith("\r"):
+        return "'" + value
+    if not trimmed.isEmpty() and "=+-@＝＋－＠".contains(trimmed.substring(0, 1)):
+        return "'" + value
+    return value
+
+priv func checksum(value: String) -> String:
+    return bytes.to_hex(bytes.sha256(bytes.from_utf8(value)))
+
+priv func source_id(file: engine.Source) -> String throws Error:
+    return checksum(csv.encode(csv.Table(headers=file.columns, rows=file.rows)))
+
+# Include the entire input, even columns hidden from the review, and the
+# actual rules. Preview, search and page selection never change the ID.
+# This prevents accidental mix-ups. There is no secret or authentication.
+priv func comparison_id(report: engine.Report) -> String throws Error:
+    let plan = report.plan
+    let pairs: MutableList[List[String]] = [[plan.key, plan.right_key(), "Key"]]
+    for field in plan.fields:
+        pairs.append([field.name, field.other, mapping.title(field.rule)])
+    let rules = csv.encode(csv.Table(headers=["A", "B", "Rule"], rows=pairs.toList()))
+    return checksum(source_id(report.a) + source_id(report.b) + rules)
+
+func valid_note(note: String) -> Bool:
+    return note.length() <= 500 and not note.contains("\n") and not note.contains("\r") and not note.contains(String.fromCode(0))
+
+priv func table(report: engine.Report, notes: Map[String, String]) -> csv.Table throws Error:
+    let headers: MutableList[String] = ["Key", "Result", "Reviewed", "Review note", "Differences", "Side", "File", "Record"]
+    for field in report.plan.fields:
+        headers.append("Value / " + field.name)
+    headers.append("Comparison ID")
+    let id = comparison_id(report)
+    let rows: MutableList[List[String]] = []
+    var reviewed_count = 0
+    for item in report.items:
+        let differences = text.join(item.differences, " | ")
+        var reviewed = "No"
+        var note = ""
+        if item.status == engine.Status.Matched:
+            reviewed = ""
+        elif notes.containsKey(item.key):
+            reviewed = "Yes"
+            note = maps.get_or(notes, item.key, "")
+            if not valid_note(note):
+                throw Error("Invalid review note for “" + item.key + "”.")
+            reviewed_count += 1
+        func add(side: String, name: String, records: List[engine.Record], mark: String, comment: String) -> Unit:
+            for entry in records:
+                let row: MutableList[String] = [literal(item.key), engine.label(item.status), mark, literal(comment), literal(differences), side, literal(name), "" + entry.number]
+                for value in entry.values:
+                    row.append(literal(value))
+                if rows.isEmpty():
+                    row.append(id)
+                else:
+                    row.append("")
+                rows.append(row.toList())
+        add("A", report.a.name, item.a, reviewed, note)
+        add("B", report.b.name, item.b, reviewed, note)
+    if reviewed_count != notes.size():
+        throw Error("Every note needs a key with an issue in this comparison.")
+    return csv.Table(headers=headers.toList(), rows=rows.toList())
+
+# Output one row per original record. The presence of a note entry, even an
+# empty one, marks the entire key reviewed. Matches never need a review.
+func export_csv(report: engine.Report, notes: Map[String, String] = {}) -> String throws Error:
+    return csv.encode(table(report, notes))
+
+# Restore a previous export only after checking every original record.
+# Keys come from the current report, never from spreadsheet text.
+func restore_csv(report: engine.Report, saved: String) -> Map[String, String] throws Error:
+    if bytes.from_utf8(saved).length() > 8388608:
+        throw Error("Choose a Rowcheck export up to 8 MiB.")
+    let source = csv.parse(saved, csv.Format(max_rows=20000, max_columns=40))
+    let mismatch = "This file belongs to a different comparison. Check the two inputs, filenames, columns and rules."
+    if source.rows.size() != report.a.size() + report.b.size() or source.headers.size() != 9 + report.plan.fields.size():
+        throw Error(mismatch)
+    let notes: MutableMap[String, String] = {}
+    var start = 0
+    for item in report.items:
+        let row = source.rows[start]
+        if row[2] == "Yes":
+            var note = row[3]
+            if note.startsWith("'"):
+                note = note.substring(1)
+            if not valid_note(note):
+                throw Error("Invalid note at record " + (start + 2) + ".")
+            notes.set(item.key, note)
+        start += item.a.size() + item.b.size()
+    # A complete round trip also checks all repetitions of every note.
+    let expected = table(report, notes)
+    if source.headers != expected.headers or source.rows != expected.rows:
+        throw Error(mismatch)
+    return notes.toMap()

@@ -1,0 +1,125 @@
+import "../src/reconcile.spr" as rec
+import "@csv/csv.spr" as csv
+import "@std/test.spr" as test
+
+func inventory() -> rec.Plan:
+    return rec.Plan(key="SKU", other_key="Code", fields=[
+        rec.field("Product", rec.Rule.Trim, "Item"),
+        rec.field("Stock", rec.Rule.Number, "Count")
+    ], preview="Stock")
+
+func compare_inventory() -> Unit throws Error:
+    let a = rec.parse("SKU,Product,Stock\n001,Tea ,2.00\n1,Tea,3\n2,Cup,9007199254740993\n3,Spice,0.1\n", "store.csv")
+    let b = rec.parse("Count,Code,Item\n9007199254740992,2,Cup\n2,001,Tea\n0.100,3,spice\n5,4,Milk", "shelf.csv")
+    let report = rec.compare(a, b, inventory())
+    test.equal_int(report.items.size(), 5, "identifiers stay as text")
+    test.equal_int(report.issues, 4, "changed and missing keys")
+    test.equal_int(report.preview, 1, "preview follows the left column name")
+    assert(report.items.map(fn(item) => item.key) == ["1", "2", "3", "4", "001"])
+    assert(report.items[0].status == rec.Status.OnlyA)
+    assert(report.items[1].status == rec.Status.Changed)
+    assert(report.items[1].differences == ["Stock"])
+    assert(report.items[2].differences == ["Product"])
+    assert(report.items[3].status == rec.Status.OnlyB)
+    assert(report.items[4].status == rec.Status.Matched)
+    assert(report.items[4].a[0].values == ["Tea ", "2.00"])
+    assert(report.items[4].b[0].values == ["Tea", "2"])
+
+func duplicates() -> Unit throws Error:
+    let a = rec.parse("id,x\nx,1\ny,2\nx,3\nz,4", "left.csv")
+    let b = rec.parse("id,x\nx,1\nx,3\ny,2\ny,2", "right.csv")
+    let report = rec.compare(a, b, rec.Plan(key="id", fields=[rec.field("x")]))
+    assert(report.items.map(fn(item) => item.status) == [rec.Status.Duplicate, rec.Status.Duplicate, rec.Status.OnlyA])
+    let first = report.items[0]
+    assert(first.a.map(fn(row) => row.number) == [2, 4])
+    assert(first.b.map(fn(row) => row.number) == [2, 3])
+    assert(first.differences.isEmpty())
+    let out = csv.parse(rec.export_csv(report, {"x": "count by hand"}))
+    test.equal_int(out.rows.size(), 8, "one output per source record, even for repeated keys")
+    assert(out.cell(0, "Review note") == "count by hand" and out.cell(3, "Review note") == "count by hand")
+    assert(out.cell(1, "Record") == "4" and out.cell(1, "Value / x") == "3")
+    assert(out.cell(2, "Side") == "B" and out.cell(2, "File") == "right.csv")
+    assert(out.cell(0, "Reviewed") == "Yes" and out.cell(4, "Reviewed") == "No")
+
+func export_text() -> Unit throws Error:
+    let header = "id,title\n"
+    let a = rec.parse(header + "=A1,\"你好, \"\"Sprig\"\"\nbook\"\n+1,  -danger", "@name.csv")
+    let b = rec.parse(header + "=A1,other\n+1,ok")
+    let report = rec.compare(a, b, rec.Plan(key="id", fields=[rec.field("title")]))
+    let out = csv.parse(rec.export_csv(report, {"=A1": "\t=2+2", "+1": ""}))
+    assert(out.cell(0, "Key") == "'+1" and out.cell(0, "Reviewed") == "Yes")
+    assert(out.cell(0, "Value / title") == "'  -danger")
+    assert(out.cell(2, "Key") == "'=A1" and out.cell(2, "File") == "'@name.csv")
+    assert(out.cell(2, "Value / title") == "你好, \"Sprig\"\nbook")
+    assert(out.cell(2, "Review note") == "'\t=2+2")
+    assert(out.cell(2, "Differences") == "title")
+    assert(report.items[1].key == "=A1")
+
+func rejects(work: fn() -> rec.Report throws Error, detail: String) -> Unit throws Error:
+    try:
+        work()
+    catch problem: Error:
+        assert(problem.message.contains(detail), problem.message)
+        return
+    throw Error("expected an error containing " + detail)
+
+func invalid() -> Unit throws Error:
+    let source = rec.parse("id,val,n\n1,x,7", "a.csv")
+    let empty = rec.parse("id,val,n\n", "b.csv")
+    let plan = rec.Plan(key="id", fields=[rec.field("n", rec.Rule.Number)])
+    assert(rec.compare(empty, empty, plan).items.isEmpty())
+    let direct = rec.Source(name="stock", columns=["id", "n"], rows=[["0004", "2"]])
+    assert(rec.compare(direct, direct, plan).issues == 0)
+    rejects(fn() => rec.compare(direct.with(rows=[["0004"]]), empty, plan), "record 2")
+    let bad = "bad" + String.fromCode(0)
+    rejects(fn() => rec.compare(rec.parse("id,n", bad), empty, plan), "name")
+    rejects(fn() => rec.compare(direct.with(name=bad), empty, plan), "name")
+    rejects(fn() => rec.compare(direct.with(rows=[["a", bad]]), empty, plan), "NUL")
+    rejects(fn() => rec.compare(direct.with(columns=["id", "id"]), empty, plan), "duplicate")
+    rejects(fn() => rec.compare(source, empty, rec.Plan(key="id", fields=[])), "at least one")
+    rejects(fn() => rec.compare(source, empty, rec.Plan(key="id", fields=[rec.field("n")], preview="val")), "preview")
+    rejects(fn() => rec.compare(source, empty, rec.Plan(key="id", fields=[rec.field("none")])), "none")
+    rejects(fn() => rec.compare(source, empty, rec.Plan(key="id", fields=[rec.field("n"), rec.field("n")])), "more than once")
+    rejects(fn() => rec.compare(source, empty, rec.Plan(key="id", fields=[rec.field("n"), rec.field("val", rec.Rule.Exact, "n")])), "more than once")
+    rejects(fn() => rec.compare(source, empty, rec.Plan(key="id", fields=[rec.field("id")])), "key")
+    rejects(fn() => rec.compare(rec.parse("id,n\n ,1", "bad.csv"), empty, plan), "bad.csv, record 2")
+    rejects(fn() => rec.compare(source, rec.parse("id,n\n1,broken", "bad.csv"), plan), "bad.csv, record 2")
+    rejects(fn() => rec.compare(source, rec.parse("id,n\nx,1e309"), plan), "decimal")
+    rejects(fn() => rec.compare(rec.parse("id,n\n1," + "a".repeat(1048576)), empty, plan), "1 MiB")
+    rejects(fn() => rec.compare(rec.parse("id,n\n1,2,3"), empty, plan), "record 2")
+    rejects(fn() => rec.compare(rec.parse("id,n\n" + "x,1\n".repeat(10001)), empty, plan), "10000")
+
+func checkpoints() -> Unit throws Error:
+    let a = rec.parse("key,sku,units,id\nx,t1,1,90\ny,t2,2,31\nx,t1,2,32", "orders.csv")
+    let b = rec.parse("key,sku,units,id\nx,t1,1,90\nz,t2,2,69", "payouts.csv")
+    let plan = rec.Plan(key="key", fields=[rec.field("sku"), rec.field("units")])
+    let report = rec.compare(a, b, plan)
+    let notes = {"x": "' note", "y": "+1", "z": ""}
+    for invalid in [{"absent": ""}, {"z": "n".repeat(501)}, {"z": "a" + String.fromCode(0)}]:
+        var rejected = false
+        try:
+            rec.export_csv(report, invalid)
+        catch problem: Error:
+            rejected = problem.message.contains("note")
+        assert(rejected, "no silent loss of notes on export")
+    let saved = rec.export_csv(report, notes)
+    assert(rec.restore_csv(report, saved) == notes)
+    let preview = rec.compare(a, b, plan.with(preview="units"))
+    assert(rec.restore_csv(preview, saved) == notes)
+    let altered = a.with(rows=[["x", "t1", "1", "91"], a.rows[1], a.rows[2]])
+    let reordered = a.with(rows=[a.rows[1], a.rows[0], a.rows[2]])
+    let other_rule = plan.with(fields=[rec.field("sku"), rec.field("units", rec.Rule.Number)])
+    for current in [rec.compare(altered, b, plan), rec.compare(reordered, b, plan), rec.compare(a, b, other_rule)]:
+        var rejected = false
+        try:
+            rec.restore_csv(current, saved)
+        catch problem: Error:
+            rejected = problem.message.contains("different comparison")
+        assert(rejected, "progress belongs to one comparison")
+
+test.check("report identity and review notes", checkpoints)
+test.check("inventory with different headers", compare_inventory)
+test.check("duplicates on either side", duplicates)
+test.check("quoted export and spreadsheet prefixes", export_text)
+test.check("invalid plans and input", invalid)
+test.finish()

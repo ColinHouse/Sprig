@@ -1,0 +1,359 @@
+# Rowcheck theme. No application data is interpolated into this sheet.
+let css = """
+    /* Layout and controls */
+    :root {
+      --accent: #006b5e; --deep: #00574c; --ink: #101214; --rule: #d1d7de; --muted: #575e68;
+      --tint: #e5f6ef; --paper: #f2f3f5; --radius: .48rem; --blue: var(--accent);
+      font: clamp(13.25px, 1.041667vw, 17px)/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+      color: var(--ink); letter-spacing: .002em; font-optical-sizing: none; -webkit-font-smoothing: antialiased;
+    }
+    body { min-width: 0; font-size: 1.44rem }
+    main { max-width: 100rem; padding: 0 0 1.5rem }
+    button, input, textarea, select { letter-spacing: inherit }
+    button { font-weight: 580 }
+    button:not(:disabled), a { cursor: pointer }
+    a { text-decoration: none }
+    button:hover { background: var(--paper) }
+    button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline-color: #007f70 }
+    .ui-action, .ui-row > *, .intro > *, .workspace > *, .ui-stack > *, .file-pair > * { min-width: 0 }
+    .between { justify-content: space-between }
+    .button, .ui-controls button {
+      display: inline-flex; align-items: center; justify-content: center; gap: .85rem;
+      padding: 0 1.2rem; height: 3.2rem; border: 1.5px solid var(--accent); border-radius: .55rem;
+      font-size: 1.28rem; line-height: 1.2; font-weight: 600; white-space: nowrap;
+    }
+    .button:hover, .ui-controls button:hover { background: var(--tint) }
+    .primary, .ui-controls .ui-primary { background: var(--accent); color: white }
+    .primary:hover, .ui-controls .ui-primary:hover { background: var(--deep) }
+    .button::before, .settings::before, .next-issue::after, .back::before { content: ""; display: inline-block; flex: none }
+    .import::before, .export::before {
+      width: 1.48rem; height: 1.42rem; background: currentColor;
+      clip-path: polygon(45% 73%,45% 18%,24% 40%,17% 33%,50% 0,83% 33%,76% 40%,55% 18%,55% 73%,45% 73%,45% 91%,90% 91%,90% 67%,100% 67%,100% 100%,0 100%,0 67%,10% 67%,10% 91%,45% 91%);
+    }
+    .import::before { color: var(--accent) }
+    .export::before { clip-path: polygon(45% 0,55% 0,55% 54%,76% 33%,83% 40%,50% 74%,17% 40%,24% 33%,45% 54%,45% 0,0 0,0 67%,10% 67%,10% 91%,90% 91%,90% 67%,100% 67%,100% 100%,0 100%,0 0) }
+    .mark::before, .done::before { content: ""; display: inline-block; width: 1.07em; height: .53em; border: solid currentColor; border-width: 0 0 .14em .14em; transform: translateY(-.13em) rotate(-45deg) }
+    .cancel::before { display: none }
+    .bar { height: 5rem; border-bottom: 1px solid #bdc5ce; padding: 0 2rem 0 2.62rem }
+    .brand { gap: 2.05rem }
+    .wordmark { font-size: 2.19rem; letter-spacing: -.035em; font-weight: 820; position: relative; padding-left: 1.6em }
+    .wordmark::before, .wordmark::after {
+      content: ""; position: absolute; left: 0; top: .18em; width: .58em; height: .58em;
+      border: .085em solid var(--accent); border-radius: .15em;
+    }
+    .wordmark::after { left: .36em; top: .45em; background: white }
+    .sample { padding-left: 2rem; border-left: 1.5px solid #a8b0bc; color: #626872; font-size: 1.34rem; font-weight: 550; white-space: nowrap }
+    .actions { gap: 1rem }
+    .actions .button { min-width: 12.25rem }
+    .intro { display: grid; grid-template-columns: 1fr 36%; gap: 2rem; align-items: end; margin: 2.8rem 2.38rem 2.24rem }
+    h1 { font-size: 3.12rem; letter-spacing: -.027em; line-height: 1.18; font-weight: 800; overflow-wrap: anywhere }
+    .files { margin-top: .95rem; gap: 1.9rem; font-weight: 510; color: #40444a }
+    .sources { gap: 1.42rem }
+    .source { gap: .8rem }
+    .file, .records th > span, .records td > span:not(.badge, .done), .open-record { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+    .arrow { transform: scaleX(1.24); font-size: 1.58rem; line-height: 1; flex: none }
+    .tag { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 1.72em; height: 1.56em; border-radius: .28em; font-weight: 680 }
+    .tag.A { color: #176b20; background: #d6f4d8 }
+    .tag.B { color: #66349b; background: #eadbf9 }
+    .settings, .link, .tab, .open-record { display: inline-flex; align-items: center; padding: 0; color: var(--accent); border: none; background: transparent; border-radius: 0 }
+    .settings, .link { gap: .62em; font-size: .96em; text-decoration: underline; text-underline-offset: .24em; text-decoration-thickness: .06em }
+    .settings { color: var(--muted); border-left: 1px solid #a8b0bc; padding-left: 1.82rem; flex-shrink: 0 }
+    .settings::before {
+      width: 1.1em; height: 1.08em;
+      background:
+        radial-gradient(circle at 34% 18%, white 6%, currentColor 8% 15%, transparent 17%),
+        radial-gradient(circle at 69% 50%, white 6%, currentColor 8% 15%, transparent 17%),
+        radial-gradient(circle at 43% 82%, white 6%, currentColor 8% 15%, transparent 17%),
+        linear-gradient(transparent 14%, currentColor 14% 22%, transparent 22% 46%, currentColor 46% 54%, transparent 54% 78%, currentColor 78% 86%, transparent 86%);
+    }
+    .settings:hover, .link:hover, .tab:hover { color: var(--deep); background: transparent; text-decoration-thickness: .1em }
+    .progress { gap: .72rem; margin-bottom: .56rem; color: var(--muted); font-weight: 560 }
+    .ui-meter { background: #d8dee2; height: .54rem; border-radius: 1rem; overflow: hidden }
+    .ui-meter i { border-radius: 1rem; height: 100%; background: var(--accent) }
+    .workspace { display: grid; grid-template-columns: minmax(0, 58.9fr) minmax(0,41.1fr); margin: 0 1.8rem 0 2.05rem }
+    .results { padding: 1.12rem 1.15rem 1rem 0 }
+    .toolbar { height: 3.74rem; border-bottom: 1px solid var(--rule); align-items: start; gap: 1.1rem }
+    .tabs { flex: 1; justify-content: space-between; height: 100%; gap: 0; max-width: 31rem }
+    .tabs .ui-action { height: 100% }
+    .tabs .ui-action:first-child button { padding-right: 1.08rem }
+    .progress .between { flex-wrap: wrap; gap: .22rem .7rem }
+    .tab { font-size: 1.42rem; color: #474b50; font-weight: 500; padding: 0 .56rem 1.03rem; position: relative }
+    .tab.active { color: var(--accent); font-weight: 620 }
+    .tab.active::after { content: ""; position: absolute; left: 0; bottom: .17rem; height: .29rem; border-radius: .22rem; width: 100%; background: currentColor }
+    .search { flex: 0 0 32.8%; margin-left: auto; font-size: 1.28rem }
+    input, select, .ui-search input { height: 3.24rem; padding: 0 1rem; border: 1px solid #939daa; font-size: 1.28rem }
+    input::placeholder, textarea::placeholder { color: #616873; opacity: 1 }
+    .ui-search input { padding-left: 2.7em; height: 3.1rem }
+    .ui-search button { font-size: 1em; border: 0 }
+    .ui-search button:hover { background: transparent }
+    .clear { margin-top: .85rem; font-size: 1.13rem }
+    /* Results */
+    table { border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: inherit }
+    th, td { text-align: left; background-clip: padding-box; padding: .48rem 1rem; height: 3.52rem; min-width: 0; overflow-wrap: anywhere }
+    th { font-weight: 600 }
+    thead th {
+      height: 3.12rem; font-size: 1.17rem; color: #56595f; background: var(--paper); line-height: 1.15;
+      letter-spacing: .015em; text-transform: uppercase; font-weight: 700; border: none
+    }
+    thead th:first-child { border-radius: .25rem 0 0 .25rem }
+    thead th:last-child { border-radius: 0 .25rem .25rem 0 }
+    .records { margin-top: 1.7rem }
+    .records th, .records td { padding: .38rem .5rem .38rem 1.62rem }
+    .records thead th:nth-child(1) { width: 26.3% }
+    .records thead th:nth-child(2), .records thead th:nth-child(3) { width: 21.3% }
+    .records tbody::before { display: table-row; content: ""; height: .49rem }
+    .records tbody tr { position: relative }
+    .records tbody tr:hover { background: #f4faf8 }
+    .records tbody tr:has(.selected) { background: var(--tint) }
+    .records tbody tr:has(.selected) th::before {
+      content: ""; position: absolute; top: 0; left: -.32rem; width: .32rem; height: 100%;
+      background: #007665; border-radius: .3rem; pointer-events: none
+    }
+    .records .ui-action { display: block }
+    .records .open-record {
+      display: block; width: 100%; font-size: 1em; text-align: left; font-weight: 670;
+      color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap
+    }
+    .open-record:hover { background: transparent }
+    .open-record::after { content: ""; position: absolute; inset: 0; cursor: pointer }
+    .records tr:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px }
+    .records button:focus-visible { outline: none }
+    .badge, .done { display: inline-flex; align-items: center; gap: .58em; white-space: nowrap; letter-spacing: -.005em }
+    .badge::before { content: ""; width: .68em; height: .68em; border-radius: 100%; background: var(--dot); flex-shrink: 0 }
+    .amber { --dot: #fa8b05 }
+    .blue { --dot: #087bd5 }
+    .violet { --dot: #9354d6 }
+    .green { --dot: #209214 }
+    .done { color: var(--accent); font-weight: 620 }
+    .done::before { width: .72em; height: .38em }
+    .empty { display: block; text-align: center; padding: 4rem 0; color: var(--muted) }
+    .pager { margin-top: 2.6rem; padding: 1rem .25rem 0 .1rem; border-top: 1px solid var(--rule); font-size: 1.26rem; color: #44484d }
+    .pages { gap: 1rem }
+    .pages button { border-radius: .55rem; border-color: #aab5bf; height: 2.56rem; padding: 0 1.06rem; font-size: .98em; color: var(--deep); line-height: 1; font-weight: 560 }
+    .pages button:disabled { color: #767f8d; font-weight: 450; border-color: #c4cbd4 }
+    .prev::before, .next::after { content: ""; display: inline-block; width: .39em; height: .39em; border-style: solid; border-width: .11em .11em 0 0; vertical-align: .06em }
+    .prev::before { transform: rotate(-135deg); margin-right: .48em }
+    .next::after { transform: rotate(45deg); margin-left: .5em }
+    /* Comparison */
+    .panel { padding: 1.38rem 0 1rem 2rem; border-left: 1px solid #c9cfd5 }
+    .panel > .ui-action:has(.back) { display: none }
+    .identity { gap: .8rem; padding-right: .38rem }
+    .identity .badge { font-weight: 570; flex-shrink: 0; font-size: 1.35rem }
+    .key { white-space: pre-wrap; unicode-bidi: plaintext; font-size: 2.66rem; line-height: 1.23; font-weight: 800; letter-spacing: -.02em; overflow-wrap: anywhere }
+    .key.long { font-size: 1.4rem; line-height: 1.36; max-height: 6.8em; overflow-y: auto }
+    .open-record { white-space: pre; unicode-bidi: plaintext }
+    .summary { display: block; color: var(--muted); margin-top: .34rem }
+    .pair, .duplicates { margin-top: 1.93rem }
+    .pair th:first-child { width: 28% }
+    .pair thead th:not(:first-child) { padding-left: .45rem }
+    .pair tbody td { padding-left: 1.48rem }
+    .value { white-space: pre-wrap; max-height: 12rem; display: block; overflow: auto; tab-size: 3 }
+    .pair td:has(.different) { background: #ffeddd }
+    .blank { color: var(--muted); font-style: italic }
+    .panel .review-form { margin-top: 3.38rem }
+    .review-form label { width: 100%; gap: .8rem; font-size: 1.4rem }
+    .review-form input { height: 3.33rem; padding: 0 1.15rem }
+    .review-form .button { width: 100%; margin-top: 2.86rem; height: 3.68rem; font-size: 1.4rem; font-weight: 650; gap: 1em }
+    .panel-links { margin-top: 1.75rem }
+    .link { text-decoration-skip-ink: auto; font-weight: 550 }
+    .resume { font-size: 1.09rem; color: var(--accent); font-weight: 500 }
+    .next-issue::after, .back::before {
+      width: 1em; height: .75em; background: currentColor;
+      clip-path: polygon(0 44%,79% 44%,55% 11%,63% 3%,100% 50%,63% 97%,55% 89%,79% 56%,0 56%)
+    }
+    .back::before { transform: rotate(180deg) }
+    .review-state { margin-top: 1.7rem }
+    .review-state + .review-form { margin-top: 1rem }
+    .duplicates { font-size: 1.15rem }
+    .duplicates .source { font-weight: 620 }
+    .occurrence { margin-bottom: .65rem; border: 1px solid var(--rule); border-radius: .4rem }
+    .occurrence th, .occurrence td { height: 2.33rem; padding: .4rem .65rem; white-space: normal }
+    .occurrence th:first-child { width: 44% }
+    .occurrence .source { gap: .38em }
+    .occurrence .file { white-space: normal }
+    .occurrence td, .occurrence tbody th { border: none; font-weight: 400 }
+    .occurrence thead th { font-size: .92em }
+    .duplicates + .review-form { margin-top: 1.5rem }
+    /* Import and mapping */
+    .ui-dialog, .staged {
+      width: min(42rem, 95vw); padding: 1.6rem; border-radius: .86rem;
+      border: 1px solid #c3cbd4; font-size: 1.18rem; background: white
+    }
+    .ui-dialog { box-shadow: 0 .9rem 4rem #13232c24 }
+    .ui-dialog::backdrop { background: #192d4252 }
+    .ui-dialog h2, .staged .between { border-bottom: 1px solid #c9cfd5; padding: 0 0 1.27rem; margin: 0 0 1.4rem }
+    .ui-dialog h2, .staged h1 { letter-spacing: -.04em; font-weight: 780; font-size: 2.18rem; line-height: 1.1 }
+    .ui-dialog .ui-close { font-size: 2.6rem; color: var(--muted); top: 1.08rem; right: .28rem; line-height: 1 }
+    .ui-dialog:has(.file-pair) { width: min(50rem, 95vw) }
+    .ui-dialog form, .configure { display: grid; grid-template-columns: minmax(0,1fr); gap: 1.08rem }
+    .file-pair, .key-pair { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 1.4rem; align-items: start }
+    .ui-upload, .key-input { gap: .82rem }
+    .ui-pick { gap: .65rem; cursor: pointer; min-width: 0; overflow: hidden; min-height: 6rem; flex-direction: row }
+    .ui-pick span { min-width: 0; overflow-wrap: anywhere }
+    .ui-pick::before { flex: none }
+    .ui-upload textarea { height: 9rem; font-size: 1rem; overflow-wrap: anywhere }
+    .key-input .source { font-size: 1.26rem; font-weight: 590; color: #3d4045 }
+    .key-input:first-child { border-right: 1px solid var(--rule); padding-right: 1.4rem }
+    select { width: 100%; text-overflow: ellipsis; cursor: pointer; padding-left: .72rem; height: 2.94rem }
+    .key-input label > span, .mapping label > span { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap }
+    .help, .notice { font-size: 1.088rem; color: var(--muted) }
+    .notice, .warning { display: block; padding: .65rem .8rem; background: #fff2e4; color: #864015; border-radius: .4rem }
+    .warning { margin-top: .5rem; font-size: 1.04rem }
+    .section { margin-top: .92rem; font-weight: 750; font-size: 1.52rem; letter-spacing: -.03em }
+    .mapping thead th { padding: .4rem .7rem; height: 2.8rem; font-size: 1rem }
+    .mapping .source { gap: .44rem }
+    .mapping thead th:nth-child(1) { width: 36% }
+    .mapping thead th:nth-child(2) { width: 34% }
+    .mapping select { height: 2.48rem; font-size: 1.1rem }
+    .mapping tbody th, .mapping tbody td { padding: .55rem .68rem; height: auto }
+    .ui-controls { gap: .9rem; margin-top: 1.25rem }
+    .ui-controls button { min-width: 7.8rem; height: 3.15rem; font-size: 1.13rem }
+    .ui-controls button.ui-primary { min-width: 12rem }
+    .staged { width: min(50rem, 95vw); margin: 3rem auto }
+    .staged .button { font-size: 1.13rem }
+    .staged .primary::before { display: none }
+    body:has(.staged) { background: #f1f3f5 }
+    @media (min-width:851px) {
+      .tabs.many .tab { font-size: 1.17rem; padding-inline: .3rem }
+    }
+    @media (min-width:851px) and (max-width:1180px) {
+      .progress { font-size: 1.23rem }
+      .progress .resume { font-size: .98rem }
+      .toolbar { height: auto; flex-wrap: wrap; border: 0 }
+      .tabs { flex-basis: 100%; max-width: none; border-bottom: 1px solid var(--rule) }
+      .search { flex-basis: 100% }
+      .tab { font-size: 1.32rem; padding-bottom: .72rem }
+      .records th, .records td { padding-left: .65rem }
+      .records { font-size: clamp(15px, 1.72vw, 19px); margin-top: 1rem }
+      .pair tbody td, .pair th { padding-left: .65rem; padding-right: .37rem }
+      .pair thead th { font-size: 1rem }
+      .pair .source { gap: .42rem }
+      .panel { padding-left: 1.45rem }
+      .pair { font-size: 1.23rem }
+      .pair th:first-child { width: 30.5% }
+      .pair th, .pair tbody td { padding-right: .26rem; padding-left: .48rem }
+      .files, .sources { gap: .8rem }
+      .settings { padding-left: .84rem }
+      .intro { grid-template-columns: minmax(0,1fr) 31%; gap: 1rem }
+    }
+
+    @media (min-width:1181px) and (min-aspect-ratio:31/20) {
+      .intro { margin-top: 1.8rem; margin-bottom: 1.8rem }
+      .records th, .records td { height: 3.29rem }
+      .pager { margin-top: 1.92rem }
+      .review-form .button { margin-top: 1.8rem }
+      .panel .review-form { margin-top: 2rem }
+      .panel-links { margin-top: 1.24rem }
+      main { padding-bottom: .85rem }
+    }
+    @media (min-width:1181px) and (min-aspect-ratio:17/10) {
+      .intro { margin-top: 1.18rem; margin-bottom: 1.2rem }
+      .records { margin-top: .95rem }
+      .records th, .records td { height: 3rem }
+      .pair { margin-top: 1.15rem }
+      .pager { margin-top: 1.22rem }
+      .panel .review-form { margin-top: 1.52rem }
+    }
+    @media (max-width:850px) {
+      :root { font-size: clamp(13px, 4.1vw, 17px) }
+      main { padding: 0 1rem 1.3rem }
+      body { font-size: 1rem }
+      .bar { height: auto; padding: 1.02rem 0 1.16rem; flex-direction: column; gap: 1.25rem; align-items: start }
+      .wordmark { font-size: 1.68rem; letter-spacing: -.04em; padding-left: 1.8em }
+      .wordmark::before { left: .16em }
+      .wordmark::after { left: .52em }
+      .brand { gap: 1.3rem }
+      .sample { font-size: 1.08rem; padding-left: 1.38rem }
+      .actions { width: 100%; gap: .8rem }
+      .actions .button { height: 2.7rem; min-width: 0; padding: 0 .36rem; flex: 1; gap: .75rem; font-size: 1.035rem }
+      .import::before, .export::before { width: 1.21em; height: 1.16em }
+      .intro { margin: 1.47rem .08rem 1.19rem; grid-template-columns: minmax(0,1fr); gap: 1.22rem }
+      h1 { font-size: 1.94rem; line-height: 1.18 }
+      .files { margin-top: .77rem; gap: .82rem; flex-wrap: wrap }
+      .sources { flex-basis: 100%; gap: 1.22rem; font-size: 1.04rem }
+      .source { gap: .65rem }
+      .arrow { font-size: 1.35rem }
+      .settings { border: none; padding-left: .42rem; font-size: 1.11rem; gap: .9rem }
+      .progress { gap: .5rem; font-size: 1.13rem; margin: 0; font-weight: 500 }
+      .ui-meter { height: .38rem }
+      .resume { font-size: .93rem }
+      .workspace { margin: 0; display: block }
+      .inspecting .intro, .inspecting .results, .rowcheck:not(.inspecting) .panel { display: none }
+      .results { padding: 0 }
+      .toolbar { height: auto; display: block; border: none }
+      .tabs { max-width: none; height: 3.03rem; border-bottom: 1px solid var(--rule) }
+      .tabs .ui-action { flex: 0 1 auto }
+      .tabs .ui-action:first-child button { padding-right: .5rem }
+      .tab { font-size: 1.04rem; padding: .34rem .48rem .44rem }
+      .tab.active::after { height: .24rem; bottom: 0 }
+      .tabs.many { gap: .25rem; height: 3.7rem }
+      .tabs.many .tab { white-space: normal; text-wrap: balance; line-height: 1.2; font-size: .98rem; padding-inline: .25rem }
+      .search { margin-top: 1.05rem; font-size: 1rem }
+      input, .ui-search input { height: 2.52rem; font-size: max(1rem,16px) }
+      .records { margin-top: 1.06rem; font-size: .99rem; letter-spacing: -.022em }
+      .records th, .records td { height: 2.36rem; padding: .2rem .04rem .2rem .62rem }
+      .records thead th { font-size: .79rem; height: 2.04rem; padding-left: .61rem; letter-spacing: -.005em }
+      .records thead th:first-child { width: 26.4% }
+      .records thead th:last-child { padding-left: 1rem }
+      .records tbody::before { height: .34rem }
+      .records tbody td:last-child { padding-left: .27rem }
+      .badge, .records .done { font-size: .965rem; gap: .47rem }
+      .badge::before { width: .75em; height: .75em }
+      .pager { border: 0; padding: 0; margin-top: 1.43rem; font-size: 1.01rem }
+      .pages { gap: .78rem }
+      .pages button { height: 2.29rem; padding: 0 .84rem; font-size: .98em }
+      .panel { border: 0; padding: 1.65rem .1rem 0 }
+      .panel > .ui-action:has(.back) { display: inline-flex }
+      .back { display: flex; font-size: 1.1rem; gap: .66rem }
+      .back::before { transform: rotate(180deg) }
+      .identity { margin-top: 1.8rem; padding-right: 0 }
+      .key { font-size: 2.22rem; letter-spacing: -.04em }
+      .identity .badge { font-size: 1.13rem; gap: .62rem }
+      .summary { margin-top: .32rem; font-size: 1.19rem }
+      .pair { margin-top: 1.94rem; font-size: 1.14rem }
+      .pair th, .pair tbody td { padding: .47rem .33rem .47rem .55rem; height: 3.09rem }
+      .pair thead th, .pair thead th:not(:first-child) { font-size: .83rem; padding: .36rem .06rem .36rem .53rem; height: 2.55rem }
+      .pair .source { gap: .38rem }
+      .panel .review-form { margin-top: 2.92rem }
+      .review-state + .review-form { margin-top: 1rem }
+      .review-form label { font-size: 1.22rem; gap: .71rem }
+      .review-form input { height: 3rem; padding: 0 .91rem; font-size: 1.07rem }
+      .review-form .mark { margin-top: 4rem; height: 3.35rem; font-size: 1.23rem }
+      .panel-links { margin-top: 1.5rem }
+      .duplicates { font-size: .99rem }
+      .occurrence thead th { font-size: .79rem }
+      .panel-links, .review-state { font-size: 1.17rem }
+      .ui-dialog, .staged { padding: 1rem; font-size: 1rem }
+      .ui-dialog h2, .staged h1 { font-size: 1.53rem }
+      .ui-dialog .ui-close { top: .57rem; right: 0; font-size: 2rem }
+      .ui-dialog h2, .staged .between { margin-bottom: .98rem; padding-bottom: 1rem }
+      .ui-dialog form, .configure { gap: .85rem }
+      .key-pair { gap: .74rem }
+      .key-input:first-child { padding-right: .72rem }
+      .key-input .source { font-size: 1.02rem }
+      .mapping thead th { padding-left: .25rem; padding-right: .12rem; font-size: .77rem }
+      .mapping tbody td, .mapping tbody th { padding: .47rem .16rem; font-size: .98rem }
+      .mapping thead th:first-child { width: 30% }
+      .mapping thead th:nth-child(2) { width: 37% }
+      .section { font-size: 1.24rem; margin-top: .36rem }
+      select, .mapping select { font-size: max(.93rem,16px); padding-left: .3rem; padding-right: 0; height: 2.62rem }
+      .help, .notice { font-size: .99rem }
+      .file-pair { display: flex; flex-direction: column; gap: .9rem }
+      .ui-upload { width: 100%; gap: .45rem }
+      .ui-upload textarea { min-height: 4.5rem; height: 4.5rem; font-size: 1rem }
+      .ui-pick { min-height: 3.3rem }
+      .ui-controls { margin-top: .3rem; gap: .7rem }
+      .ui-controls button, .ui-controls button.ui-primary, .staged .button { min-width: 0; height: 2.73rem; padding: 0 .91rem; font-size: 1rem }
+      .staged { margin: 1rem 0; width: 100% }
+    }
+    @media (max-width:365px) {
+      .actions .button { gap: .5rem }
+      .records th, .records td { padding-left: .31rem }
+      .records .badge, .records .done { gap: .32rem }
+      .pair thead th, .pair thead th:not(:first-child) { padding-left: .24rem }
+    }
+    @media (prefers-contrast: more) {
+      .records tbody tr:has(.selected) { outline: 2px solid var(--accent) }
+      .different { text-decoration: underline; text-underline-offset: .2em }
+    }
+    """

@@ -1,0 +1,30 @@
+# Deliberately contains a repeated order, a missing payout and a stray payout.
+let orders = """
+    Order ID,Customer,Amount,Currency
+    ORD-1048,Mira Chen,128.00,USD
+    ORD-1049,Ari Park,46.50,USD
+    ORD-1051,Sofia Costa,40.00,USD
+    ORD-1051,Sofia Costa,42.00,USD
+    ORD-1052,Noah Singh,96.00,USD
+    ORD-1053,Thomas Reed,35.00,USD
+    ORD-1054,Dana Brooks,60.00,USD
+    ORD-1055,Kai Sato,24.00,USD
+    ORD-1056,Mei Wong,20.00,USD
+    ORD-1057,Jon Kim,72.50,USD
+    ORD-1058,Maya Novak,18.40,USD
+    ORD-1059,Lea Hart,30.00,USD
+    """
+
+let payouts = """
+    Order ID,Customer,Amount,Currency
+    ORD-1048,Mira Chen,118.00,USD
+    ORD-1050,Robin Perez,72.00,USD
+    ORD-1051,Sofia Costa,42.00,USD
+    ORD-1052,Noah Singh,69.00,USD
+    ORD-1054,Dana Brooks,60.00,USD
+    ORD-1055,Kai Sato,24.00,USD
+    ORD-1056,Mei Wong,20.00,USD
+    ORD-1057,Jon Kim,72.50,USD
+    ORD-1058,Maya Novak,18.40,USD
+    ORD-1059,Lea Hart,30.00,USD
+    """

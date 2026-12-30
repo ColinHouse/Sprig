@@ -2,6 +2,31 @@
 
 Once you've done the [tutorial](/en/tutorial/), these fuller programs are a good next step. They all live in the repository's `examples/` directory, and each one's README explains how to run it, what it depends on and what its limits are.
 
+## Reconcile two CSVs
+
+![Rowcheck shows an order alongside its payout with a ten dollar difference](/rowcheck.png)
+
+Run these commands from the repository root on `main`. The v0.11.0-beta.1
+download predates Rowcheck. The first resolve needs network access.
+
+```sh
+python3 scripts/build.py
+cd examples/rowcheck
+../../bin/sprig resolve
+../../bin/sprig run --offline
+```
+
+Open the local address printed in the terminal. Order `ORD-1048` is for
+`128.00` and the payout is `118.00`. Enter a note, click **Mark reviewed**,
+then open `ORD-1051` to see two orders under one ID. Click **Export CSV**
+to save all records and your progress.
+
+Click **Import CSVs** to try your own UTF-8 files with headers. Click
+**Choose columns** to choose a key on each side and pair up the fields.
+You can also [check inventory from a short program](/en/tutorial/ch25-local-ui).
+See [the Rowcheck source and guide](https://github.com/ColinHouse/Sprig/tree/main/examples/rowcheck)
+to resume a review.
+
 ## Compare two test runs
 
 ![Gateboard sample showing 17 passes and one failure](/gateboard.png)

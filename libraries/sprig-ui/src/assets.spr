@@ -13,6 +13,21 @@ let client = """
       const limit = Number(area.dataset.limit);
       const initial = "Choose file";
       let version = 0;
+      let original = input.textContent;
+
+      // A textarea normalizes CR and CRLF, and plain form submission
+      // normalizes again. Preserve exact text, including quoted CSV cells.
+      input.form?.addEventListener("formdata", ({formData}) => {
+        const text = original ?? input.value;
+        if (!text.includes(String.fromCharCode(10)) && !text.includes(String.fromCharCode(13))) return;
+        const bytes = new TextEncoder().encode(text);
+        let raw = "";
+        for (let i = 0; i < bytes.length; i += 16384) {
+          raw += String.fromCharCode(...bytes.subarray(i, i + 16384));
+        }
+        formData.set(input.name, btoa(raw).replaceAll("+", "-").replaceAll("/", "_"));
+        formData.set(input.name + ".encoding", "base64url");
+      });
 
       function error(text) {
         alert.textContent = text;
@@ -21,6 +36,7 @@ let client = """
 
       input.addEventListener("input", () => {
         ++version;
+        original = null;
         name.value = "";
         chooser.value = "";
         label.textContent = initial;
@@ -31,6 +47,7 @@ let client = """
         const file = chooser.files[0];
         if (!file) return;
         const current = ++version;
+        original = null;
         input.value = name.value = "";
         label.textContent = initial;
         chooser.value = "";
@@ -39,6 +56,7 @@ let client = """
         try {
           const text = new TextDecoder("utf-8", {fatal: true}).decode(await file.arrayBuffer());
           if (current !== version) return;
+          original = text;
           input.value = text;
           label.textContent = name.value = file.name;
           error("");

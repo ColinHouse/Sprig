@@ -36,7 +36,7 @@ writes UTF-8 CSV, reads it back and accesses cells by header without Java import
 
 | Value or function | Contract |
 |---|---|
-| `Format(delimiter=",", header=true)` | Delimiter is exactly one Unicode code point except quote, CR, LF or NUL. Tabs and semicolons work. `header` explicitly controls reading/writing the header record. |
+| `Format(delimiter=",", header=true, max_rows=0, max_columns=0)` | Delimiter is exactly one Unicode code point except quote, CR, LF or NUL. Tabs and semicolons work. `header` explicitly controls reading/writing the header record. |
 | `Table(headers, rows)` | `headers: List[String]`, `rows: List[List[String]]`. Values remain text; numbers, dates, booleans and `null` text are never inferred. |
 | `table.cell(row, column)` | Zero-based data row and exact case-sensitive header name. Unknown names and invalid row indices throw `CsvError`. |
 | `table.column_index(column)` | The position of that header's cells in each row, for reading a column in a loop: `row[index]`. An unknown name throws `CsvError`. |
@@ -83,11 +83,20 @@ record; file failures also identify the path. No partial table is returned.
 
 ## Memory, resources and limits
 
-This API is synchronous and **materializes the whole document**. Parsing keeps
-input text, Commons CSV records and Sprig rows in memory; encoding builds the
-whole output string. There is no streaming interface, configured size limit or
-truncation. Use a streaming JVM API directly for files that do not fit in the
-available heap; do not use this adapter as an unbounded network ingestion API.
+```sprig
+let table = csv.parse(source, csv.Format(max_rows=10000, max_columns=32))
+```
+
+On `main`, use `max_rows` and `max_columns` to reject an oversized input.
+The first limit counts data records, including quoted multiline records
+as one each. The second includes the header. Both default to zero for
+unlimited input. Negative values are errors. These limits apply to `parse`
+and `read` only. The published v0.11.0-beta.1 SDK predates these fields.
+
+The parser checks records one at a time and stops at the first excess.
+Your text, each record being parsed and the returned table still need to
+fit in memory. Limit input bytes separately before reading a file or
+accepting an upload. `encode` builds the complete output string in memory.
 
 The package closes its parser/printer and file resources before returning or
 throwing. Returned tables hold no reader or file handle. `write` follows the

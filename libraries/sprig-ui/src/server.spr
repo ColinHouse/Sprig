@@ -3,6 +3,7 @@ import "./render.spr" as render
 import "./assets.spr" as assets
 import "@web/web.spr" as web
 import "@std/concurrent.spr" as concurrent
+import "@std/bytes.spr" as bytes
 import "@std/random.spr" as random
 
 priv generic Model, Message:
@@ -30,6 +31,24 @@ priv func cookie(request: web.Request, key: String) -> String:
             if pair.size() == 2 and pair[0] == key:
                 return pair[1]
     return ""
+
+# Decode the picker transport before passing the same text to any form.
+# A plain submission (including a browser without scripts) needs no marker.
+priv func submitted(fields: Map[String, String]) -> ui.Fields?:
+    let values = fields.toMutableMap()
+    for key in fields.keys():
+        if key.endsWith(".file"):
+            let name = key.substring(0, key.length() - 5)
+            if fields[name + ".encoding"] == "base64url":
+                let encoded = fields[name]
+                if encoded == null:
+                    return null
+                try:
+                    values.set(name, bytes.to_utf8(bytes.from_base64_url(encoded)))
+                catch problem: Error:
+                    return null
+                values.remove(name + ".encoding")
+    return ui.Fields(values=values.toMap())
 
 priv func refused() -> web.Response:
     return web.text("Only this local page can submit an action.", 403)
@@ -161,7 +180,9 @@ generic Model, Message:
                 return web.text("Unknown action", 400)
             if request.method == "GET":
                 return concurrent.locked(guard, fn() => download(id, revision, index))
-            let fields = ui.Fields(values=request.form())
+            let fields = submitted(request.form())
+            if fields == null:
+                return web.text("Invalid UTF-8 upload.", 400)
             return concurrent.locked(guard, fn() => dispatch(id, revision, index, fields, next))
 
         # Listen on 127.0.0.1. Port zero asks the OS for an unused port.

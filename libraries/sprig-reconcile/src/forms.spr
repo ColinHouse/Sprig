@@ -1,0 +1,72 @@
+import "./compare.spr" as engine
+import "./review.spr" as review
+import "./mapping.spr" as mapping
+import "@ui/ui.spr" as ui
+
+func source(side: String, name: String) -> ui.Node:
+    return ui.row([ui.text(side, "tag " + side), ui.text(name, "file", name)], "source")
+
+priv func upload(values: ui.Fields, side: String, label: String) -> ui.Node:
+    return ui.upload(side, label, "Choose a CSV or paste it here", 1048576, ".csv,text/csv,text/plain", values.get(side), values.get(side + ".file"))
+
+func importer(model: review.Review, events: ui.View[review.Message]) -> ui.Node:
+    let values = ui.Fields(values=model.upload)
+    let fields = [
+        ui.text("Two UTF-8 files with column names in the first row. Up to 1 MiB, 10,000 rows and 32 columns each.", "help"),
+        ui.box([upload(values, "a", "File A"), upload(values, "b", "File B")], "file-pair"),
+        ui.text("Check the columns before replacing this review. Files stay on this computer.", "help")
+    ]
+    return events.dialog("Import CSVs", fields, fn(f) => review.Message.Upload(fields=f), "button import", model.upload_error, "Choose columns")
+
+priv func key_input(file: engine.Source, side: String, name: String, form: ui.Fields) -> ui.Node:
+    return ui.stack([source(side, file.name), ui.select(name, "Key for " + side, file.columns, form.get(name))], "key-input")
+
+priv func file_title(name: String) -> String:
+    if name.endsWith(".csv") and name.length() > 4:
+        return name.substring(0, name.length() - 4)
+    return name
+
+func caption(name: String) -> String:
+    let short = file_title(name)
+    return short.substring(0, 1).toUpperCase() + short.substring(1)
+
+func controls(config: mapping.Setup, reviews: Int) -> List[ui.Node]:
+    let form = ui.Fields(values=config.values)
+    let a = config.a
+    let b = config.b
+    let keys = ui.box([key_input(a, "A", "key_a", form), key_input(b, "B", "key_b", form)], "key-pair")
+    let rows: MutableList[List[ui.Node]] = []
+    let preview: MutableList[String] = []
+    for i in range(a.columns.size()):
+        let name = a.columns[i]
+        if name != form.get("key_a"):
+            preview.append(name)
+            let target = ui.select("other" + i, "Match " + name + " to", b.columns, form.get("other" + i), "Skip")
+            let rule = ui.select("rule" + i, "Rule for " + name, mapping.rules, form.get("rule" + i, "Exact"))
+            rows.append([ui.text(name), target, rule])
+    let table = ui.table([source("A", caption(a.name)), source("B", caption(b.name)), ui.text("Rule")], rows, "mapping")
+    let nodes = ui.nodes([
+        keys,
+        ui.text("Keys match exactly. Repeated keys stay separate for review.", "help"),
+        ui.text("Compare fields", "section"),
+        table,
+        ui.select("preview", "Preview field", preview, form.get("preview"), "First compared field")
+    ])
+    if reviews > 0:
+        if config.replacing:
+            nodes.append(ui.text("Applying these files clears the current review and its notes. Cancel to export them first.", "notice"))
+        else:
+            nodes.append(ui.select("reset", "If keys, columns or rules change", ["Keep current reviews", mapping.restart], form.get("reset")))
+    return nodes.toList()
+
+func settings(config: mapping.Setup, reviews: Int, events: ui.View[review.Message]) -> ui.Node:
+    return events.dialog("Match settings", controls(config, reviews), fn(f) => review.Message.Apply(fields=f), "settings", config.error, "Apply settings")
+
+func staged(config: mapping.Setup, reviews: Int, events: ui.View[review.Message]) -> ui.Node:
+    let fields = controls(config, reviews).toMutableList()
+    if not config.error.isEmpty():
+        fields.append(ui.text(config.error, "warning"))
+    fields.append(ui.submit("Apply settings", "button primary"))
+    let form = events.form(fields, fn(f) => review.Message.Apply(fields=f), "configure")
+    let cancel = events.button("Cancel import", review.Message.Cancel, "button cancel")
+    return ui.box([ui.row([ui.heading("Match settings"), cancel], "between"), form], "staged")

@@ -9,6 +9,7 @@ library through application packages.
 
 | Package | Purpose |
 |---|---|
+| [`sprig-reconcile`](sprig-reconcile/README.md) | Compare two tables by key and review the differences locally. Use a path dependency and a compiler built from this checkout. |
 | [`sprig-csv`](sprig-csv/README.md) | Text-only CSV tables with explicit delimiters and headers, UTF-8 files and contextual errors. |
 | [`sprig-cli`](sprig-cli/README.md) | Explicit command-line option parsing and usage text. |
 | [`sprig-json-codec`](sprig-json-codec/README.md) | Path-aware JSON decoding and encoding over `@std/json`. The implementation is the bundled `@std/json_codec.spr`; the package reexports it for existing dependents. |

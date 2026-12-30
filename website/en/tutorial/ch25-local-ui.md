@@ -94,6 +94,30 @@ For real data, load the output of `python3 scripts/test.py` from a Sprig checkou
 
 Open [Gateboard's update function](https://github.com/ColinHouse/Sprig/blob/v0.11.0-beta.1/examples/gateboard/src/model.spr). Sorting, searching, filtering and loading a file are all messages. Its `update` works just like the one in your tally.
 
+## 25.6 Use the same inventory check in a script and a page
+
+This section uses `main`. You can run the counter and Gateboard above with
+v0.11.0-beta.1. Follow the [example setup](/en/examples) to build Sprig from
+source. In `examples/rowcheck`, run `../../bin/sprig run src/inventory.spr --offline`.
+
+<<< @/../examples/rowcheck/src/inventory.spr
+
+The store calls its key `SKU` and the shelf count calls it `Code`. Pair them
+and compare `Stock` with `Count` as decimals. For `A1`, `12` and `12.0` match.
+You’re three units short on `B2`, and `C3` appears only on the shelf. The
+program prints `B2 — Changed` and `C3 — Only B`. You can write `fn(item)`
+because `filter` already knows the element type.
+
+Append two lines to that file and run it again. Open the address it prints.
+The `sprig-ui` page gets the same `audit` you just computed.
+[`sprig-reconcile`](https://github.com/ColinHouse/Sprig/tree/main/libraries/sprig-reconcile)
+handles imports, filtering, notes and downloads.
+
+```sprig
+let app = rec.app("Inventory", audit)
+print("http://127.0.0.1:" + app.start() + "/")
+```
+
 ## Summary
 
 - Write and test `update` first, then connect the buttons to messages.

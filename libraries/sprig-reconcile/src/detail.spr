@@ -1,0 +1,131 @@
+import "./compare.spr" as engine
+import "./forms.spr" as forms
+import "./review.spr" as review
+import "@std/maps.spr" as maps
+import "@ui/ui.spr" as ui
+
+func badge(status: engine.Status) -> ui.Node:
+    var color = "amber"
+    if status == engine.Status.OnlyA:
+        color = "blue"
+    elif status == engine.Status.OnlyB:
+        color = "violet"
+    elif status == engine.Status.Matched:
+        color = "green"
+    return ui.text(engine.label(status), "badge " + color)
+
+priv func summary(item: engine.Item, plan: engine.Plan) -> String:
+    if item.status == engine.Status.OnlyA:
+        return "No corresponding record in B"
+    if item.status == engine.Status.OnlyB:
+        return "No corresponding record in A"
+    if item.status == engine.Status.Matched:
+        return "All compared fields match"
+    if item.status == engine.Status.Duplicate:
+        return "Repeated key · " + item.a.size() + " in A, " + item.b.size() + " in B"
+    let n = item.differences.size()
+    if plan.fields.size() == 1:
+        return "1 of 1 field differs"
+    if n == 1:
+        return "1 of " + plan.fields.size() + " fields differs"
+    return "" + n + " of " + plan.fields.size() + " fields differ"
+
+priv func value(records: List[engine.Record], index: Int, changed: Bool) -> ui.Node:
+    if records.isEmpty():
+        return ui.text("—", "missing", "Record missing")
+    let raw = records[0].values[index]
+    var style = "value"
+    if changed:
+        style += " different"
+    if raw.isEmpty():
+        return ui.text("Empty", style + " blank")
+    return ui.text(raw, style, raw)
+
+priv func pair(item: engine.Item, report: engine.Report) -> ui.Node:
+    let rows: MutableList[List[ui.Node]] = []
+    for index in range(report.plan.fields.size()):
+        let field = report.plan.fields[index]
+        let changed = item.differences.contains(field.name)
+        var title = field.name
+        if field.name != field.other:
+            title += " / " + field.other
+        rows.append([ui.text(title), value(item.a, index, changed), value(item.b, index, changed)])
+    let titles = [ui.text("Field"), forms.source("A", forms.caption(report.a.name)), forms.source("B", forms.caption(report.b.name))]
+    return ui.table(titles, rows, "pair")
+
+# Paginate the original records themselves. Never pair repetitions by position.
+priv func duplicates(item: engine.Item, model: review.Review, events: ui.View[review.Message]) -> ui.Node:
+    let fields = model.report.plan.fields
+    let total = item.a.size() + item.b.size()
+    let parts = ui.nodes()
+    var end = model.offset + review.record_limit
+    if end > total:
+        end = total
+    for i in range(model.offset, end):
+        var side = "A"
+        var rows = item.a
+        var index = i
+        if i >= item.a.size():
+            index = i - item.a.size()
+            rows = item.b
+            side = "B"
+        let entry = rows[index]
+        let pairs: MutableList[List[ui.Node]] = []
+        for n in range(fields.size()):
+            var heading = fields[n].name
+            if side == "B":
+                heading = fields[n].other
+            pairs.append([ui.text(heading), value([entry], n, false)])
+        let caption = forms.source(side, "Record " + entry.number)
+        parts.append(ui.table([caption, ui.text("Value")], pairs, "occurrence"))
+    let links = ui.nodes()
+    if model.offset > 0:
+        links.append(events.button("Earlier records", review.Message.Records(offset=model.offset - review.record_limit), "link"))
+    if end < total:
+        links.append(events.button("More records", review.Message.Records(offset=end), "link"))
+    if not links.isEmpty():
+        parts.append(ui.row(links, "between"))
+    return ui.stack(parts, "duplicates")
+
+priv func editor(item: engine.Item, model: review.Review, events: ui.View[review.Message]) -> ui.Node:
+    let reviewed = model.notes.containsKey(item.key)
+    let draft = model.draft
+    var note = maps.get_or(model.notes, item.key, "")
+    if draft != null:
+        note = draft
+    var action = "Mark reviewed"
+    if reviewed:
+        action = "Save note"
+    let fields = ui.nodes([ui.field("note", "Review note", note, "Add a note (optional)")])
+    if not model.note_error.isEmpty():
+        fields.append(ui.text(model.note_error, "warning"))
+    fields.append(ui.submit(action, "button primary mark"))
+    return events.form(fields, fn(f) => review.Message.Mark(note=f.get("note")), "review-form")
+
+func panel(model: review.Review, items: List[engine.Item], events: ui.View[review.Message]) -> ui.Node:
+    let parts = ui.nodes([events.button("Back to list", review.Message.Back, "link back")])
+    if items.isEmpty():
+        return ui.box([], "panel empty-panel")
+    let item = items[model.position]
+    var style = "key"
+    if item.key.length() > 16:
+        style += " long"
+    parts.append(ui.row([ui.text(item.key, style), badge(item.status)], "between identity"))
+    parts.append(ui.text(summary(item, model.report.plan), "summary"))
+    if item.status == engine.Status.Duplicate:
+        parts.append(duplicates(item, model, events))
+    else:
+        parts.append(pair(item, model.report))
+    let links = ui.nodes()
+    if item.status != engine.Status.Matched:
+        if model.notes.containsKey(item.key):
+            parts.append(ui.row([ui.text("Reviewed", "done"), events.button("Reopen", review.Message.Reopen, "link")], "between review-state"))
+        parts.append(editor(item, model, events))
+    let next = review.next_issue(model, items)
+    if next >= 0:
+        links.append(events.button("Next issue", review.Message.Go(position=next, detail=true), "link next-issue"))
+    elif model.tab == review.Tab.Reviewed and model.notes.size() < model.report.issues:
+        links.append(events.button("Show remaining issues", review.Message.Filter(tab=review.Tab.Open), "link next-issue"))
+    if not links.isEmpty():
+        parts.append(ui.row(links, "panel-links"))
+    return ui.box(parts, "panel")

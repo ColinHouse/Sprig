@@ -61,9 +61,16 @@ The release workflow tested the same ZIP on Linux and macOS with JDK 21 and 26. 
 
 `sprig-ui` stores browser sessions in a local process. Restarting it clears their state. This release generates Java. There is no JavaScript target or built-in client-side state management. See [known limitations](/en/reference/language/known-limitations).
 
-## Testing UI code on main
+## On main since the release
 
-To test buttons and forms without a browser, use [`sprig-ui` from main](https://github.com/ColinHouse/Sprig/blob/main/libraries/sprig-ui/README.md#test-a-page-without-a-browser). Use `ui.test_session` to submit a form by button label and `ui.map_messages` to route a child component’s messages to its parent. These helpers came after v0.11.0-beta.1. [Chapter 25](/en/tutorial/ch25-local-ui) uses the APIs in the downloaded ZIP.
+To test buttons and forms without a browser, use [`sprig-ui` from main](https://github.com/ColinHouse/Sprig/blob/main/libraries/sprig-ui/README.md#test-a-page-without-a-browser). Use `ui.test_session` to submit a form by button label and `ui.map_messages` to route a child component’s messages to its parent. These helpers came after v0.11.0-beta.1. The counter in [Chapter 25](/en/tutorial/ch25-local-ui) still runs with the downloaded ZIP.
+
+[Rowcheck](/en/examples) uses `sprig-reconcile` to compare CSV exports, review
+differences and save progress. You can use the same rules in a script.
+`sprig-ui` adds tables, selectors and session-bound downloads. You can
+[omit a lambda parameter type](/en/tutorial/ch15-functions-as-values) when
+the context determines it uniquely. Build the compiler from the checkout
+to use these additions.
 
 ## Earlier releases
 

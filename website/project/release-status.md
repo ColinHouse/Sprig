@@ -61,9 +61,11 @@ sprig version
 
 `sprig-ui` 在本机进程里保存各个浏览器会话的状态，重启后清空。这个版本仍然生成 Java。没有 JavaScript 编译目标，也没有内置的浏览器端状态管理。详见[已知限制](/en/reference/language/known-limitations)。
 
-## 主分支上的 UI 测试
+## 发布后主分支的变化
 
-想在不开浏览器的情况下测试按钮和表单，可以用[主分支的 `sprig-ui`](https://github.com/ColinHouse/Sprig/blob/main/libraries/sprig-ui/README.md#test-a-page-without-a-browser)。`ui.test_session` 让你按按钮文字提交表单，`ui.map_messages` 把子组件的消息交给父组件处理。这两个接口是在 v0.11.0-beta.1 发布后新增的。[第 25 章](/tutorial/ch25-local-ui)用的是下载包里的接口。
+想在不开浏览器的情况下测试按钮和表单，可以用[主分支的 `sprig-ui`](https://github.com/ColinHouse/Sprig/blob/main/libraries/sprig-ui/README.md#test-a-page-without-a-browser)。`ui.test_session` 让你按按钮文字提交表单，`ui.map_messages` 把子组件的消息交给父组件处理。这两个接口是在 v0.11.0-beta.1 发布后新增的。[第 25 章](/tutorial/ch25-local-ui)里的计数器仍然可以用下载包运行。
+
+[Rowcheck](/examples) 用 `sprig-reconcile` 核对两份 CSV，逐条查看差异并保存审核进度。你也可以在脚本里复用同一套规则。`sprig-ui` 加了表格、下拉选择和当前会话专用的下载链接。只有上下文能唯一确定类型时，才可以[省略 lambda 参数的类型](/tutorial/ch15-functions-as-values)。这些变化需要你从源码构建编译器。
 
 ## 更早的版本
 

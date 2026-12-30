@@ -46,7 +46,12 @@ filters and compares real Sprig test logs.
   read a local UTF-8 file into the same field and supply `log.file`. The
   browser limit defaults to 1 MiB. The server's `max_body_bytes` defaults to
   1 MiB **after form encoding**. A file can grow in transit. Choose a body
-  limit and validate the decoded text in your application.
+  limit and validate the decoded text in your application. Reserve `log.file`
+  for the file label and `log.encoding` for the upload transport. A picker
+  preserves CR, LF and CRLF inside the file by encoding multiline UTF-8 as
+  URL-safe Base64, which adds about a third. A paste goes through the
+  browser's normal textarea line ending conversion. Type hints only filter
+  the picker. Treat the submitted name as display text and check the data.
 - Use `sprig api @ui/ui.spr --json` to see signatures. Call `app.stop()`
   when a program needs to stop serving without exiting.
 
@@ -113,7 +118,7 @@ func view(count: Int, events: ui.View[Message]) -> ui.Node:
     return ui.row([step(child), ui.heading("Count " + count), events.button("Reset", Message.Reset)])
 
 func exercise() -> Unit throws Error:
-    let app = ui.app[Int, Message]("Counter", fn() => 0, update, view)
+    let app = ui.app("Counter", fn() => 0, update, view)
     let session = ui.test_session(app)
     session.click("Add")
     assert(session.model() == 1)
@@ -145,6 +150,14 @@ starts the HTTP listener.
   `model()` or `html()`. The page revision is fixed so you can compare output.
   For a standalone escaped fragment, call `ui.render_html(ui.text("<hello>"))`.
   A fragment has no live handlers.
+
+## Updating a view
+
+Existing calls to `ui.field`, `ui.upload` and `events.dialog` still work.
+If you construct `Node` variants directly, supply the new `placeholder` in
+`Field`, `accept`, `value` and `file` in `Upload`, and `confirm` in `Dialog`.
+If you match on `Node`, add cases for `Select`, `Table`, `Disabled` and
+`Download`. Using the component functions avoids depending on the payloads.
 
 ## Where this works
 

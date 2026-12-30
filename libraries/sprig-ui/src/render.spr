@@ -77,7 +77,7 @@ func chooser(name: String, label: String, placeholder: String, limit: Int, accep
     if not file.isEmpty():
         caption = safe(file)
     let pick = "<label class=\"ui-pick\"><input type=\"file\" aria-label=\"Choose file for " + safe(label) + "\" accept=\"" + safe(accept) + "\"><span>" + caption + "</span></label>"
-    let area = "<label>" + safe(label) + "<textarea name=\"" + key + "\" placeholder=\"" + safe(placeholder) + "\" rows=\"5\" spellcheck=\"false\">\n" + safe(value) + "</textarea></label>"
+    let area = "<label>" + safe(label) + "<textarea name=\"" + key + "\" placeholder=\"" + safe(placeholder) + "\" rows=\"5\" spellcheck=\"false\">\n" + safe(value).replace("\r", "&#13;") + "</textarea></label>"
     return "<div class=\"ui-upload\" data-limit=\"" + limit + "\">" + pick + area + "<input type=\"hidden\" name=\"" + key + ".file\" value=\"" + safe(file) + "\"><span role=\"alert\"></span></div>"
 
 func option(value: String, label: String, selected: String) -> String:
