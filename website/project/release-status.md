@@ -39,7 +39,9 @@ Linux/macOS 的托管安装运行 `sprig upgrade`；手动解压的 SDK（包括
 
 ## 网站、源码和发布版
 
-网站随 `main` 分支维护。当前教程使用的功能已经发布；后续源码可能先于下次 SDK 发布增加改动。`sprig version` 确认 SDK/编译器版本，`sprig capabilities --json` 确认语言版本和实际功能。`languageVersion: 0.8-dev` 不代表 SDK 没有发布。
+网站跟随 `main`。教程中的 `Data`、`.with(...)`、`priv`、局部函数、参数默认值、多行字符串、`Bytes` 和 HTTP 流需要 v0.11.0-beta.1 的源码版。v0.10.0-beta.1 还不支持这些写法。你可以先看[升级说明](https://github.com/ColinHouse/Sprig/blob/main/docs/releases/v0.11.0-beta.1.md)。
+
+用 `sprig version` 确认 SDK/编译器版本，`sprig capabilities --json` 确认语言版本和实际功能。`languageVersion: 0.8-dev` 不代表 SDK 没有发布。
 
 ## 怎么验证的
 

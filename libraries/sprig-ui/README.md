@@ -14,8 +14,8 @@ print("http://127.0.0.1:" + counter.start() + "/")
 ```
 
 Add a path dependency to your project's `sprig.toml`. Adjust the path to your
-checkout. Keep `sprig-web` next to `sprig-ui`. This development version needs
-the compiler on `main` and has no registry release yet.
+checkout. Keep `sprig-web` next to `sprig-ui`. Use the compiler in the same checkout or in the v0.11.0-beta.1 SDK.
+The UI library has no registry release yet.
 
 ```toml
 [[dependency]]

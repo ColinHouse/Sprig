@@ -54,20 +54,20 @@ generic Model, Message:
         priv let guard: concurrent.Lock = concurrent.lock()
         priv var listener: web.App? = null
 
-# bind callback indexes to one immutable rendering.
+        # Bind callback indexes to one immutable rendering.
         priv func page(state: Model, revision: String) -> Page[Model, Message]:
             let events = ui.View[Message]()
             let tree = view(state, events)
             return Page(state=state, html=render.document(title, tree, revision), actions=events.actions.toList(), revision=revision)
 
-# find a session without treating a client value as a new id.
+        # Find a session without treating a client value as a new id.
         priv func session(id: String) -> Session[Model, Message]?:
             for item in clients:
                 if item.id == id:
                     return item
             return null
 
-# keep at most eight browser sessions in memory.
+        # Keep at most eight browser sessions in memory.
         priv func show(key: String, id: String, fresh: String, revision: String) -> web.Response:
             let known = session(id)
             let active = if known != null:
@@ -84,7 +84,7 @@ generic Model, Message:
                 return response
             return response.with_header("Set-Cookie", key + "=" + fresh + "; HttpOnly; SameSite=Strict; Path=/")
 
-# validate the page before invoking any application callback.
+        # Validate the page before invoking any application callback.
         priv func dispatch(id: String, revision: String, action: Int, fields: ui.Fields, next: String) -> web.Response:
             let client = session(id)
             if client == null:
@@ -99,7 +99,7 @@ generic Model, Message:
             client.page = page(model, next)
             return web.text("", 303).with_header("Location", "/").with_header("Cache-Control", "no-store")
 
-# only loopback requests for this instance enter the view.
+        # Only loopback requests for this instance enter the view.
         priv func receive(app: web.App, request: web.Request) -> web.Response throws Error:
             let port = app.port()
             if not origin_ok(request, port):

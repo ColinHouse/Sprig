@@ -1,4 +1,4 @@
-# Sprig agent bootstrap guide (main, after v0.10.0-beta.1)
+# Sprig agent bootstrap guide (main, after v0.11.0-beta.1)
 
 This guide assumes only the release archive and a JDK 21+ are available.
 The compiler's versioned catalog is the quickest source of implemented syntax.
@@ -9,6 +9,9 @@ bin/sprig doctor --json
 bin/sprig capabilities --json
 bin/sprig help language --json
 bin/sprig help strings --json
+bin/sprig help bytes --json
+bin/sprig help codec --json
+bin/sprig help from-json --json
 bin/sprig help match --json
 bin/sprig help conform --json
 bin/sprig help generics --json

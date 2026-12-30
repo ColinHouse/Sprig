@@ -130,6 +130,11 @@ print(json.stringify(codec.single("error", codec.text("bad"))))
 
 with tempfile.TemporaryDirectory(prefix="sprig-codec-") as folder:
     home = Path(folder)
+    for command in ("codec", "from-json"):
+        help_page = json.loads(run("help", command, "--json").stdout)
+        assert help_page["topic"] == command
+        assert "--out" in " ".join(help_page["syntax"])
+        assert "--force" in " ".join(help_page["rules"])
     sample_tests()
     model_tests()
     print("codec and from-json: deterministic source, safe output, inference, JVM round trips and paths passed")

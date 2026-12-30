@@ -74,7 +74,7 @@ public final class Catalog {
         return List.of("language", "types", "strings", "bytes", "functions", "classes", "variants", "match",
                 "nullability", "errors", "collections", "numerics", "modules", "jvm", "conform",
                 "generics", "concurrency", "projects", "dependencies", "agents", "api", "upgrade", "fmt",
-                "testing", "build", "wrap", "lsp");
+                "testing", "build", "wrap", "codec", "from-json", "lsp");
     }
 
     public static Map<String, Object> help(String topic) {

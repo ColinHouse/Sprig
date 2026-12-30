@@ -88,7 +88,11 @@ A published tag is never moved; a broken release is replaced by a new version.
      lock file);
    - release notes in `docs/releases/vX.md`: highlights, the upgrade section and
      known limits. The release workflow publishes this file as the release body;
-   - tracked locks regenerated with `python3 scripts/refresh-locks.py`;
+   - tracked locks regenerated with `python3 scripts/refresh-locks.py`.
+     In a clean release worktree, set the previous tracked locks aside
+     first if they are still compatible. Otherwise offline resolution
+     will reuse their original compiler provenance. Check the resulting
+     diff for unintended changes to the dependency graph;
    - `./scripts/verify.sh`, `python3 scripts/package-alpha.py --skip-build`
      followed by `python3 scripts/check-sdk-archive.py`, and
      `python3 tests/fabric/check_template.py`, all passing.

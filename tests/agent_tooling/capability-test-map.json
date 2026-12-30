@@ -9,6 +9,18 @@
     "tests/runtime/76_data.spr",
     "tests/runtime/77_data_factories.spr"
   ],
+  "feature.parameterDefaults": [
+    "tests/runtime/73_function_defaults.spr"
+  ],
+  "feature.textBlocks": [
+    "tests/runtime/72_text_blocks.spr"
+  ],
+  "feature.multiCatch": [
+    "tests/runtime/74_multi_catch.spr"
+  ],
+  "feature.sprigDebugLines": [
+    "tests/debug/check_debug.py"
+  ],
   "feature.variants": [
     "tests/runtime/05_variants.spr",
     "tests/visitor/ast_visitor.spr"
