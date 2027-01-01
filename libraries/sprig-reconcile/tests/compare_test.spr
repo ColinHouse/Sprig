@@ -85,6 +85,10 @@ func invalid() -> Unit throws Error:
     rejects(fn() => rec.compare(rec.parse("id,n\n ,1", "bad.csv"), empty, plan), "bad.csv, record 2")
     rejects(fn() => rec.compare(source, rec.parse("id,n\n1,broken", "bad.csv"), plan), "bad.csv, record 2")
     rejects(fn() => rec.compare(source, rec.parse("id,n\nx,1e309"), plan), "decimal")
+    # CSV preserves CRLF. Eight ASCII bytes and 262142 four-byte characters exactly fit.
+    let full = "id,n\r\n1," + "🌱".repeat(262142)
+    assert(rec.parse(full).rows.size() == 1)
+    rejects(fn() => rec.compare(rec.parse(full + "x"), empty, plan), "1 MiB")
     rejects(fn() => rec.compare(rec.parse("id,n\n1," + "a".repeat(1048576)), empty, plan), "1 MiB")
     rejects(fn() => rec.compare(rec.parse("id,n\n1,2,3"), empty, plan), "record 2")
     rejects(fn() => rec.compare(rec.parse("id,n\n" + "x,1\n".repeat(10001)), empty, plan), "10000")

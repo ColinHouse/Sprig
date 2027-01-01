@@ -27,12 +27,12 @@ directory, with or without a project.
 
 | Module | Public operations |
 |---|---|
-| `bytes` | `from_utf8`, `to_utf8`, `to_utf8_or_null`, `to_hex`, `from_hex`, `to_base64`, `from_base64`, `to_base64_url`, `from_base64_url`, `sha256`, `sha256_hex`, `hmac_sha256` |
+| `bytes` | `from_utf8`, `utf8_length`, `to_utf8`, `to_utf8_or_null`, `to_hex`, `from_hex`, `to_base64`, `from_base64`, `to_base64_url`, `from_base64_url`, `sha256`, `sha256_hex`, `hmac_sha256` |
 | `files` | `read_bytes`, `write_bytes`, `atomic_write_bytes`, `read_utf8`, `read_lines`, `write_utf8`, `walk`, `exists`, `is_file`, `is_directory`, `list`, `make_directory`, `join`, `normalize`, `file_name`, `parent`, `absolute`, `copy_file`, `move`, `remove_file`, `atomic_write_utf8`, `temp_file`, `append_utf8`, `temp_directory`, `remove_tree`, `size`, `modified_millis`, `extension`, `stem` |
 | `process` | `arguments() -> List[String]`, bounds-checked `argument(Int)`, `environment(String) -> String?`; `exit(Int)`, `print_error(String)`; `run(List[String]) -> ProcessResult throws Error`, `run_with(List[String], Options) -> ProcessResult throws Error`; `read_line() -> String?`, `read_lines() -> List[String]`, `read_all() -> String` |
 | `text` | `join`, `lines`, literal `split`, `trim`, `starts_with`, `ends_with`, `strip_prefix`, `strip_suffix`, `pad_left`, `pad_right`, `is_ascii_digit`, `is_ascii_letter`, `escape_html`; `fixed(Float, Int) -> String` |
 | `math` | `abs`, `min`, `max`, `sign`; `clamp`, `floor_div` and `isqrt` declare checked `Error` for invalid arguments |
-| `lists` | `sorted`, `sort_by`, `group_by` returning `List[Group[K, T]]`, `fold`, `find`, `any`, `all`, `count`, `sum`, `sum_by`, `max`, `min`, `max_by`, `min_by`; `first`, `last`, `take`, `drop`, `reversed`, `distinct`, `index_of`, `enumerate` returning `List[Indexed[T]]`, `zip` returning `List[Pair[A, B]]`; `flat_map`, `flatten`, `filter_map`, `compact` |
+| `lists` | `sorted`, `sort_by`, `group_by` returning `List[Group[K, T]]`, `fold`, `find`, `any`, `all`, `count`, `sum`, `sum_by`, `max`, `min`, `max_by`, `min_by`; `first`, `last`, `take`, `drop`, `reversed`, `distinct`, `index_of`, `enumerate` returning `List[Indexed[T]]`, `zip` returning `List[Pair[A, B]]`; `map_indexed`, `flat_map`, `flatten`, `filter_map`, `compact` |
 | `maps` | `entries` returning `List[Entry[K, V]]`, `get_or`, `get_or_put`, `add_int` |
 | `sets` | `Set[T]` with `add`, `has`, `remove`, `size`, `to_list`; `of`, `union`, `intersection`, `difference` |
 | `random` | `seeded(Int)`/`fresh()` giving a `Random` with `next_int(bound)`, `next_float`, `next_bool`; `shuffled`, `choice`, `uuid` |
@@ -246,6 +246,11 @@ no timezone database or locale parsing is provided.
 Use `files.read_bytes(path)` and `files.write_bytes(path, data)` for a whole
 file, or `files.atomic_write_bytes(path, data)` for the same replacement and
 permission rules as `atomic_write_utf8`. IO failures throw `Error`.
+
+Use `bytes.utf8_length(text)` to check a byte limit before you encode the
+text. For example, `"A🌱".length()` gives 2 and `bytes.utf8_length("A🌱")`
+gives 5. You get the size of `bytes.from_utf8(text)` without allocating
+the encoded bytes. Line endings count exactly as supplied.
 
 `bytes.to_utf8` throws `Error` on malformed input. `bytes.to_utf8_or_null`
 returns `null` instead. The hex decoder takes pairs of ASCII digits, including
@@ -636,7 +641,15 @@ The list helpers `first`/`last` return `null` for an empty list, `take`/`drop`
 reject a negative count, `distinct` keeps the first occurrence, `index_of`
 returns -1 when absent, and `enumerate`/`zip` return small classes
 (`Indexed[T]` with `index` and `value`, `Pair[A, B]` with `first` and `second`)
-because Sprig has no tuples. `flat_map` joins the lists its function returns
+because Sprig has no tuples.
+
+`lists.map_indexed(names, fn(i, name) => "" + (i + 1) + ". " + name)`
+numbers the names in input order. The callback takes a zero-based `Int`
+index first, then the item. It runs once per item until it finishes or
+throws. The result is a read-only list. The call propagates the callback's
+`Error`, just like `map`.
+
+`flat_map` joins the lists its function returns
 and `flatten` joins lists as they are. `filter_map` keeps the results that are
 not `null` and `compact` the items that are not `null`; both return a list
 whose element type is not nullable, which `map` followed by `filter` cannot. `text.fixed(value, decimals)` formats a finite

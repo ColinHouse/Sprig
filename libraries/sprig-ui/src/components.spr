@@ -82,9 +82,12 @@ func select(name: String, label: String, options: List[String], value: String = 
 func search(name: String, label: String, value: String = "") -> Node:
     return Node.Field(name=name, label=label, value=value, search=true, placeholder=label)
 
+priv let upload_limit = 1048576
+priv let text_files = ".txt,.log,text/plain"
+
 # A text area with an optional local UTF-8 file picker. The limit is in bytes.
 # Also validate input in your update function. The picker is a browser aid.
-func upload(name: String, label: String, placeholder: String = "", limit: Int = 1048576, accept: String = ".txt,.log,text/plain", value: String = "", file: String = "") -> Node:
+func upload(name: String, label: String, placeholder: String = "", limit: Int = upload_limit, accept: String = text_files, value: String = "", file: String = "") -> Node:
     return Node.Upload(name=name, label=label, placeholder=placeholder, limit=limit, accept=accept, value=value, file=file)
 
 # A submit button inside a form.
@@ -93,14 +96,31 @@ func submit(label: String, style: String = "") -> Node:
 
 # The submitted fields. When a name occurs twice, the first value wins.
 class Fields:
-    let values: Map[String, String]
+    let values: Map[String, String] = {}
 
     # The submitted value, or the fallback for an absent field.
     func get(name: String, fallback: String = "") -> String:
         let value = values[name]
-        if value != null:
-            return value
-        return fallback
+        return if value == null: fallback else: value
+
+    # The submitted file label, or the fallback for pasted text. Never a trusted path.
+    func file_name(name: String, fallback: String = "") -> String:
+        let file = get(name + ".file")
+        return if file.isEmpty(): fallback else: file
+
+    # Show the submitted option again. A label such as "Skip" adds an empty choice.
+    func select(name: String, label: String, options: List[String], empty: String = "") -> Node:
+        return Node.Select(name=name, label=label, options=options, value=get(name), empty=empty)
+
+# Reuse a file type, placeholder and browser byte limit across inputs.
+class FilePicker:
+    let accept: String = text_files
+    let placeholder: String = ""
+    let limit: Int = upload_limit
+
+    # Refill the text and file label together when you redisplay a submitted form.
+    func input(name: String, label: String, fields: Fields = Fields()) -> Node:
+        return upload(name, label, placeholder, limit, accept, fields.get(name), fields.file_name(name))
 
 # An action has a decoder kept on the server. The page carries only its index.
 generic Message:

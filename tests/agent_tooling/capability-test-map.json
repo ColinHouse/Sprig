@@ -34,6 +34,7 @@
   ],
   "feature.ifExpression": [
     "tests/runtime/39_if_expressions.spr",
+    "tests/runtime/81_short_if.spr",
     "tests/if_expression/check_if_expression.py"
   ],
   "feature.sourceFunctionTypes": [
@@ -55,6 +56,7 @@
   ],
   "feature.genericTypeInference": [
     "tests/runtime/37_type_argument_inference.spr",
+    "tests/runtime/82_callback_collections.spr",
     "tests/semantics/generic_inference.spr",
     "tests/semantics/generic_inference_conflict.spr"
   ],

@@ -25,5 +25,19 @@ func keeps_query() -> Unit throws Error:
     assert(session.model().run.file == "new.log")
     assert(not session.html().contains("No gates match."))
 
+func size_limit() -> Unit throws Error:
+    # A Windows line break counts once after the log's newline conversion.
+    let header = "== IO == ok (1.0s)"
+    let raw = header + "\r\n🌱" + "x".repeat(1048576 - header.length() - 1 - 4)
+    let run = board.load(raw, "")
+    assert(run.file == "Pasted log" and run.gates.size() == 1)
+    try:
+        board.load(raw + "x", "over.log")
+    catch problem: Error:
+        assert(problem.message.contains("1 MiB"))
+        return
+    throw Error("accepted a log one byte over the limit")
+
+test.check("exact UTF-8 limit after line ending conversion", size_limit)
 test.check("sorting twice keeps filters and dismisses errors", keeps_query)
 test.finish()

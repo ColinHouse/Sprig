@@ -5,6 +5,10 @@ import sprig.runtime.jvm.HostBytes as Host
 func from_utf8(value: String) -> Bytes:
     return Host.encode(value)
 
+# The number of bytes from_utf8 would produce, without building a Bytes value.
+func utf8_length(value: String) -> Int:
+    return Host.utf8Length(value)
+
 # Decodes strict UTF-8. A malformed sequence returns null.
 func to_utf8_or_null(value: Bytes) -> String?:
     return Host.decode(value)

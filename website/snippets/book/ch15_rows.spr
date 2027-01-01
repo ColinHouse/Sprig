@@ -1,0 +1,6 @@
+import "@std/lists.spr" as lists
+
+let counts = [0, 2, 1]
+let rows: List[List[String]] = lists.map_indexed(counts,
+    fn(i, n) => ["" + (i + 1), "" + n + (if n == 1: " item" else: " items")])
+print(rows)

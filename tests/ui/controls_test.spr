@@ -128,6 +128,32 @@ func table_controls() -> Unit throws Error:
     catch problem: Error:
         assert(problem.message.contains("ambiguous"))
 
+func retained_inputs() -> Unit throws Error:
+    let form = ui.Fields(values={
+        "a": "one <&>\r\ntwo", "a.file": "first<&>.csv",
+        "b": "pasted", "b.file": "", "choice": "B", "skip": ""
+    })
+    let csv = ui.FilePicker(accept=".csv", placeholder="Paste <CSV>", limit=150)
+    assert(form.file_name("a") == "first<&>.csv")
+    assert(form.file_name("b", "pasted.csv") == "pasted.csv")
+    assert(form.file_name("missing", "unknown") == "unknown")
+    assert(form.get("skip", "absent") == "")
+    let controls = [
+        csv.input("a", "First", form), csv.input("b", "Second", form),
+        form.select("choice", "Column", ["A", "B"], "None"),
+        form.select("skip", "Matching row", ["C"], "Skip")
+    ]
+    let explicit = [
+        ui.upload("a", "First", "Paste <CSV>", 150, ".csv", "one <&>\r\ntwo", "first<&>.csv"),
+        ui.upload("b", "Second", "Paste <CSV>", 150, ".csv", "pasted"),
+        ui.select("choice", "Column", ["A", "B"], "B", "None"),
+        ui.select("skip", "Matching row", ["C"], "", "Skip")
+    ]
+    assert(ui.render_html(ui.stack(controls)) == ui.render_html(ui.stack(explicit)))
+    assert(ui.render_html(ui.FilePicker().input("log", "Run")) == ui.render_html(ui.upload("log", "Run")))
+    assert(ui.render_html(ui.Fields().select("status", "State", [])) == ui.render_html(ui.select("status", "State", [])))
+
+test.check("retained choices, file names and pasted text", retained_inputs)
 test.check("table controls and lazy downloads", table_controls)
 test.check("parent, child and nested form", drives_events)
 test.check("ambiguous actions", rejects_ambiguous)

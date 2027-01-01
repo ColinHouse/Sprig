@@ -72,6 +72,13 @@ differences and save progress. You can use the same rules in a script.
 the context determines it uniquely. Build the compiler from the checkout
 to use these additions.
 
+Use [a short `if` expression](/en/tutorial/ch05-if) inside a call or lambda.
+[`lists.map_indexed`](/en/tutorial/ch15-functions-as-values) gives you the index
+as well as the item. A table's row type can guide a fresh list or map in the
+callback. [`ui.FilePicker` and `ui.Fields`](/en/tutorial/ch25-local-ui) help
+you redisplay submitted files and choices. Use `bytes.utf8_length` to check
+a text limit without encoding the whole string first.
+
 ## Earlier releases
 
 [v0.10.0-beta.1](https://github.com/ColinHouse/Sprig/releases/tag/v0.10.0-beta.1) introduced `@std/maps`, changed HTTP status codes to `Int` and added a default request body limit. See the [release history](https://github.com/ColinHouse/Sprig/releases) for older versions.

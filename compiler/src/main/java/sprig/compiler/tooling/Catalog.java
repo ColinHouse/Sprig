@@ -234,15 +234,17 @@ public final class Catalog {
         out.put("genericTypeInference", Map.of("supported", true, "helpTopic", "generics",
                 "rules", List.of("type arguments of a generic Sprig function call, class constructor or variant case with a payload are inferred from the call's arguments when they are left out",
                         "an immediate expected result supplies only missing type arguments, including payloadless cases; a type position still writes Type[Arg]",
+                        "a callback building a fresh collection literal can use a known list or map result type, including for [] and {}",
                         "written [Type] arguments still work and win; write all of them or none",
                         "an unannotated numeric literal, or a list or map literal passed for a bare T, counts only when no other argument says what the parameter is; null, [] and {} say nothing",
                         "Java generic types write their type arguments, as in ArrayList[Int](), and without them the value is a raw type whose elements are Object?; a Java method's own type parameters are inferred when the plain arguments fix every one of them exactly, and written otherwise")));
         out.put("matchExpression", Map.of("supported", true, "helpTopic", "match",
                 "rules", List.of("one expression per case", "strict result typing", "no block expressions")));
         out.put("ifExpression", Map.of("supported", true, "helpTopic", "language",
-                "rules", List.of("if, any elifs and a required else, each with one expression on its own indented line",
+                "rules", List.of("if ok: 1 else: 0 chooses between two values, including inside calls, literals and lambda bodies",
+                        "else is required in both forms. For elif chains indent one expression under each header",
                         "the result typing of expression match; the narrowing of the if statement: a branch sees its own condition true and every earlier condition false, and else sees every condition false",
-                        "a whole value: after an assignment, return, throw or '=>', or as a branch of another if or match expression; never inside parentheses, brackets or braces, and never an operand",
+                        "parenthesize a nested short choice or a short choice used as an operand. Keep indented choices outside grouping delimiters",
                         "an if at the start of a statement is the if statement")));
         guidance(out, "wildcardMatch", "match", "list every enum/variant case explicitly");
         guidance(out, "asyncAwait", "concurrency", "by design: @std/concurrent.spr runs plain blocking functions as tasks on JDK 21 virtual threads, so no function is colored",

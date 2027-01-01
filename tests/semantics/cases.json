@@ -1080,5 +1080,21 @@
   {"file": "lambda_context_nullable.spr", "expected_diagnostic": "SPR-TYPE-NULLABLE", "status": "implemented", "source": "#315: lambda context nullable"},
   {"file": "lambda_generic_unresolved.spr", "expected_diagnostic": "SPR-TYPE-LAMBDA-PARAMETER", "status": "implemented", "source": "#315: lambda generic unresolved"},
   {"file": "lambda_context_mutable.spr", "expected_diagnostic": "SPR-TYPE-CAPTURE", "status": "implemented", "source": "#315: lambda context mutable"},
-  {"file": "lambda_context_explicit.spr", "expected_diagnostic": "SPR-TYPE-MISMATCH", "status": "implemented", "source": "#315: lambda context explicit"}
+  {"file": "lambda_context_explicit.spr", "expected_diagnostic": "SPR-TYPE-MISMATCH", "status": "implemented", "source": "#315: lambda context explicit"},
+  {"file": "short_if_condition.spr", "expected_diagnostic": "SPR-TYPE-CONDITION", "status": "implemented", "source": "#317: short if condition"},
+  {"file": "short_if_result.spr", "expected_diagnostic": "SPR-TYPE-MISMATCH", "status": "implemented", "source": "#317: short if result"},
+  {"file": "short_if_unit.spr", "expected_diagnostic": "SPR-TYPE-UNIT", "status": "implemented", "source": "#317: short if unit"},
+  {"file": "short_if_throws.spr", "expected_diagnostic": "SPR-FLOW-THROWS", "status": "implemented", "source": "#317: short if throws"},
+  {"file": "short_if_nullable.spr", "expected_diagnostic": "SPR-TYPE-NULLABLE", "status": "implemented", "source": "#317: short if nullable"},
+  {"file": "callback_collection_input.spr", "expected_diagnostic": "SPR-TYPE-MISMATCH", "status": "implemented", "source": "#318: callback collection input"},
+  {"file": "callback_collection_element.spr", "expected_diagnostic": "SPR-TYPE-MISMATCH", "status": "implemented", "source": "#318: callback collection element"},
+  {"file": "callback_collection_key.spr", "expected_diagnostic": "SPR-TYPE-MISMATCH", "status": "implemented", "source": "#318: callback collection key"},
+  {"file": "callback_collection_bound.spr", "expected_diagnostic": "SPR-TYPE-ASSIGN", "status": "implemented", "source": "#318: callback collection bound"},
+  {"file": "callback_collection_function.spr", "expected_diagnostic": "SPR-TYPE-ASSIGN", "status": "implemented", "source": "#318: callback collection function"},
+  {"file": "callback_collection_conflict.spr", "expected_diagnostic": "SPR-TYPE-ASSIGN", "status": "implemented", "source": "#318: callback collection conflict"},
+  {"file": "callback_collection_nullable.spr", "expected_diagnostic": "SPR-TYPE-NULL", "status": "implemented", "source": "#318: callback collection nullable"},
+  {"file": "callback_collection_effect.spr", "expected_diagnostic": "SPR-FLOW-THROWS", "status": "implemented", "source": "#318: callback collection effect"},
+  {"file": "callback_collection_mixed.spr", "expected_diagnostic": "SPR-TYPE-ASSIGN", "status": "implemented", "source": "#318: a branch returns an existing list"},
+  {"file": "callback_collection_all_null.spr", "expected_diagnostic": "SPR-TYPE-INFER", "status": "implemented", "source": "#318: callback collection all null"},
+  {"file": "callback_collection_scalar.spr", "expected_diagnostic": "SPR-TYPE-ASSIGN", "status": "implemented", "source": "#318: callback collection scalar"}
 ]

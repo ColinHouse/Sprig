@@ -1,0 +1,1 @@
+let label: fn(Bool) -> String = fn(ok) => if ok: "yes" else: 0

@@ -178,3 +178,23 @@ try:
     print(lists.filter_map(["1", "x"], fn(p: String) => maybe_cents(p)))
 catch problem: Error:
     print("caught " + problem)
+
+# The callback sees a zero-based index and the original item, even for nulls.
+let labels = lists.map_indexed(["tea", "tea", "rice"], fn(i, name) => "" + i + "=" + name)
+assert(labels == ["0=tea", "1=tea", "2=rice"])
+assert(lists.map_indexed(empty, fn(i, order) => order.item).isEmpty())
+let kept: List[String?] = lists.map_indexed(maybe_items, fn(i, item) => item)
+assert(kept == maybe_items)
+
+let visits: MutableList[Int] = []
+func read_at(i: Int, name: String) -> String throws Error:
+    visits.append(i)
+    if i == 1:
+        throw Error("second item")
+    return name
+try:
+    let unexpected = lists.map_indexed(["a", "b", "c"], read_at)
+    assert(false)
+catch problem: Error:
+    assert(problem.message == "second item")
+assert(visits.toList() == [0, 1])

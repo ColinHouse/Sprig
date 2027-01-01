@@ -76,11 +76,11 @@ true
 
 <<< @/snippets/if_expressions.spr
 
-- 能写表达式 `match` 的地方，`if` 也能产生一个值：`=`、`return`、`throw` 后面，以及 lambda 的函数体。每个分支是单独一行、缩进的一个表达式，`elif` 和 `else` 跟 `if` 开头的那一行对齐。
+- 在 `=`、`return`、`throw` 后面和 lambda 体里都可以用 `if` 选值。用缩进写法时，每个分支写一个表达式，`elif` 和 `else` 跟引入 `if` 的那一行对齐。
 - `else` 分支必须写，漏了会报 "An if expression needs an else branch"；在你补上之前，文件的其余部分照常检查，编辑器功能也不受影响。不需要产生值的时候，就写普通的 `if` 语句：写在语句开头的 `if` 总是 `if` 语句。
 - 所有分支是同一个类型：这个位置要求的类型，比如 `let ratio: Float = if ...`；没有要求的话，就是第一个不是 `null` 的分支的类型。有 `null` 分支，结果就是可空类型。
 - 没有 Python 的 `a if c else b`，也没有 C 的 `c ? a : b`，编译器会提示你改用 `if` 表达式。
-- 圆括号里的换行会被忽略，所以 `if` 表达式不能直接写进调用里，写在调用里的 lambda 体中也不行。先把它，或者装着它的 lambda，用 `let` 绑定，再把名字传进去；也可以直接传一个具名函数。细节见 [if 表达式（英文）](/en/reference/language/if-expressions)。
+- 在 `main` 上可以直接写 `print(if ok: "yes" else: "no")`。用 v0.11.0-beta.1 或需要 `elif` 时，在调用外用 `let` 接住缩进表达式的结果，再把名字传进去。详见 [if 表达式（英文）](/en/reference/language/if-expressions)。
 
 ## 集合
 

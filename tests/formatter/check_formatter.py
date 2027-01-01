@@ -71,7 +71,12 @@ def main():
         result=invoke('fmt',path)
         assert result.returncode==0 and path.read_text()==continued_canonical, repr(path.read_text())+result.stdout+result.stderr
         assert invoke('fmt','--check',path).returncode==0
-        # An if expression is laid out like the if statement: its headers line up
+        path.write_text('let xs=[0,1].map(fn(n)=>if n>0:+1 else:-1) # label\n')
+        result = invoke('fmt', path)
+        short = 'let xs = [0, 1].map(fn(n) => if n > 0: +1 else: -1)  # label\n'
+        assert result.returncode == 0 and path.read_text() == short, (result, path.read_text())
+        assert invoke('fmt', '--check', path).returncode == 0
+        # An indented if expression is laid out like the if statement: its headers line up
         # with the line it starts on, and each branch value sits one level deeper.
         conditional = 'let n=2\nlet size=if n>9: # big\n      "big"\nelif n>1 :\n  # middle\n  "some"\nelse:\n        "none"\nfunc pick(flag:Bool)->Int:\n  return if flag:\n           -1\n  else:\n      +1\nprint(size+pick(true))\n'
         conditional_canonical = 'let n = 2\nlet size = if n > 9:  # big\n    "big"\nelif n > 1:\n    # middle\n    "some"\nelse:\n    "none"\nfunc pick(flag: Bool) -> Int:\n    return if flag:\n        -1\n    else:\n        +1\nprint(size + pick(true))\n'

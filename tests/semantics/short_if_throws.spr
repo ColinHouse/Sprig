@@ -1,0 +1,5 @@
+func fail() -> Int throws Error:
+    throw Error("failed")
+
+func read() -> Int:
+    return if true: 1 else: fail()

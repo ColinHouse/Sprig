@@ -32,6 +32,9 @@ def run(name, source, exit_code, stdout=None):
     RUNS.append((name, source, exit_code, stdout))
 
 
+# A typed row consumer gives fresh rows their element type, even for [].
+run("context-rows", "context_rows.spr", 0, "[]\n[tea]\n[milk]\n[0, (empty)]\n[1, tea]\n[2, milk]\n")
+
 # Omitting a lambda parameter type does not change its error effects.
 run("context-rethrows", "context_rethrows.spr", 0, "value=-1\nnegative\n")
 check("context-unhandled", "context_unhandled.spr", 1, ["SPR-TYPE-CALLABLE-THROWS"])

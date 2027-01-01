@@ -104,27 +104,37 @@ Sometimes you do not want "which block runs" but "which value is chosen", for ex
 some
 ```
 
-Here `if` is an **expression**: the whole structure produces a value, and `size` receives `"some"`. The rules are few:
+Here `if` is an **expression**. The chosen branch supplies the value of `size`, in this case `"some"`.
 
-- Each branch is **one expression** on its own indented line, not a block of statements; the branches here are `"many"`, `"some"` and `"none"`.
+- In this indented form, each branch contains **one expression**. The choices here are `"many"`, `"some"` and `"none"`.
 - `elif` and `else` line up with the `if`; `else` is **required**, because an expression must always have a value.
-- Every branch must produce the same type — here they are all `String`.
+- Each value must fit the result type. Here all three values are strings.
 - It can only appear **where a value belongs**: after `=`, after `return` (chapter 7), after `throw` (chapter 14), and similar places. An `if` at the start of a statement is still the statement, whose `else` is optional.
 
-Many languages use the `condition ? a : b` ternary operator; Sprig has none. The if expression is what it has instead.
+If you know `condition ? a : b` from another language, use an `if` expression here.
 
-## 5.7 Deliberate mistake: an if expression inside a call
+## 5.7 Choose a value inside a call
 
-Since an if expression is a value, it is tempting to put one into `print(...)`:
+If you built Sprig from `main`, you can pass a two-way choice straight to `print`.
+
+<<< @/snippets/book/ch05_if_short.spr
+
+```text
+yes
+```
+
+Start each value beside its colon and include `else`. Only the chosen value runs. Put parentheses around the choice in a calculation, as in `10 + (if n > 0: 1 else: 0)`. A standalone `if` still needs an indented body.
+
+### What happens if you indent the branches inside the call?
 
 <<< @/snippets/book/ch05_if_expr_in_call.spr
 
 ```text
-SPR-SYNTAX-ERROR [SYNTAX] main.spr:2:7: An if expression cannot be written inside parentheses, brackets or braces
-  hint: Line breaks are ignored there, so the branches cannot go on their own lines. Bind the if expression, or the lambda that holds it, to a let first, then use the name.
+SPR-SYNTAX-ERROR [SYNTAX] main.spr:2:7: An indented if expression cannot be written inside parentheses, brackets or braces
+  hint: Start each value beside its colon, as in 'if ok: yes else: no', or bind the indented expression to a let first.
 ```
 
-The hint explains why: line breaks inside parentheses, brackets or braces are ignored, and each branch of an if expression must have a line of its own. Bind the result to a name first, then pass the name:
+Inside parentheses, line breaks let you wrap an expression. They cannot open an indented block. With v0.11.0-beta.1, or whenever you need `elif`, bind the choice first and pass its name.
 
 <<< @/snippets/book/ch05_if_expr_fix.spr
 
@@ -138,7 +148,7 @@ yes
 - `elif` checks the next path, `else` catches the rest; at most one branch runs.
 - Blocks are indentation (four spaces), spaces only, never tabs.
 - `else if` is spelled `elif`.
-- An if expression on the right of `=` produces a value: one line per branch, matching types, and `else` is required.
+- An `if` expression needs a value in each branch and a final `else`. On `main` you can use the short form in calls.
 - A standalone `if` is the statement, whose `else` is optional; an if statement cannot sit inside a call as an argument.
 
 ## Exercises
@@ -209,7 +219,7 @@ Hint: an outer `if is_member:` covers membership, and an inner `total >= 100` co
 
 ::: tip Coming from another language?
 
-- Python: colons, indentation and `elif` are the same; but the condition must really be a `Bool`, so `if 0:` or `if "":` will not compile. Python's `a if cond else b` becomes the multi-line if expression here.
+- If you know Python, keep the colons, indentation and `elif`. The condition must be a `Bool`. On `main`, write Python's `a if cond else b` as `if cond: a else: b`.
 - Java / JavaScript / C: there is no `else if` — write `elif`; there is no `?:` ternary; braces and semicolons are left out and blocks are indentation.
 - Deep nesting is hard to read. The early `return` of chapter 7 flattens nested `if`s.
 

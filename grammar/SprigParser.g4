@@ -151,18 +151,21 @@ matchBranch: CASE qualifiedName (COMMA qualifiedName)* (AS IDENT)? COLON suite;
 matchExpression: MATCH expression COLON NEWLINE INDENT (NEWLINE | matchExpressionBranch)+ DEDENT;
 matchExpressionBranch: CASE qualifiedName (COMMA qualifiedName)* (AS IDENT)? COLON NEWLINE INDENT NEWLINE* expression statementEnd NEWLINE* DEDENT;
 
-// An if expression chooses one value. Like an expression-match branch, every
-// branch is exactly one expression on its own indented line, and 'elif' and
-// 'else' line up with the line that starts the expression. The else branch is
-// required by the language; the grammar accepts its absence so that the AST
-// builder can report it as the one syntax error and still build the if
-// expression, which keeps the language server working while it is written.
+// Both layouts build the same if expression. Only the indented form has
+// elif branches. Let the AST builder diagnose a missing else so the editor
+// can still check the condition, existing branches and surrounding code.
 ifExpression
-    : IF expression COLON ifExpressionBranch
-      (ELIF expression COLON ifExpressionBranch)*
-      (ELSE COLON ifExpressionBranch)?
+    : IF expression COLON
+      ( ifExpressionBranch (ELIF expression COLON ifExpressionBranch)*
+        // A malformed else after a dedent still belongs to this choice.
+        (ELSE COLON ifExpressionBranch | {_input.LA(1) != ELSE}?)
+      | shortIfBranch (ELSE COLON shortIfBranch)?
+      )
     ;
 ifExpressionBranch: NEWLINE INDENT NEWLINE* expression statementEnd NEWLINE* DEDENT;
+// Inside delimiters layout drops NEWLINE. Keep the start of the value
+// beside its colon there too. Parentheses delimit a nested short choice.
+shortIfBranch: {_input.LT(-1).getLine() == _input.LT(1).getLine()}? orExpression;
 expression: ifExpression | matchExpression | orExpression;
 orExpression: andExpression (OR andExpression)*;
 andExpression: notExpression (AND notExpression)*;

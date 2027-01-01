@@ -67,6 +67,8 @@ sprig version
 
 [Rowcheck](/examples) 用 `sprig-reconcile` 核对两份 CSV，逐条查看差异并保存审核进度。你也可以在脚本里复用同一套规则。`sprig-ui` 加了表格、下拉选择和当前会话专用的下载链接。只有上下文能唯一确定类型时，才可以[省略 lambda 参数的类型](/tutorial/ch15-functions-as-values)。这些变化需要你从源码构建编译器。
 
+主分支还可以在调用和回调里写[短 `if` 表达式](/tutorial/ch05-if)。[`lists.map_indexed`](/tutorial/ch15-functions-as-values) 同时给你下标和元素，表格行的类型也能传给回调里新建的列表或字典。用 [`ui.FilePicker` 和 `ui.Fields`](/tutorial/ch25-local-ui) 可以回填文件和选项，用 `bytes.utf8_length` 检查字节上限时不用先编码整段文本。
+
 ## 更早的版本
 
 [v0.10.0-beta.1](https://github.com/ColinHouse/Sprig/releases/tag/v0.10.0-beta.1) 加入了 `@std/maps`，把 HTTP 状态码改为 `Int`，还为 Web 请求体加了默认大小限制。其他版本可以在[发布历史](https://github.com/ColinHouse/Sprig/releases)里找到。

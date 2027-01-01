@@ -109,6 +109,22 @@ let app = rec.app("Inventory", audit)
 print("http://127.0.0.1:" + app.start() + "/")
 ```
 
+## 25.7 第二个文件有错，第一个不用重选
+
+用 `main` 上的 Rowcheck 导入两份 CSV，把第二份文件某一行的最后一格连同前面的逗号一起去掉。表单重新打开时，两份内容都还在。改好第二份就能再提交。
+
+看看[导入表单](https://github.com/ColinHouse/Sprig/blob/main/libraries/sprig-reconcile/src/forms.spr)里负责回填的几行。
+
+```sprig
+let csv = ui.FilePicker(accept=".csv,text/csv,text/plain", placeholder="Choose a CSV or paste it here")
+let values = ui.Fields(values=model.upload)
+let pair = ui.box([csv.input("a", "File A", values), csv.input("b", "File B", values)], "file-pair")
+```
+
+两个输入框共用一套选文件的设置，靠 `"a"` 和 `"b"` 区分各自的内容。用 `fields.get("a")` 取第一份文本，`fields.file_name("a", "file-a.csv")` 取显示名。文件名只用来显示，别把它当本机路径。即便选择器限制了大小，服务端也要用 `bytes.utf8_length(fields.get("a"))` 再检查一次。
+
+校验失败时，[把提交的字段存到模型里](https://github.com/ColinHouse/Sprig/blob/main/libraries/sprig-reconcile/src/review.spr)，更新 `model.upload`，保留当前的核对结果。选择列的表单也能用同样的办法。`values.select("key_a", "Key for A", columns)` 会恢复上次提交的列名，使用前要检查文件里确实有这一列。
+
 ## 本章小结
 
 - 先写 `update` 和验证它的程序，再把按钮连到消息上。

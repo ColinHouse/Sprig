@@ -1,5 +1,6 @@
 import "./logs.spr" as logs
 import "./sample.spr" as sample
+import "@std/bytes.spr" as bytes
 import "@std/process.spr" as process
 
 enum Filter:
@@ -39,27 +40,11 @@ func start() -> Model throws Error:
 func load(contents: String, name: String) -> logs.Run throws Error:
     # Check the decoded size too. A browser file picker is optional.
     let raw = contents.replace("\r\n", "\n")
-    if raw.length() > 1048576:
+    if bytes.utf8_length(raw) > 1048576:
         throw Error("Use a log up to 1 MiB.")
-    if raw.length() > 262144:
-        var bytes = 0
-        for c in raw:
-            let point = c.codeAt(0)
-            if point < 128:
-                bytes += 1
-            elif point < 2048:
-                bytes += 2
-            elif point < 65536:
-                bytes += 3
-            else:
-                bytes += 4
-        if bytes > 1048576:
-            throw Error("Use a log up to 1 MiB.")
     if name.length() > 255:
         throw Error("Choose a shorter file name.")
-    if name.isEmpty():
-        return logs.parse(raw, "Pasted log")
-    return logs.parse(raw, name)
+    return logs.parse(raw, if name.isEmpty(): "Pasted log" else: name)
 
 func update(model: Model, message: Message) -> Model:
     let clean = model.with(open_error="", compare_error="")

@@ -105,6 +105,11 @@ BINDINGS = {
 }
 
 
+KEEP_TARGET = {
+    "short_if_result", "callback_collection_element", "callback_collection_key", "callback_collection_nullable",
+}
+
+
 def extract(name, program):
     lines = [line for line in program.splitlines() if line.strip() and not line.lstrip().startswith("#")]
     if name == "nullable_task_result":
@@ -129,6 +134,12 @@ def extract(name, program):
                 if not more.startswith((" ", "elif ", "else:")):
                     break
                 expr += "\n" + more
+        if name in KEEP_TARGET:
+            # The error is inside a callback. Keep the declared input or row
+            # type in every position without leaving the bad binding behind.
+            target = line.split(" = ", 1)[0].split(": ", 1)[1]
+            prefix += f"func needsTarget(value: {target}) -> Int:\n    return 0\n"
+            expr = f"needsTarget({expr})"
         if name == "to_float_or_null_unchecked":
             prefix += "func needsFloat(value: Float) -> Float:\n    return value\n"
             expr = f"needsFloat({expr})"
@@ -155,11 +166,37 @@ def positions(expr):
     yield "branch", "let probeBranch = if true:\n" + indent(expr, "    ") + "\nelse:\n    0"
 
 
+# A valid RHS can still be a bad assignment. Moving just a return to
+# module scope also loses the function's effect boundary. Keep those
+# declarations intact and move them only to scopes that admit declarations.
+KEEP_DECLARATION = {
+    "callback_collection_bound", "callback_collection_conflict", "callback_collection_function",
+    "callback_collection_mixed", "callback_collection_scalar", "short_if_throws", "callback_collection_effect",
+}
+
+
+def probes(name, source):
+    if name not in KEEP_DECLARATION:
+        prefix, expr = extract(name, source)
+        return prefix, positions(expr)
+    lines = source.splitlines(keepends=True)
+    start = max(i for i, line in enumerate(lines) if line.startswith(("let ", "func ")))
+    declaration = "".join(lines[start:])
+    return "".join(lines[:start]), [
+        ("module", declaration),
+        ("function", "func probeFunction() -> Unit:\n" + indent(declaration, "    ")),
+        ("method", "class ProbeClass:\n    func probeMethod() -> Unit:\n" + indent(declaration, "        ")),
+        ("branch", "func probeBranch() -> Unit:\n    if true:\n" + indent(declaration, "        ")),
+    ]
+
+
 def main():
     cases = json.loads((HERE / "cases.json").read_text(encoding="utf-8"))
     excluded = {name for group in FIXED.values() for name in group.split()}
     names = {case["file"][:-4] for case in cases}
     assert not excluded - names, sorted(excluded - names)
+    assert (KEEP_TARGET | KEEP_DECLARATION) <= names - excluded
+    assert KEEP_TARGET.isdisjoint(KEEP_DECLARATION)
     failures = []
     with tempfile.TemporaryDirectory(prefix="sprig-positions-") as work:
         cells = {}
@@ -167,8 +204,8 @@ def main():
             name = case["file"][:-4]
             if name in excluded:
                 continue
-            prefix, expr = extract(name, (HERE / case["file"]).read_text(encoding="utf-8"))
-            for position, body in positions(expr):
+            prefix, variants = probes(name, (HERE / case["file"]).read_text(encoding="utf-8"))
+            for position, body in variants:
                 path = Path(work) / f"{name}_{position}.spr"
                 path.write_text(prefix + body + "\n", encoding="utf-8")
                 cells[path] = (case["expected_diagnostic"], prefix.count("\n"))

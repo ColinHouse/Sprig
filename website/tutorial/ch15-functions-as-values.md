@@ -148,12 +148,26 @@ SPR-TYPE-NOT-CALLABLE [TYPE] main.spr:1:9: print as a value needs the parameter 
 另外两条相关限制，见到不用惊讶：Java 方法和内置方法（`names.add`、`text.length`）也不能这样摘下来，写 lambda；报错是 `SPR-TYPE-NOT-CALLABLE`，提示里写着 `Built-in method 'length' is not a value`。
 
 ::: tip 学过其他语言？
-`fn(n: Int) => n * 2` 对应 Python 的 `lambda n: n * 2`、JS 的 `n => n * 2`，但 Sprig 要求参数写类型；别的语言里那种多行 lambda 不存在，编译器叫它 block lambda，明确不支持。函数类型 `fn(Int) -> Int` 类似 Java 的 `Function<Integer, Integer>`，但最多 8 个参数，而且类型写在签名上，不靠泛型参数堆出来。
+`fn(n: Int) => n * 2` 对应 Python 的 `lambda n: n * 2` 或 JavaScript 的 `n => n * 2`。下载的 v0.11.0-beta.1 需要写参数类型。用 `main` 构建时，如果上下文能确定类型，就可以省略。要写多条语句时用具名函数。`fn(Int) -> Int` 这样的函数类型最多接收八个参数。
 :::
 
-## 15.4 lambda 体里的 if 表达式
+## 15.4 在 lambda 里生成一行表格
 
-`=>` 后面是一个表达式。第 5 章的 if 表达式就是一个表达式，可以放在那里，但每个分支要单独占一行，所以先把它绑到 `let`：
+用 `main` 构建时，试着给每行加个序号，再按数量选用 `item` 或 `items`。
+
+<<< @/snippets/book/ch15_rows.spr
+
+```text
+[[1, 0 items], [2, 2 items], [3, 1 item]]
+```
+
+`map_indexed` 先传从零开始的下标，再传这一行的数量。下标加一就是要显示的序号。短 `if` 选出单复数后缀，用括号括起来就能接到 `+` 后面。
+
+`rows` 的声明告诉编译器，每行新建的列表应该是 `List[String]`，这里就算写 `[]` 也能确定类型。已经单独存好的可变行或回调仍保留原来的类型。
+
+### 用下载的 SDK，或者想写更长的分支
+
+v0.11.0-beta.1 也能在 lambda 里用 `if` 选值。先给 lambda 起个名字，这样就能在调用外缩进写分支。
 
 <<< @/snippets/book/ch11_if_lambda.spr
 
@@ -170,11 +184,11 @@ SPR-TYPE-NOT-CALLABLE [TYPE] main.spr:1:9: print as a value needs the parameter 
 <<< @/snippets/book/ch11_if_in_call.spr
 
 ```text
-SPR-SYNTAX-ERROR [SYNTAX] main.spr:1:42: An if expression cannot be written inside parentheses, brackets or braces
-  hint: Line breaks are ignored there, so the branches cannot go on their own lines. Bind the if expression, or the lambda that holds it, to a let first, then use the name.
+SPR-SYNTAX-ERROR [SYNTAX] main.spr:1:42: An indented if expression cannot be written inside parentheses, brackets or braces
+  hint: Start each value beside its colon, as in 'if ok: yes else: no', or bind the indented expression to a let first.
 ```
 
-括号里的换行会被忽略，而 if 表达式的分支必须各占一行——两者冲突，所以语法直接拒绝。照提示做：先把 lambda 整个绑到 `let`，再用名字（上面 `parity` 的例子），或者写一个具名函数。
+在调用里，`main` 支持短写法。用下载的 SDK 时，可以像上面一样传入 `parity`。两种版本都能传入具名函数。
 
 ## 15.5 捕获：lambda 能看到什么
 
@@ -320,7 +334,7 @@ false
 
 - `fn(参数: 类型) => 表达式` 造一个函数值；类型写成 `fn(T) -> R`，参数 0 到 8 个。
 - 函数值能存进 `let`、当参数、当返回值；具名函数、模块函数和方法不加括号就是值；`print` 只在参数类型已知的位置是值；函数值不能用 `==` 比较。
-- lambda 的 `=>` 后面是一个表达式；多行 if 表达式要先绑到 `let`。
+- `=>` 后面是一个表达式。在 `main` 上，可以在回调里直接写短 `if`。
 - 捕获：能读外面的 `let` 和参数，不能读函数里的 `var`；顶层 `var` 是模块状态，读到的是当前值。
 - `throws Error` 是函数类型的一部分；`rethrows` 把"会不会抛"传给调用者。
 - 可空函数值 `(fn(T) -> R)?` 先判空再调用。

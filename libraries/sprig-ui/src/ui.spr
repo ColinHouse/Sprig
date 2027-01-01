@@ -22,6 +22,7 @@ export pieces.search
 export pieces.upload
 export pieces.submit
 export pieces.Fields
+export pieces.FilePicker
 export pieces.View
 export pieces.map_messages
 export html.render_html

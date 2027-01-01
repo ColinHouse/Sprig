@@ -363,7 +363,21 @@ print(total)
              'needs an else branch', (1, 8)),
             ('nested-missing-else', 'let n = 1\nlet x = if n > 0:\n    if n > 5:\n        1\nelse:\n    2\n',
              'needs an else branch', (2, 4)),
-            ('one-line', 'let n = 1\nlet x = if n > 0: 1 else: 2\n', 'its own indented line', (1, 18)),
+            ('short-missing-condition-bare', 'let x = if\n', "condition after 'if'", (0, 8)),
+            ('short-missing-condition-in-lambda', 'let xs = [1].map(fn(n) => if)\n', "condition after 'if'", (0, 26)),
+            ('short-missing-condition-in-map', 'let d = {"a": if}\n', "condition after 'if'", (0, 14)),
+            ('short-missing-condition-colon', 'let x = if : 1 else: 0\n', "condition after 'if'", (0, 8)),
+            ('short-no-else', 'let n = 1\nlet x = if n > 0: 1\n', 'needs an else branch', (1, 8)),
+            ('short-no-colon', 'let n = 1\nlet x = if n > 0: 1 else 2\n', "':'", (1, 25)),
+            ('short-elif', 'let x = if true: 1 elif false: 2 else: 3\n', 'elif', (0, 19)),
+            ('short-in-list', 'let xs = [if true: 1 else:\n    2]\n', 'inside parentheses', (0, 10)),
+            ('short-else-line', 'let x = if true: 1 else:\n    0\n', 'beside', (0, 24)),
+            ('short-then-line', 'let x = if true: 1\nelse:\n    0\n', 'same line', (1, 0)),
+            ('short-else-if', 'let x = if true: 1 else if false: 2 else: 3\n', 'elif', (0, 24)),
+            ('short-nested', 'let x = if true: 1 else: if false: 2 else: 3\n', 'parentheses', (0, 25)),
+            ('short-condition', 'let x = if if true: true else: false: 1 else: 2\n', 'parentheses', (0, 11)),
+            ('short-in-statement-condition', 'if if true: true else: false:\n    print(1)\n', 'parentheses', (0, 3)),
+            ('short-empty', 'let x = if true: else: 2\n', 'value', (0, 17)),
             ('one-line-else', 'let n = 1\nlet x = if n > 0:\n    1\nelse: 2\n', 'its own indented line', (3, 6)),
             ('block-branch', 'let n = 1\nlet x = if n > 0:\n    let y = 1\n    y\nelse:\n    2\n', 'exactly one expression', (2, 4)),
             ('two-lines', 'let n = 1\nlet x = if n > 0:\n    1\n    2\nelse:\n    3\n', 'exactly one expression', (3, 4)),
@@ -379,6 +393,8 @@ print(total)
             assert result.returncode == 1 and len(found) == 1, (name, found)
             first = found[0]
             assert first['code'] == 'SPR-SYNTAX-ERROR' and text in first['message'] and first.get('hint'), (name, first)
+            if name == 'short-else-if':
+                assert not first.get('suggestedEdits'), first  # inline elif would also fail
             start = first['range']['start']
             assert (start['line'], start['character']) == (line, character), (name, start)
         # An unrelated error after a malformed if expression is still reported.
@@ -407,17 +423,25 @@ print(total)
             assert found[0]['code'] == 'SPR-SYNTAX-ERROR' and text in found[0]['message'], (name, found)
             start = found[0]['range']['start']
             assert (start['line'], start['character']) == (line, character), (name, start)
-        # Recovery stays in step after a one-line if expression: the statements after it
+        # The expressions previously rejected as one-line forms in #151.
+        p.write_text('let n = 1\nlet x = if n > 0: 1 else: 2\n'
+                     'func g(x: Int) -> Unit:\n    let y = if x > 1: 1 else: 2\n    print(y)\n'
+                     'class C:\n    func g(x: Int) -> Unit:\n        let y = if x > 1: 1 else: 2\n'
+                     '        print(y)\n    func h() -> Int:\n        return 1\n'
+                     'print(x)\ng(2)\nC().g(0)\n')
+        result = invoke('run', p)
+        assert (result.returncode, result.stdout) == (0, '1\n1\n2\n'), result.stdout + result.stderr
+        # Recovery stays in step after a malformed if expression: the statements after it
         # and the next function or method are not reported as well. An assignment in a
         # branch is a branch with a statement, and no grammar predicate's text reaches
         # the user, as the first error or as a follow-on one.
         single = [
-            ('one-line-in-function', 'func g(x: Int) -> Unit:\n    let y = if x > 1: 1 else: 2\n    print(y)\n'
-             'func h() -> Int:\n    return 1\n', 'its own indented line', (1, 22)),
+            ('short-in-function', 'func g(x: Int) -> Unit:\n    let y = if x > 1: 1 else 2\n    print(y)\n'
+             'func h() -> Int:\n    return 1\n', "':'", (1, 29)),
             ('one-line-else-in-function', 'func g(x: Int) -> Unit:\n    let y = if x > 1:\n        1\n    else: 2\n'
              '    print(y)\nfunc h() -> Int:\n    return 1\n', 'its own indented line', (3, 10)),
-            ('one-line-in-method', 'class C:\n    func g(x: Int) -> Unit:\n        let y = if x > 1: 1 else: 2\n'
-             '        print(y)\n    func h() -> Int:\n        return 1\n', 'its own indented line', (2, 26)),
+            ('short-in-method', 'class C:\n    func g(x: Int) -> Unit:\n        let y = if x > 1: 1 else 2\n'
+             '        print(y)\n    func h() -> Int:\n        return 1\n', "':'", (2, 33)),
             ('missing-else-at-end', 'func g(x: Int) -> Int:\n    return if x > 1:\n        1\n',
              'needs an else branch', (1, 11)),
             ('unindented-branches', 'func g(n: Int) -> Int:\n    return if n > 0:\n    1\n    else:\n    2\n'
@@ -442,7 +466,7 @@ print(total)
             start = found[0]['range']['start']
             assert (start['line'], start['character']) == (line, character), (name, start)
         # The end of the file is left out only when the broken if expression reaches it.
-        p.write_text('let n = 1\nlet x = if n > 0: 1 else: 2\nfunc g() -> Int:\n')
+        p.write_text('let n = 1\nlet x = if n > 0: 1 else 2\nfunc g() -> Int:\n')
         result, found = diagnostics(p)
         # The missing body is reported in source terms (#142), not as ANTLR's INDENT token.
         assert [(d['range']['start']['line'], "Expected an indented block after 'func ...:'" in d['message'])
@@ -451,6 +475,9 @@ print(total)
         # Help, capabilities and docs state the narrowing that is implemented.
         claims = [invoke('help', topic, '--json').stdout for topic in ('nullability', 'match', 'language')]
         claims.append(invoke('capabilities', '--json').stdout)
+        for rules in (json.loads(claims[2])['rules'], json.loads(claims[3])['featureGuidance']['ifExpression']['rules']):
+            assert any('if ok: 1 else: 0' in rule for rule in rules), rules
+            assert all('never inside parentheses' not in rule for rule in rules), rules
         for name in ('docs/language/if-expressions.md', 'docs/language/quick-reference.md',
                      'docs/language/feature-status.md', 'docs/tooling/agent-guide.md',
                      'website/en/guide/language-tour.md', 'website/guide/language-tour.md'):

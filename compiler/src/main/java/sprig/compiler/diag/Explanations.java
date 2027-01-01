@@ -533,12 +533,13 @@ public final class Explanations {
                         "A construct from another language: 'else if' (Sprig writes elif), braces around a block, "
                                 + "a declaration without an initial value, ++, List<Int> (Sprig writes List[Int]) "
                                 + "or a function header without '-> Type'. The message and hint name the Sprig spelling.",
-                        "An if expression without its else branch, with a value on a header's line, inside "
-                                + "parentheses or used as an operand, or Python's 'a if c else b' and C's 'c ? a : b', "
-                                + "which Sprig writes as an if expression.",
+                        "An if expression missing else, mixing short and indented branches, using an indented "
+                                + "branch inside a call, or using a short choice as an operand without parentheses.",
+                        "Python's 'a if c else b' or C's 'c ? a : b'.",
                         "An 'if' guard on a match case or an 'if' filter on a for loop: Sprig tests the condition "
                                 + "inside the body."));
-                out.put("safeFixes", List.of("Fix the first reported error, then re-check; cascades are common.",
+                out.put("safeFixes", List.of("Fix the first reported error and check again.",
+                        Newcomer.IF_EXPRESSION,
                         "Query sprig help language --json and sprig help <topic> --json for accepted syntax."));
                 out.put("relatedCodes", List.of(Codes.LEX_INDENT_INCONSISTENT, Codes.LEX_INDENT_FIRST, Codes.LEX_CHAR));
             }

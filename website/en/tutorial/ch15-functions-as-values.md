@@ -148,12 +148,26 @@ The right-hand side of `let p = print` has no "place to go", so the compiler doe
 Two related limits should not surprise you: Java methods and built-in methods (`names.add`, `text.length`) cannot be detached either — write a lambda. The error is `SPR-TYPE-NOT-CALLABLE`; its hint says `Built-in method 'length' is not a value`.
 
 ::: tip Coming from another language?
-`fn(n: Int) => n * 2` is Python's `lambda n: n * 2` or JS's `n => n * 2`, but Sprig requires parameter types; there is no multi-line lambda (the compiler calls it a block lambda and does not support it). A function type like `fn(Int) -> Int` resembles Java's `Function<Integer, Integer>`, but takes at most eight parameters and writes its types in the signature instead of in type-argument plumbing.
+`fn(n: Int) => n * 2` corresponds to `lambda n: n * 2` in Python or `n => n * 2` in JavaScript. The downloaded v0.11.0-beta.1 requires parameter types. On `main` you can omit a type when the context supplies it. Use a named function for multiple statements. Function types like `fn(Int) -> Int` take up to eight parameters.
 :::
 
-## 15.4 if expressions inside a lambda body
+## 15.4 Build a row in a lambda
 
-After `=>` there is one expression. An if expression from chapter 5 is an expression, so it fits — but each branch takes its own line, so bind it to a `let` first:
+On `main`, try numbering a few rows and choosing between `item` and `items` as you go.
+
+<<< @/snippets/book/ch15_rows.spr
+
+```text
+[[1, 0 items], [2, 2 items], [3, 1 item]]
+```
+
+`map_indexed` passes the index first, starting at zero, then the count. Add one for the number you want to display. The short `if` picks the suffix. The parentheses let you append that value with `+`.
+
+The declaration of `rows` tells the compiler that each new row should be a `List[String]`. Even `[]` works here. If you already saved a mutable row or a callback in a separate binding, it keeps its own type.
+
+### With the downloaded SDK or a longer choice
+
+In v0.11.0-beta.1 you can still choose a value in a lambda. Bind the lambda to a name first so you can indent the branches outside the call.
 
 <<< @/snippets/book/ch11_if_lambda.spr
 
@@ -170,11 +184,11 @@ After `=>` there is one expression. An if expression from chapter 5 is an expres
 <<< @/snippets/book/ch11_if_in_call.spr
 
 ```text
-SPR-SYNTAX-ERROR [SYNTAX] main.spr:1:42: An if expression cannot be written inside parentheses, brackets or braces
-  hint: Line breaks are ignored there, so the branches cannot go on their own lines. Bind the if expression, or the lambda that holds it, to a let first, then use the name.
+SPR-SYNTAX-ERROR [SYNTAX] main.spr:1:42: An indented if expression cannot be written inside parentheses, brackets or braces
+  hint: Start each value beside its colon, as in 'if ok: yes else: no', or bind the indented expression to a let first.
 ```
 
-Inside parentheses line breaks are ignored, but an if expression's branches must each take a line — the two rules collide, so the parser refuses. Do what the hint says: bind the whole lambda to a `let` (the `parity` example above) or write a named function.
+Inside a call, use the short choice on `main`. With the downloaded SDK, pass `parity` as above. Either version lets you pass a named function.
 
 ## 15.5 Capture: what a lambda can see
 
@@ -320,7 +334,7 @@ The key/step/accept parameters of these functions are typed `throws Error`, and 
 
 - `fn(parameter: Type) => expression` builds a function value; its type is `fn(T) -> R`, with zero to eight parameters.
 - Function values go into `let`s, parameters and results; a named function, module function or method without a call is a value; `print` is a value only where the parameter type is known; function values cannot be compared with `==`.
-- The body after `=>` is one expression; a multi-line if expression is bound to a `let` first.
+- The body after `=>` is one expression. On `main` you can put a short `if` in a callback inside a call.
 - Capture: outer `let`s and parameters are readable, a function's local `var` is not; a top-level `var` is module state read at call time.
 - `throws Error` is part of a function type; `rethrows` hands the clause to the caller.
 - A nullable function value `(fn(T) -> R)?` is checked for null before it is called.

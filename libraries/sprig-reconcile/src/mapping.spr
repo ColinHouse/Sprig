@@ -37,14 +37,13 @@ priv func rule(name: String) -> engine.Rule throws Error:
 # A proposed mapping is always shown before replacing the current report.
 func propose(a: engine.Source, b: engine.Source, plan: engine.Plan, replacing: Bool) -> Setup:
     let values: MutableMap[String, String] = {}
-    var first = a.columns[0]
-    if a.columns.contains(plan.key):
-        first = plan.key
-    var second = b.columns[0]
-    if b.columns.contains(first):
-        second = first
-    if first == plan.key and b.columns.contains(plan.right_key()):
-        second = plan.right_key()
+    let first = if a.columns.contains(plan.key): plan.key else: a.columns[0]
+    let second = if first == plan.key and b.columns.contains(plan.right_key()):
+        plan.right_key()
+    elif b.columns.contains(first):
+        first
+    else:
+        b.columns[0]
     values.set("key_a", first)
     values.set("key_b", second)
     for i in range(a.columns.size()):

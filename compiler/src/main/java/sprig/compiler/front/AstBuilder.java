@@ -419,13 +419,13 @@ public final class AstBuilder {
         List<Stmt.IfStmt.Elif> elifs = new ArrayList<>();
         int elifCount = ctx.ELIF().size();
         for (int i = 0; i < elifCount; i++) {
-            elifs.add(new Stmt.IfStmt.Elif(buildExpression(ctx.expression(i + 1)), buildSuite(ctx.suite(i + 1))));
+            elifs.add(new Stmt.IfStmt.Elif(buildCondition(ctx.expression(i + 1)), buildSuite(ctx.suite(i + 1))));
         }
         List<Stmt> elseBody = null;
         if (ctx.ELSE() != null) {
             elseBody = buildSuite(ctx.suite(ctx.suite().size() - 1));
         }
-        Stmt.IfStmt stmt = new Stmt.IfStmt(buildExpression(ctx.expression(0)), thenBody, elifs, elseBody);
+        Stmt.IfStmt stmt = new Stmt.IfStmt(buildCondition(ctx.expression(0)), thenBody, elifs, elseBody);
         stmt.span = span(ctx);
         return stmt;
     }
@@ -523,23 +523,31 @@ public final class AstBuilder {
         return buildOr(ctx.orExpression());
     }
 
-    /**
-     * The grammar pairs conditions and branches: expression(i) is the condition
-     * of ifExpressionBranch(i), and the last branch, with no condition, is else.
-     */
+    private Expr buildCondition(SprigParser.ExpressionContext condition) {
+        // A parenthesized choice starts with '(' and goes through orExpression.
+        if (condition.ifExpression() != null && !condition.ifExpression().shortIfBranch().isEmpty()) {
+            diagnostics.add(Diagnostic.error(Codes.SYNTAX_ERROR, Phase.SYNTAX,
+                    "Put a nested short if expression in parentheses", uri, span(condition.getStart()))
+                    .withHint("Write 'if (if ready: ok else: fallback):' or bind the condition to a let first.")
+                    .withRelatedHelp("language").recoverable());
+        }
+        return buildExpression(condition);
+    }
+
     private Expr buildIfExpression(SprigParser.IfExpressionContext ctx) {
-        List<SprigParser.ExpressionContext> conditionContexts = ctx.expression();
-        List<SprigParser.IfExpressionBranchContext> branchContexts = ctx.ifExpressionBranch();
         List<Expr> conditions = new ArrayList<>();
         List<Expr> values = new ArrayList<>();
-        for (int i = 0; i < conditionContexts.size(); i++) {
-            conditions.add(buildExpression(conditionContexts.get(i)));
-            values.add(buildExpression(branchContexts.get(i).expression()));
+        for (var condition : ctx.expression()) {
+            conditions.add(buildCondition(condition));
         }
-        Expr elseValue = null;
-        if (branchContexts.size() > conditionContexts.size()) {
-            elseValue = buildExpression(branchContexts.get(branchContexts.size() - 1).expression());
-        } else {
+        for (var branch : ctx.ifExpressionBranch()) {
+            values.add(buildExpression(branch.expression()));
+        }
+        for (var branch : ctx.shortIfBranch()) {
+            values.add(buildOr(branch.orExpression()));
+        }
+        Expr elseValue = ctx.ELSE() == null ? null : values.removeLast();
+        if (elseValue == null) {
             // The one error of this if expression, reported at its 'if' as the
             // parser front end reports the other shapes. It does not stop name
             // resolution and type checking, so the editor keeps its features

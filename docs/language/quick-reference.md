@@ -231,9 +231,9 @@ case contains exactly one expression; results use explicit context or the
 first non-null inferred type. Use statement match for multi-statement branches.
 See [expression matches](../language/match-expressions.md).
 
-An `if` expression chooses a value in the same positions: `if cond:`, any
-`elif cond:` and a required `else:`, each followed by one expression on its own
-indented line. Its result typing is the expression match's, and its branches
-narrow exactly like the `if` statement's. An `if` at the start of a statement
-is the `if` statement. Sprig has no `a if c else b` and no
-`c ? a : b`. See [if expressions](../language/if-expressions.md).
+Use `if ok: 1 else: 0` where you need a value, including inside a call or
+a lambda. Parenthesize the choice as an operand. For `elif`, put each
+branch's one expression on its own indented line outside grouping delimiters.
+Both forms require `else`, type their results like expression `match` and
+narrow like the `if` statement. An `if` that begins a statement always
+takes an indented block. See [if expressions](../language/if-expressions.md).

@@ -1,66 +1,68 @@
 # If expressions
 
-The `if` statement remains the control-flow form. An `if` expression chooses
-one of several values, with exactly one expression per branch:
-
 ```sprig
-let label = if count == 1:
-    "item"
-elif count < 10:
-    "a few items"
-else:
-    "many items"
+let counts = [0, 2, 1]
+let title = if counts.isEmpty(): "No data" else: "Results"
+let labels = counts.map(fn(n) => if n == 1: "item" else: "items")
+print(title)    # Results
+print(labels)   # [items, items, item]
 ```
 
-`if cond:` is followed by its value on an indented line, then any number of
-`elif cond:` branches and a mandatory `else:` branch, each with one expression
-on its own indented line. `elif` and `else` line up with the line the
-expression starts on. A missing `else` is `SPR-SYNTAX-ERROR` ("An if expression
-needs an else branch"); without a value to produce, write an `if` statement.
-That one error does not stop name resolution and type checking: the branches
-that exist give the expression its type, the rest of the program is still
-checked in the same round, and the language server keeps hover, navigation and
-completion while the `else` is being written. The program does not compile
-until it is there.
+Use `if condition: value else: other` to choose between two values. The short
+form is on `main`. In v0.11.0-beta.1 use the indented form below, with
+explicit parameter types for lambdas.
 
-At the start of a statement, `if` is always the `if` statement, whose `else`
-stays optional. Everywhere an expression `match` is accepted, `if` is an
-expression: binding and assignment initializers (including `+=` and class
-field defaults), `return`, `throw`, an expression lambda's body, and a branch
-of another `if` or `match` expression. Indentation blocks inside grouping
-delimiters (calls, lists, maps, parentheses) are not supported by the layout
-adapter, so an `if` expression cannot be written there, and it is not an
-operand of an operator. Bind it to a `let` first, then use the name; for a
-call argument that depends on a lambda's parameter, pass a named function, or
-bind the lambda and pass its name:
+## Choosing a layout
+
+The short form fits in an argument, a list or map literal, or a lambda.
+Start each value on the same line as its colon. Inside parentheses, brackets
+or braces the usual line wrapping rules apply. Put parentheses around a
+choice used as an operand, the condition of another `if` or a value of another short choice.
 
 ```sprig
-func size_label(n: Int) -> String:
-    return if n > 1:
-        "big"
+let sent = true
+let retry = false
+let attempts = 2 + (if retry: 1 else: 0)
+print(if sent: "sent" else: (if retry: "queued" else: "failed"))
+```
+
+Indent the values when you need `elif` or want more room. Each branch
+holds one expression. Align `elif` and `else` with the line that introduced
+the choice. Keep the same layout for all the branches.
+
+```sprig
+func label(count: Int) -> String:
+    return if count == 1:
+        "item"
+    elif count < 10:
+        "a few items"
     else:
-        "small"
+        "many items"
 
-let parity = fn(n: Int) => if n % 2 == 0:
-    "even"
-else:
-    "odd"
-
-print([1, 2, 3].map(size_label))   # [small, big, big]
-print([1, 2, 3].map(parity))       # [odd, even, odd]
+print([1, 2, 30].map(label))
 ```
 
-This is a deliberate rule for the 0.8 language: inside a call the layout
-adapter ignores line breaks, and an `if` expression's branches each need a
-line of their own. The compiler reports each of these shapes with a targeted
-`SPR-SYNTAX-ERROR`, as it does a one-line `if c: a else: b`, a branch with
-several lines, Python's `a if c else b` and C's `c ? a : b`.
+You can use the indented form wherever an expression `match` fits, including
+a binding or assignment, a field default, a `return`, a `throw`, a lambda
+body or a branch of another indented expression. Inside grouping delimiters,
+line breaks do not create indentation blocks. Use a short choice there, or
+bind the value to a `let` or pass a named function as above.
+
+Both forms require `else`. A missing `else` gives `SPR-SYNTAX-ERROR`
+("An if expression needs an else branch"). While you write the last branch,
+the checker uses the branches you have and keeps checking the rest of the
+program. Hover, navigation and completion keep working in the editor.
+
+An `if` that begins a statement always takes an indented body and can omit
+`else`. Use it to run statements or perform work that returns `Unit`.
+Sprig rejects `a if c else b` and `c ? a : b`.
+
+## Types and evaluation
 
 Conditions must be `Bool` (`SPR-TYPE-CONDITION`); there is no truthiness.
 Narrowing is exactly the `if` statement's, so rewriting one form as the other
 never changes what type-checks. A branch sees its own condition true and every
-earlier condition false, its own condition included; the `else` sees every
-condition false. After `if value == null:`, an `elif value > 100:` branch and
+earlier condition false. The `else` sees every condition false. After `if value == null:`, an `elif value > 100:` branch and
 the `else` use `value` as non-null. A name declared `T?` may still be compared
 with `null` while it is narrowed (`elif value != null and value > 100:`); the
 check is redundant and accepted. Immutable bindings narrow, and so does a

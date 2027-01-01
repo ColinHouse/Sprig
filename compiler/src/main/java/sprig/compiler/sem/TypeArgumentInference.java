@@ -194,7 +194,11 @@ final class TypeArgumentInference {
             silent(declared, source + " holds only null or empty literals", Silence.NOTHING);
             return;
         }
-        if (!typed && value instanceof Expr.Lambda lambda && lambda.needsContext()) {
+        // A fresh collection may need the result context even when the
+        // programmer wrote every input type, e.g. fn(n: Int) => [].
+        if (!typed && value instanceof Expr.Lambda lambda && (lambda.needsContext()
+                || (target instanceof FunctionType fn && fn.result instanceof TypeParameterType
+                    && producesCollectionLiteral(lambda.body)))) {
             if (target instanceof FunctionType fn && fn.params.size() == lambda.params.size()) {
                 for (int i = 0; i < lambda.params.size(); i++) {
                     Decl.Param param = lambda.params.get(i);
@@ -341,6 +345,15 @@ final class TypeArgumentInference {
                 Pending item = iterator.next();
                 List<Type> inputs = item.target.params.stream().map(t -> Substitution.apply(t, known)).toList();
                 if (inputs.stream().anyMatch(TypeArgumentInference::containsUnknown)) continue;
+                // Do not turn a fresh row into a MutableList before the
+                // table's known List[...] target can reach it. The final
+                // argument check types every element under that target.
+                if (item.target.result instanceof TypeParameterType parameter
+                        && collectionTarget(item.lambda.body, known.get(parameter))) {
+                    iterator.remove();
+                    progressed = true;
+                    continue;
+                }
                 current = item.argument;
                 if (arguments.typeOf(current, item.lambda, inputs) == null) {
                     poison(item.target.result);
@@ -604,6 +617,28 @@ final class TypeArgumentInference {
             return literalType(unary.operand);
         }
         return expr instanceof Expr.FloatLit ? NativeType.FLOAT : NativeType.INT;
+    }
+
+    /** A callback can build a fresh collection directly or choose between literal results. */
+    private static boolean producesCollectionLiteral(Expr body) {
+        if (body instanceof Expr.If choice) {
+            // A null arm leaves the element type to the other arm and the target.
+            // An existing collection in any arm keeps its own type.
+            boolean found = false;
+            for (Expr value : choice.values) {
+                if (value instanceof Expr.NullLit) continue;
+                if (!producesCollectionLiteral(value)) return false;
+                found = true;
+            }
+            if (choice.elseValue == null || choice.elseValue instanceof Expr.NullLit) return found;
+            return producesCollectionLiteral(choice.elseValue);
+        }
+        return body instanceof Expr.ListLit || body instanceof Expr.MapLit;
+    }
+
+    static boolean collectionTarget(Expr body, Type target) {
+        return target != null && (target.nonNull() instanceof ListType || target.nonNull() instanceof MapType)
+                && !containsError(target) && !containsUnknown(target) && producesCollectionLiteral(body);
     }
 
     /** null, or a list or map literal made only of null and empty literals. */
