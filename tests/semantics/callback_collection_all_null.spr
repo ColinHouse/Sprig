@@ -1,0 +1,1 @@
+let rows: List[List[Int]?] = [1].map(fn(n) => if n == 1: null else: null)

@@ -28,6 +28,25 @@ public final class HostBytes {
         return SprigBytes.fromJava(utf8(value));
     }
 
+    /** Count as getBytes(UTF_8) does, without allocating the encoded file. */
+    public static long utf8Length(String value) {
+        requireString(value);
+        long bytes = 0;
+        for (int i = 0; i < value.length();) {
+            int point = value.codePointAt(i);
+            i += Character.charCount(point);
+            // The JDK replaces a lone UTF-16 surrogate from a JVM caller with '?'.
+            if (point < 0x80 || (point >= Character.MIN_SURROGATE && point <= Character.MAX_SURROGATE)) {
+                bytes++;
+            } else if (point < 0x800) {
+                bytes += 2;
+            } else {
+                bytes += point < 0x10000 ? 3 : 4;
+            }
+        }
+        return bytes;
+    }
+
     public static String decode(SprigBytes value) {
         try {
             return StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(value.toJava())).toString();

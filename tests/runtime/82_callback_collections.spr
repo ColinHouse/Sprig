@@ -1,0 +1,42 @@
+import "@std/lists.spr" as lists
+
+func table(rows: List[List[String]]) -> Unit:
+    print(rows)
+
+func rows(names: List[String]) -> List[List[String]]:
+    return lists.map_indexed(names, fn(i, name) => [name, "" + i])
+
+let names = ["tea", "rice"]
+table(names.map(fn(name) => [name, "pending"]))
+table(names.map(fn(name: String) => []))
+table(lists.map_indexed(names, fn(i, name) => ["" + i, name]))
+table(lists.map_indexed(names, fn(i: Int, name: String) => []))
+table(rows(names))
+let counts: List[Map[String, Int]] = names.map(fn(name) => {name: name.length()})
+print(counts)
+let blank: List[Map[String, Int?]] = lists.map_indexed(names, fn(i, name) => {})
+print(blank)
+let refs: List[Map[String, Int?]] = lists.map_indexed(names, fn(i, name) => {name: null})
+print(refs)
+let small: List[List[Int32]] = names.map(fn(name) => [1, 2])
+print(small)
+let nested: List[List[Map[String, String]]] = names.map(fn(name) => [{name: "ok"}])
+print(nested)
+# Without a target, the freshly constructed inner lists stay mutable.
+let mutable = names.map(fn(name) => [name])
+mutable[0].append("hot")
+print(mutable)
+let built = lists.map_indexed(names, fn(i, name) => [name])
+built[1].append("cold")
+print(built)
+
+# Both branches construct fresh values. The chosen arm may also be null.
+let positions = [0, 1]
+let opts: List[List[Int]?] = positions.map(fn(n) => if n == 0: null else: [n])
+assert(opts[0] == null)
+let last = opts[1]
+assert(last != null and last[0] == 1)
+let explicit: List[List[Int]] = lists.map_indexed(positions, fn(i: Int, n: Int) => if i == 0: [n] else: [])
+assert(explicit[0] == [0] and explicit[1].isEmpty())
+let by_name: List[Map[String, Int]] = lists.map_indexed(positions, fn(i, n) => if i == 0: {} else: {"v": n})
+assert(by_name[0].isEmpty() and by_name[1]["v"] == 1)

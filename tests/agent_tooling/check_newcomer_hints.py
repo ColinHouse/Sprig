@@ -95,6 +95,8 @@ CASES = [
     ("list-find", "let xs = [1, 2]\nprint(xs.find(fn(x: Int) => x > 1))\n", "SPR-NAME-UNRESOLVED",
      "Write lists.find(items, accept) after 'import \"@std/lists.spr\" as lists'"),
     ("list-first", "let xs = [1, 2]\nprint(xs.first())\n", "SPR-NAME-UNRESOLVED", "lists.first(items)"),
+    ("map-row-parameter", "let rows: List[List[String]] = [1].map(fn(n: String) => [n])\n",
+     "SPR-TYPE-MISMATCH", "Declare the parameter as Int"),
     ("list-flat-map", "let xs = [1, 2]\nprint(xs.flatMap(fn(x: Int) => [x, x]))\n", "SPR-NAME-UNRESOLVED",
      "lists.flat_map(items, transform)"),
     ("list-sort-by", "let xs: List[String] = [\"b\", \"a\"]\nprint(xs.sortBy(fn(x: String) => x.length()))\n",

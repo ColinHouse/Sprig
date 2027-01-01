@@ -21,9 +21,8 @@ func change(now: Int, before: Int?, compact: Bool = false) -> ui.Node:
         return ui.text("—", "delta muted", "No matching gate in the baseline")
     let diff = now - before
     let magnitude = math.max(diff, -diff)
-    var label = seconds(magnitude)
-    if compact and magnitude % 10 == 0:
-        label = "" + magnitude.divTrunc(10) + "s"
+    let whole = compact and magnitude % 10 == 0
+    let label = if whole: "" + magnitude.divTrunc(10) + "s" else: seconds(magnitude)
     if diff < 0:
         return ui.text("−" + label, "delta faster")
     if diff > 0:
@@ -31,20 +30,19 @@ func change(now: Int, before: Int?, compact: Bool = false) -> ui.Node:
     return ui.text(label, "delta muted")
 
 func importer(events: ui.View[board.Message], compare: Bool, error: String) -> ui.Node:
-    var label = "Open log"
-    var style = "open ui-primary"
-    var prompt = "Choose a Sprig test log or paste the output below."
-    if compare:
-        label = "Compare"
-        style = "compare"
-        prompt = "Choose an earlier run as the baseline, or paste its output below."
+    let label = if compare: "Compare" else: "Open log"
+    let style = if compare: "compare" else: "open ui-primary"
+    let prompt = if compare:
+        "Choose an earlier run as the baseline, or paste its output below."
+    else:
+        "Choose a Sprig test log or paste the output below."
     let fields = [
         ui.text(prompt),
         ui.upload("log", "Log output", "== Java interop == ok (64.0s)"),
         ui.text("Up to 1 MiB · Stays on this computer", "muted")
     ]
     return events.dialog(label, fields, fn(f) => board.Message.Load(
-        contents=f.get("log"), name=f.get("log.file"), compare=compare
+        contents=f.get("log"), name=f.file_name("log"), compare=compare
     ), style, error)
 
 func header(model: board.Model, events: ui.View[board.Message]) -> ui.Node:
@@ -78,10 +76,8 @@ func stats(model: board.Model) -> ui.Node:
     let base = model.baseline
     if base != null and wall != null and base.wall != null:
         time.append(change(wall, base.wall, true))
-    var jobs = "—"
     let workers = run.workers
-    if workers != null:
-        jobs = workers.toString()
+    let jobs = if workers == null: "—" else: workers.toString()
     return ui.box([
         ui.stack([ui.text("Wall time", "label clock"), ui.row(time)], "stat"),
         stat("Passed", run.passed.toString(), "passed"),
@@ -90,9 +86,7 @@ func stats(model: board.Model) -> ui.Node:
     ], "stats")
 
 func color(gate: logs.Gate) -> String:
-    if gate.failed:
-        return "bad"
-    return "ok"
+    return if gate.failed: "bad" else: "ok"
 
 func chart(run: logs.Run) -> ui.Node:
     let count = math.min(18, run.gates.size())
@@ -117,9 +111,7 @@ func chart(run: logs.Run) -> ui.Node:
     ], "chart")
 
 func tab(events: ui.View[board.Message], model: board.Model, label: String, value: board.Filter, count: Int) -> ui.Node:
-    var style = "tab"
-    if model.tab == value:
-        style = "tab selected"
+    let style = if model.tab == value: "tab selected" else: "tab"
     return events.button(label + " " + count, board.Message.Choose(tab=value), style)
 
 func toolbar(model: board.Model, events: ui.View[board.Message], times: Map[String, Int]) -> ui.Node:
@@ -132,33 +124,26 @@ func toolbar(model: board.Model, events: ui.View[board.Message], times: Map[Stri
         let count = lists.count(gates, fn(g) => board.slower(g, times))
         tabs.append(tab(events, model, "Slower", board.Filter.Slower, count))
     let search = events.form([ui.search("q", "Find a gate", model.query)], fn(fields) => board.Message.Search(term=fields.get("q")))
-    var order = "Duration ↓"
-    if not model.descending:
-        order = "Duration ↑"
+    let order = if model.descending: "Duration ↓" else: "Duration ↑"
     return ui.row([ui.row(tabs, "tabs"), ui.row([search, events.button(order, board.Message.Reverse)], "tools")], "toolbar")
 
 func gate_row(gate: logs.Gate, maximum: Int, before: Int?) -> ui.Node:
     let style = color(gate)
     let duration = seconds(gate.ticks)
     let pct = (gate.ticks * 100).divTrunc(math.max(1, maximum))
-    var status = "Passed"
-    if gate.failed:
-        status = "Failed"
+    let status = if gate.failed: "Failed" else: "Passed"
     let row = ui.box([
         ui.row([ui.text(status, "status " + style), ui.text(gate.name, "name")], "identity"),
         ui.row([ui.meter(pct, duration, style), ui.text(duration, "duration")], "timing"),
         change(gate.ticks, before)
     ], "line")
-    var output = gate.output
-    if output.isEmpty():
-        output = "This gate printed no output."
+    let output = if gate.output.isEmpty(): "This gate printed no output." else: gate.output
     return ui.details(row, ui.code(output), gate.failed, "gate " + style)
 
 func results(model: board.Model, times: Map[String, Int]) -> ui.Node:
     let gates = model.run.gates
-    var shown = gates.filter(fn(g) => board.matches(g, model, times))
-    if not model.descending:
-        shown = lists.reversed(shown)
+    let matches = gates.filter(fn(g) => board.matches(g, model, times))
+    let shown = if model.descending: matches else: lists.reversed(matches)
     let rows = ui.nodes([
         ui.box([ui.text("Gate"), ui.text("Duration"), ui.text("Change")], "line labels")
     ])

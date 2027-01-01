@@ -33,8 +33,9 @@ and expression-lambda bodies are supported. Indentation blocks inside grouping
 delimiters (calls, lists, parentheses) are not supported by the current layout
 adapter. Bind the match result to a local before composing it in those positions.
 
-An [`if` expression](if-expressions.md) chooses a value by condition instead of
-by case; it shares this branch shape, these positions and this result typing.
+An [`if` expression](if-expressions.md) chooses a value by condition and
+shares this result typing. Its indented form fits the same positions. The
+short form also fits inside calls, lists, maps and parentheses.
 
 Java generation uses a Java switch expression (JDK 21 target) containing an explicitly typed
 scrutinee temporary and conditional `yield` branches. No closure captures are

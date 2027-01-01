@@ -25,10 +25,7 @@ class Targets:
     func attach(label: String, file: ui.Attachment) -> Int:
         let index = files.size()
         files.append(file)
-        if links.containsKey(label):
-            links.set(label, -1)
-        else:
-            links.set(label, index)
+        links.set(label, if links.containsKey(label): -1 else: index)
         return index
 
     func attachment(label: String) -> ui.Attachment throws Error:
@@ -40,10 +37,7 @@ class Targets:
         return files[index]
 
     func record(label: String, action: Int) -> Unit:
-        if labels.containsKey(label):
-            labels.set(label, -1)
-        else:
-            labels.set(label, action)
+        labels.set(label, if labels.containsKey(label): -1 else: action)
 
     func find(label: String) -> Int throws Error:
         let result = labels[label]
@@ -73,17 +67,13 @@ func source(content: String) -> String:
 
 func chooser(name: String, label: String, placeholder: String, limit: Int, accept: String, value: String, file: String) -> String:
     let key = safe(name)
-    var caption = "Choose file"
-    if not file.isEmpty():
-        caption = safe(file)
+    let caption = if file.isEmpty(): "Choose file" else: safe(file)
     let pick = "<label class=\"ui-pick\"><input type=\"file\" aria-label=\"Choose file for " + safe(label) + "\" accept=\"" + safe(accept) + "\"><span>" + caption + "</span></label>"
     let area = "<label>" + safe(label) + "<textarea name=\"" + key + "\" placeholder=\"" + safe(placeholder) + "\" rows=\"5\" spellcheck=\"false\">\n" + safe(value).replace("\r", "&#13;") + "</textarea></label>"
     return "<div class=\"ui-upload\" data-limit=\"" + limit + "\">" + pick + area + "<input type=\"hidden\" name=\"" + key + ".file\" value=\"" + safe(file) + "\"><span role=\"alert\"></span></div>"
 
 func option(value: String, label: String, selected: String) -> String:
-    var mark = ""
-    if value == selected:
-        mark = " selected"
+    let mark = if value == selected: " selected" else: ""
     return "<option value=\"" + safe(value) + "\"" + mark + ">" + safe(label) + "</option>"
 
 func table(headers: List[ui.Node], rows: List[List[ui.Node]], style: String, revision: String, buttons: Targets?, owner: Int) -> String:
@@ -118,9 +108,7 @@ func render(item: ui.Node, revision: String, buttons: Targets?, owner: Int) -> S
                 value = 100
             return "<span" + classes("ui-meter " + m.style) + " role=\"meter\" aria-valuemin=\"0\" aria-valuemax=\"100\" aria-valuenow=\"" + value + "\" aria-label=\"" + safe(m.label) + "\"" + hint(m.label) + " style=\"--size:" + value + "%\"><i></i></span>"
         case ui.Node.Disclosure as d:
-            var flag = ""
-            if d.expanded:
-                flag = " open"
+            let flag = if d.expanded: " open" else: ""
             return "<details" + classes(d.style) + flag + "><summary>" + render(d.summary, revision, buttons, owner) + "</summary>" + render(d.body, revision, buttons, owner) + "</details>"
         case ui.Node.Code as c:
             return source(c.content)
@@ -158,9 +146,7 @@ func render(item: ui.Node, revision: String, buttons: Targets?, owner: Int) -> S
         case ui.Node.Form as f:
             return "<form method=\"post\" action=\"/event/" + safe(revision) + "/" + f.action + "\"" + classes(f.style) + ">" + many(f.children, revision, buttons, f.action) + "</form>"
         case ui.Node.Dialog as d:
-            var confirm = d.confirm
-            if confirm.isEmpty():
-                confirm = d.title
+            let confirm = if d.confirm.isEmpty(): d.title else: d.confirm
             if buttons != null:
                 buttons.record(confirm, d.action)
             let id = "dialog-" + d.action

@@ -186,8 +186,8 @@ def main():
         result = json.loads(command(project, "test", "--offline", "--json"))
         assert result["summary"] == {"passed": 2, "failed": 0, "total": 2}, result
         outputs = [row["programOutput"] for row in result["tests"]]
-        assert any("4 passed, 0 failed" in text for text in outputs), outputs
-        assert any("1 passed, 0 failed" in text for text in outputs), outputs
+        assert any("5 passed, 0 failed" in text for text in outputs), outputs
+        assert any("2 passed, 0 failed" in text for text in outputs), outputs
         board(project)
     print("UI passed: headless sessions, nested components, typed actions, session isolation, stale pages, HTML escaping and Gateboard logs")
 

@@ -1,0 +1,6 @@
+generic T:
+    func prepend(row: T, make: fn(Int) -> T) -> List[T]:
+        return [row, make(1)]
+
+let saved: MutableList[String] = ["unchanged"]
+let rows: List[List[String]] = prepend(saved, fn(i) => ["new"])

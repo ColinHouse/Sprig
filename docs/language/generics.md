@@ -97,6 +97,15 @@ is never looked into.
   another callback needs that result as input. It never constrains its own
   inputs. A cycle without independent evidence needs an annotation.
   The result binds flexibly, just as for an annotated lambda.
+- **Rows built in a callback.** In
+  `let rows: List[List[String]] = names.map(fn(name) => [name, "pending"])`,
+  each fresh row has type `List[String]`. The same rule works for a callback
+  returning a type parameter, such as the transform in `lists.map_indexed`.
+  A known collection type can guide a new list or map, even `[]` or `{}`,
+  or an `if` whose branches build those literals. A `null` branch still
+  requires a nullable result. Without that target a new nonempty row infers
+  its usual mutable type. A later call cannot change the type of a saved
+  row or function. Function types and list element types remain invariant.
 - **Nullability.** A parameter written `T?` matched against `X` or `X?` binds
   `T = X`. A bare `T` matched against `X?` binds `T = X?` only if an explicit
   `[X?]` would be accepted (see the nullability rule below); otherwise

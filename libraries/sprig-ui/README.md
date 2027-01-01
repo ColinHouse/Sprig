@@ -55,6 +55,28 @@ filters and compares real Sprig test logs.
 - Use `sprig api @ui/ui.spr --json` to see signatures. Call `app.stop()`
   when a program needs to stop serving without exiting.
 
+## Keep both files after a validation error
+
+```sprig
+let csv = ui.FilePicker(accept=".csv,text/csv", placeholder="Choose a CSV or paste it here")
+let fields = ui.Fields(values=model.upload)
+let inputs = [csv.input("a", "File A", fields), csv.input("b", "File B", fields)]
+```
+
+On `main`, use the same picker for both inputs. Save the submitted
+`fields.values` in your model when validation fails. On the next render
+each input gets its own text and display name. For a blank form, omit the
+last argument to `input`. The picker accepts a `limit` in bytes, with the
+same 1 MiB default as `ui.upload`.
+
+Read `fields.get("a")` for the text and `fields.file_name("a", "Pasted CSV")`
+for its label. The fallback covers a missing or empty name. Treat that
+label as untrusted text. Check `bytes.utf8_length(fields.get("a"))` against
+the decoded limit on the server too.
+
+`fields.select("unit", "Unit", ["kg", "lb"], "Skip")` shows the submitted
+choice again. Keep `ui.select` when you want to set the selection yourself.
+
 ## Build a table and offer a download
 
 ```sprig

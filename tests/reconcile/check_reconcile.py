@@ -58,6 +58,7 @@ def exercise(project):
         tap("Choose columns", a='SKU,Units,Label\n001,1,Tea\n001,2,Tea\n1,4,Milk\n2,5,"茶, green"\n',
             b='Count,SKU,Name\n2,001,Tea\n4.0,1,Milk\n6,2,"茶, green"\n7,3,Jam\n',
             **{"a.file": "stock.csv", "b.file": "count.csv"})
+        assert html.count('<option value="Exact" selected>Exact</option>') == 2
         tap("Apply settings", key_a="SKU", key_b="SKU", other1="Count", rule1="Decimal",
             other2="Name", rule2="Exact", preview="Units")
         assert "0 of 3 reviewed" in html and "Sample data" not in html

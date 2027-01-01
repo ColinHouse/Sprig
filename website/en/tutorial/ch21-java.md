@@ -260,6 +260,8 @@ true
 
 Use `Bytes` when the data itself matters. Indexes start at zero. A byte gives you an `Int` from 0 to 255, and `slice` stops before the end index. The byte `ff` makes this input invalid UTF-8. You can still save it with `files.write_bytes`.
 
+If you built from `main`, `bytes.utf8_length("A🌱")` gives 5. Use it for a file limit before allocating a `Bytes` value. The same string has only two code points.
+
 Both conversions copy the bytes, so sorting the Java array later leaves `payload` unchanged. Equal byte sequences are the same key in a Sprig map.
 
 You can hold a Java array, check it for null and pass it to another Java method. The array itself is **opaque**. When a Java method takes a `byte[]`, hand it a copy of your `Bytes` at the call site.

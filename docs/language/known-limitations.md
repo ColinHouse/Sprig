@@ -125,10 +125,10 @@ by the historical design kit in `docs/history/design-kit/`.
 - A project's generated classes are in `sprig.user.<project>`; two projects
   with the same name, or names that differ only in characters a Java package
   name cannot hold, get the same package.
-- Expression `match` and `if` branches hold one expression each, and neither
-  form can be written inside parentheses, brackets or braces, where the layout
-  adapter ignores line breaks, or be the operand of an operator. Bind the
-  result (or a lambda that contains it) to a `let` first.
+- Expression `match` and indented `if` need layout tokens. Inside parentheses,
+  brackets or braces, bind their result first or use a short `if` expression.
+  Parenthesize a short `if` used as an operand. All these branches hold one
+  expression each.
 - Lambdas have single-expression bodies and support arities zero through
   eight. A lambda's `throws Error` comes from its body; it cannot be written
   on the lambda, and a lambda cannot call a function that throws a checked

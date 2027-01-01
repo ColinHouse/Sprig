@@ -1,0 +1,9 @@
+import "@std/lists.spr" as lists
+
+func report(rows: List[List[String]]) -> Unit:
+    for row in rows:
+        print(row)
+
+let names = ["", "tea", "milk"]
+report(names.map(fn(s) => if s.isEmpty(): [] else: [s]))
+report(lists.map_indexed(names, fn(i, s) => ["" + i, if s.isEmpty(): "(empty)" else: s]))

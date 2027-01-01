@@ -44,9 +44,7 @@ conform Field to Data
 
 # Compare a column from A with the same name in B or a supplied alias.
 func field(name: String, rule: Rule = Rule.Exact, other: String = "") -> Field:
-    if other.isEmpty():
-        return Field(name=name, other=name, rule=rule)
-    return Field(name=name, other=other, rule=rule)
+    return Field(name=name, other=if other.isEmpty(): name else: other, rule=rule)
 
 # Choose a key on each side and at least one field. Preview names a field in A.
 class Plan:
@@ -57,9 +55,7 @@ class Plan:
 
     # The key name in B, defaulting to the key name in A.
     func right_key() -> String:
-        if other_key.isEmpty():
-            return key
-        return other_key
+        return if other_key.isEmpty(): key else: other_key
 
 conform Plan to Data
 
@@ -85,7 +81,7 @@ priv func check_name(name: String) -> Unit throws Error:
 # A name is a display label only. Only read() opens a file.
 func parse(text: String, name: String = "data.csv") -> Source throws Error:
     check_name(name)
-    if bytes.from_utf8(text).length() > 1048576:
+    if bytes.utf8_length(text) > 1048576:
         throw Error(name + " exceeds 1 MiB.")
     if text.contains(String.fromCode(0)):
         throw Error(name + " contains a NUL character. Choose a UTF-8 CSV file.")
@@ -242,11 +238,9 @@ func compare(a: Source, b: Source, plan: Plan) -> Report throws Error:
         throw Error("Choose at least one field to compare.")
     let left = plan.fields.map(fn(f) => f.name)
     let right = plan.fields.map(fn(f) => f.other)
-    var preview = 0
-    if not plan.preview.isEmpty():
-        preview = left.indexOf(plan.preview)
-        if preview < 0:
-            throw Error("The preview field must be a column you compare.")
+    let preview = if plan.preview.isEmpty(): 0 else: left.indexOf(plan.preview)
+    if preview < 0:
+        throw Error("The preview field must be a column you compare.")
     let groups: MutableMap[String, Group] = {}
     index(a, plan.key, left, plan, groups, true)
     index(b, plan.right_key(), right, plan, groups, false)

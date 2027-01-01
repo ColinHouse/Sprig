@@ -327,6 +327,14 @@ generic A, B:
             index += 1
         return out.toList()
 
+# Transform each item with its zero-based position, from left to right.
+generic T, U:
+    func map_indexed(items: List[T], transform: fn(Int, T) -> U throws Error) -> List[U] rethrows:
+        let out: MutableList[U] = []
+        for item in items:
+            out.append(transform(out.size(), item))
+        return out.toList()
+
 # Every item of every list transform returns, in order: for [a, b] the result
 # is transform(a) followed by transform(b). An empty result adds nothing.
 generic T, U:

@@ -87,9 +87,7 @@ func settings(model: Review) -> mapping.Setup:
     return mapping.propose(report.a, report.b, report.plan, false)
 
 priv func upload(fields: ui.Fields, side: String) -> engine.Source throws Error:
-    var name = fields.get(side + ".file")
-    if name.isEmpty():
-        name = "file-" + side + ".csv"
+    let name = fields.file_name(side, "file-" + side + ".csv")
     return engine.parse(fields.get(side), name)
 
 priv func stage(model: Review, fields: ui.Fields) -> Review:

@@ -637,6 +637,17 @@ def check_if_expressions(directory):
               and definition["range"]["start"] == {"line": 0, "character": 5}, definition)
         symbols = client.request("textDocument/documentSymbol", {"textDocument": {"uri": uri(path)}})["result"]
         check("if-expression-missing-else-symbols", [s["name"] for s in symbols] == ["describe", "total", "label"], symbols)
+        short = 'let cells: List[Int?] = [null, 2]\nlet sizes = cells.map(fn(cell) => if cell != null: cell + 1 else: 0)\n'
+        client.change(path, short, 3)
+        check("short-if-clean", client.wait_diagnostics(path) == [])
+        narrowed = hover_text(client, path, 1, position(short, 1, "cell +"))
+        check("short-if-narrowing", "Here: `Int`" in narrowed, narrowed)
+        client.change(path, short.replace(" else: 0", ""), 4)
+        errors = client.wait_diagnostics(path, lambda d: d != [])
+        check("short-if-missing-else", len(errors) == 1 and errors[0]["code"] == "SPR-SYNTAX-ERROR"
+              and "needs an else branch" in errors[0]["message"], errors)
+        still = hover_text(client, path, 1, position(short, 1, "cell +"))
+        check("short-if-incomplete-hover", "Here: `Int`" in still, still)
         check("if-expression-shutdown", client.stop() == 0, "".join(client.stderr))
     finally:
         if client.proc.poll() is None:

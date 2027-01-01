@@ -3515,7 +3515,7 @@ public final class TypeChecker {
                     return field.type == null ? NativeType.ERROR : field.type;
                 }
                 case BUILTIN_METHOD -> {
-                    Type result = checkBuiltinMethod(field, call);
+                    Type result = checkBuiltinMethod(field, call, expected);
                     ResolvedCall resolved = resolvedCall(call, ResolvedCall.Kind.BUILTIN_METHOD, result);
                     resolved.builtinId = field.builtinId;
                     resolved.receiverType = field.receiverType;
@@ -5032,7 +5032,7 @@ public final class TypeChecker {
     // Built-in methods
     // ------------------------------------------------------------------
 
-    private Type checkBuiltinMethod(ResolvedField field, Expr.Call call) {
+    private Type checkBuiltinMethod(ResolvedField field, Expr.Call call, Type expected) {
         String id = field.builtinId;
         Type receiver = field.receiverType;
         if ("Data.with".equals(id)) return checkCopy((ClassType) receiver, call);
@@ -5314,7 +5314,8 @@ public final class TypeChecker {
             case "List.map" -> {
                 checkArity(call, 1, 1, id);
                 ListType list = (ListType) receiver;
-                FunctionType fn = listCallback(call.args.get(0), list.element, false);
+                Type row = expected != null && expected.nonNull() instanceof ListType result ? result.element : null;
+                FunctionType fn = listCallback(call.args.get(0), list.element, row);
                 if (fn != null) {
                     requireElementParameter(list, fn, call.args.get(0).value.span, "map");
                     requireCallableEffects(fn, call.args.get(0).value, call.span);
@@ -5336,7 +5337,7 @@ public final class TypeChecker {
             case "List.filter" -> {
                 checkArity(call, 1, 1, id);
                 ListType list = (ListType) receiver;
-                FunctionType fn = listCallback(call.args.get(0), list.element, false);
+                FunctionType fn = listCallback(call.args.get(0), list.element, NativeType.BOOL);
                 if (fn != null) {
                     requireElementParameter(list, fn, call.args.get(0).value.span, "filter");
                     if (fn.result != NativeType.BOOL && fn.result != NativeType.ERROR) {
@@ -5351,7 +5352,7 @@ public final class TypeChecker {
             case "List.forEach" -> {
                 checkArity(call, 1, 1, id);
                 ListType list = (ListType) receiver;
-                FunctionType fn = listCallback(call.args.get(0), list.element, true);
+                FunctionType fn = listCallback(call.args.get(0), list.element, NativeType.UNIT);
                 if (fn != null) {
                     requireElementParameter(list, fn, call.args.get(0).value.span, "forEach");
                     if (fn.result != NativeType.UNIT && fn.result != NativeType.ERROR) {
@@ -5519,12 +5520,19 @@ public final class TypeChecker {
         }
     }
 
-    private FunctionType listCallback(Expr.Arg arg, Type element, boolean forEach) {
+    private FunctionType listCallback(Expr.Arg arg, Type element, Type result) {
         Type type;
-        if (arg.value instanceof Expr.Lambda lambda && lambda.needsContext()) {
+        if (arg.value instanceof Expr.Lambda lambda && lambda.params.size() == 1
+                && TypeArgumentInference.collectionTarget(lambda.body, result)) {
+            // Check the row under its target. Leave a written input type to
+            // requireElementParameter, which gives the list-specific hint.
+            Decl.Param param = lambda.params.getFirst();
+            Type input = param.contextual || param.type == null ? element : param.type;
+            type = checkExpr(lambda, new FunctionType(List.of(input), result));
+        } else if (arg.value instanceof Expr.Lambda lambda && lambda.needsContext()) {
             type = checkLambdaInputs(lambda, List.of(element));
         } else {
-            Type expected = forEach && isPrintReference(arg.value)
+            Type expected = result == NativeType.UNIT && isPrintReference(arg.value)
                     ? new FunctionType(List.of(element), NativeType.UNIT) : null;
             type = checkExpr(arg.value, expected);
         }

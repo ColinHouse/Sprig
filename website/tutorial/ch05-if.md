@@ -104,27 +104,37 @@ SPR-SYNTAX-ERROR [SYNTAX] main.spr:4:6: Sprig spells else-if as 'elif'
 some
 ```
 
-这里 `if` 是一个**表达式**：整个结构产生一个值，`size` 拿到的是 `"some"`。规则只有几条：
+这里的 `if` 是个**表达式**。选中的分支给 `size` 提供了值，也就是 `"some"`。
 
-- 每个分支写**一个表达式**，单独一行缩进，不是一块语句；这个例子的分支分别是 `"many"`、`"some"`、`"none"`。
+- 用这种缩进写法时，每个分支缩进一行，写**一个表达式**。这里是 `"many"`、`"some"` 和 `"none"`。
 - `elif`、`else` 和 `if` 对齐；`else` **必须写**，因为表达式总得有个值。
-- 所有分支产生的值类型要一样，这里都是 `String`。
+- 每个分支的值都要符合结果类型。这里三个值都是 `String`。
 - 它只能出现在**一个值该出现的位置**：`=` 右边、`return` 后面（第 7 章）、`throw` 后面（第 14 章）等。行首单独的 `if` 仍然是语句，它的 `else` 才是可选的。
 
-很多语言用 `条件 ? a : b` 这个三目运算符；Sprig 没有，if 表达式就是它。
+如果你在别的语言里写过 `条件 ? a : b`，在 Sprig 里用 `if` 表达式就能做这件事。
 
-## 5.7 故意写错：把 if 表达式塞进调用里
+## 5.7 在调用里选一个值
 
-既然 if 表达式是个值，很容易顺手写进 `print(...)`：
+从 `main` 构建 Sprig 后，可以直接在 `print` 里二选一。
+
+<<< @/snippets/book/ch05_if_short.spr
+
+```text
+yes
+```
+
+两个值都紧跟各自的冒号，`else` 必须写。只会计算选中的值。把结果拿来做运算时，记得加括号，比如 `10 + (if n > 0: 1 else: 0)`。单独写一条 `if` 语句时，语句体仍然要缩进。
+
+### 把分支缩进写进调用里会怎样？
 
 <<< @/snippets/book/ch05_if_expr_in_call.spr
 
 ```text
-SPR-SYNTAX-ERROR [SYNTAX] main.spr:2:7: An if expression cannot be written inside parentheses, brackets or braces
-  hint: Line breaks are ignored there, so the branches cannot go on their own lines. Bind the if expression, or the lambda that holds it, to a let first, then use the name.
+SPR-SYNTAX-ERROR [SYNTAX] main.spr:2:7: An indented if expression cannot be written inside parentheses, brackets or braces
+  hint: Start each value beside its colon, as in 'if ok: yes else: no', or bind the indented expression to a let first.
 ```
 
-原因就在提示里：括号、方括号、大括号里面换行会被忽略，而 if 表达式的每个分支必须占自己的一行。先把结果绑到名字上，再把名字传进去：
+括号里的换行可以把表达式分成几行，不能开始一个缩进块。用 v0.11.0-beta.1，或者要写 `elif` 时，可以先用 `let` 接住结果，再把名字传进去。
 
 <<< @/snippets/book/ch05_if_expr_fix.spr
 
@@ -138,7 +148,7 @@ yes
 - `elif` 接着检查下一条路，`else` 兜底；最多执行一个分支。
 - 块靠缩进（4 个空格），只能用空格，不能用 Tab。
 - `else if` 要写成 `elif`。
-- if 表达式放在 `=` 右边直接产生值：分支各占一行、类型一致、`else` 必须写。
+- `if` 表达式每个分支都要给出值，最后必须有 `else`。用 `main` 构建时，短写法可以直接放进调用里。
 - 行首单独的 `if` 是语句，`else` 可选；`if` 语句不能塞进括号当参数。
 
 ## 动手练习
@@ -209,7 +219,7 @@ medium
 
 ::: tip 学过其他语言？
 
-- Python：冒号、缩进、`elif` 都和 Sprig 一样；但条件必须真的是 `Bool`，`if 0:` 或 `if "":` 不会通过编译。Python 的 `a if 条件 else b` 在 Sprig 里写成多行的 if 表达式。
+- 学过 Python 的话，你可以沿用冒号、缩进和 `elif`，条件必须是 `Bool`。用 `main` 构建时，Python 的 `a if 条件 else b` 对应 `if 条件: a else: b`。
 - Java / JavaScript / C：没有 `else if`，用 `elif`；没有 `?:` 三目运算符；花括号和分号都不写，块靠缩进。
 - 嵌套太深会难读。第 7 章的「提前 return」能把多层嵌套压平。
 

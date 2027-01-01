@@ -1,0 +1,3 @@
+import "@std/lists.spr" as lists
+
+let rows: List[Map[String, Int]] = lists.map_indexed(["wrong"], fn(i, name) => {i: 1})

@@ -1,0 +1,4 @@
+import "@std/lists.spr" as lists
+
+let build = fn(i: Int, name: String) => [name]
+let rows: List[List[String]] = lists.map_indexed(["one"], build)

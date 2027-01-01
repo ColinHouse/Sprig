@@ -118,6 +118,32 @@ let app = rec.app("Inventory", audit)
 print("http://127.0.0.1:" + app.start() + "/")
 ```
 
+## 25.7 Keep both files when one needs fixing
+
+Try importing two CSVs into Rowcheck on `main`. Give the second file a row
+with a missing cell. When the form reopens, both texts are still there.
+Fix the second one and submit again.
+
+Here’s the part of [the import form](https://github.com/ColinHouse/Sprig/blob/main/libraries/sprig-reconcile/src/forms.spr)
+that restores the fields.
+
+```sprig
+let csv = ui.FilePicker(accept=".csv,text/csv,text/plain", placeholder="Choose a CSV or paste it here")
+let values = ui.Fields(values=model.upload)
+let pair = ui.box([csv.input("a", "File A", values), csv.input("b", "File B", values)], "file-pair")
+```
+
+Both inputs share the same picker settings. Their names, `"a"` and `"b"`,
+keep the two texts separate. Read `fields.get("a")` for the first text and
+`fields.file_name("a", "file-a.csv")` for a display label. Treat the label
+as untrusted text. Check `bytes.utf8_length(fields.get("a"))` on the server
+even if you set a byte limit on the picker.
+
+If validation fails, [save the submitted fields](https://github.com/ColinHouse/Sprig/blob/main/libraries/sprig-reconcile/src/review.spr)
+in `model.upload` and leave the active comparison alone. In the column
+form, `values.select("key_a", "Key for A", columns)` restores the submitted
+column the same way. Check it against the actual column names before using it.
+
 ## Summary
 
 - Write and test `update` first, then connect the buttons to messages.

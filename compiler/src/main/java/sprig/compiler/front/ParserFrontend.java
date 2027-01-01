@@ -104,6 +104,12 @@ public final class ParserFrontend {
                         && closesBlockEarly(parser, next)) {
                     return;
                 }
+                // Predicting the end of an indented choice can stop on the
+                // 'else' of 'else if'. Keep the edit anchored on 'if'.
+                if (offendingSymbol instanceof Token keyword && keyword.getType() == SprigLexer.ELSE
+                        && tokens.LA(2) == SprigLexer.IF && tokens.LT(1) == keyword) {
+                    offendingSymbol = tokens.LT(2);
+                }
                 IfExpressionError ifError = offendingSymbol instanceof Token token
                         ? ifExpressionError(parser, token) : null;
                 // One if expression with a broken shape is one error, however many
@@ -377,9 +383,9 @@ public final class ParserFrontend {
 
     /** The error of an if expression without an else branch, shared with the AST builder. */
     static final String MISSING_ELSE_MESSAGE = "An if expression needs an else branch";
-    static final String MISSING_ELSE_HINT = "Add 'else:' at the same indentation as the line that starts the "
-            + "if expression, with the value to use otherwise indented on the line below it. When there is no "
-            + "value to produce, write an if statement on a line of its own.";
+    static final String MISSING_ELSE_HINT = "Add 'else: other' to a short choice. With indented values, line up "
+            + "'else:' with the line that starts the if expression and indent the other value below it. "
+            + "For actions alone, write an if statement.";
 
     /** A shape problem of the if expression whose IF is at ifIndex, found at the token at index at. */
     private record IfProblem(IfShape shape, int ifIndex, int at) {
@@ -406,15 +412,26 @@ public final class ParserFrontend {
         }
         Token before = index > 0 ? stream.get(index - 1) : null;
         int previous = before == null ? Token.INVALID_TYPE : before.getType();
-        if (token.getType() == SprigLexer.IF && previous == SprigLexer.ELSE) {
-            return null; // 'else if' has its own hint and edit
+        if (token.getType() == SprigLexer.IF && previous == SprigLexer.ELSE
+                && lineStart(stream, index) == index - 1) {
+            return null; // an indented 'else if' has its own hint and edit
+        }
+        if (token.getType() == SprigLexer.ELIF && lineHas(stream, index, SprigLexer.IF)
+                || token.getType() == SprigLexer.IF && previous == SprigLexer.ELSE) {
+            return new IfExpressionError(index, "Use the indented form for an 'elif' chain",
+                    "Put each value on its own indented line and line up 'elif' and 'else' with the first line.",
+                    token, logicalLineEnd(stream, index));
+        }
+        if (token.getType() == SprigLexer.ELSE && previous == SprigLexer.NEWLINE
+                && lineHas(stream, index - 1, SprigLexer.IF)) {
+            return new IfExpressionError(index, "Keep 'else' on the same line as the first value of a short choice",
+                    Newcomer.IF_EXPRESSION, token, ifExpressionExtent(stream, index));
         }
         if (token.getType() == SprigLexer.IF && takesOperand(previous)) {
             return new IfExpressionError(index,
                     "An if expression cannot be the operand of '" + before.getText() + "'",
-                    "An if expression is a whole value: it follows '=', return, throw or '=>'. Bind it to a "
-                            + "let first, then use the name, for example 'let extra = if ...' and then "
-                            + "'total + extra'.", token, ifExpressionExtent(stream, index));
+                    "Put a short choice in parentheses, as in 'total + (if ok: extra else: 0)', or bind the "
+                            + "value to a let first.", token, ifExpressionExtent(stream, index));
         }
         Token start = null;
         for (ParserRuleContext context = parser.getContext(); context != null; context = context.getParent()) {
@@ -432,7 +449,31 @@ public final class ParserFrontend {
         if (start == null || start.getTokenIndex() < 0) {
             return null;
         }
-        IfProblem problem = ifExpressionProblem(stream, start.getTokenIndex());
+        int first = start.getTokenIndex();
+        if (index == first + 1) {
+            return new IfExpressionError(first, "Expected a condition after 'if'",
+                    "Write a Bool expression before ':', as in 'if count == 1: one else: many'.",
+                    start, logicalLineEnd(stream, index));
+        }
+        int colon = headerColon(stream, first);
+        if (colon >= 0 && typeAt(stream, colon + 1) != SprigLexer.NEWLINE
+                && stream.get(colon + 1).getLine() == stream.get(colon).getLine()) {
+            if (previous == SprigLexer.ELSE) {
+                return new IfExpressionError(first, "Expected ':' after 'else'", Newcomer.IF_EXPRESSION,
+                        token, logicalLineEnd(stream, index));
+            }
+            if (previous == SprigLexer.COLON && (index == colon + 1 || typeAt(stream, index - 2) == SprigLexer.ELSE)) {
+                if (before.getLine() != token.getLine() && insideGrouping(stream, first)) {
+                    return groupedChoice(stream, first, logicalLineEnd(stream, index));
+                }
+                String message = token.getType() == SprigLexer.IF
+                        ? "Put a nested short if expression in parentheses"
+                        : "Start each value of a short if expression beside its ':'";
+                return new IfExpressionError(first, message, Newcomer.IF_EXPRESSION, token, ifExpressionExtent(stream, first));
+            }
+            return null; // a separate mistake inside the condition or a branch
+        }
+        IfProblem problem = ifExpressionProblem(stream, first);
         if (problem == null) {
             return null;
         }
@@ -444,14 +485,10 @@ public final class ParserFrontend {
         return switch (problem.shape()) {
             case MISSING_ELSE -> new IfExpressionError(owner, MISSING_ELSE_MESSAGE, MISSING_ELSE_HINT, ifToken, end);
             case INLINE -> new IfExpressionError(owner,
-                    "Each branch of an if expression goes on its own indented line",
+                    "In an indented if expression each value goes on its own indented line",
                     "Write 'if condition:' with the value indented on the next line, then 'else:' with the "
                             + "other value indented below it.", stream.get(problem.at()), end);
-            case IN_GROUPING -> new IfExpressionError(owner,
-                    "An if expression cannot be written inside parentheses, brackets or braces",
-                    "Line breaks are ignored there, so the branches cannot go on their own lines. Bind the if "
-                            + "expression, or the lambda that holds it, to a let first, then use the name.",
-                    ifToken, end);
+            case IN_GROUPING -> groupedChoice(stream, owner, end);
             case BLOCK -> new IfExpressionError(owner,
                     "An if-expression branch holds exactly one expression",
                     "Use an if statement when a branch needs several statements, or compute the value "
@@ -459,12 +496,18 @@ public final class ParserFrontend {
         };
     }
 
+    private static IfExpressionError groupedChoice(TokenStream stream, int owner, int end) {
+        return new IfExpressionError(owner,
+                "An indented if expression cannot be written inside parentheses, brackets or braces",
+                "Start each value beside its colon, as in 'if ok: yes else: no', or bind the indented "
+                        + "expression to a let first.", stream.get(owner), end);
+    }
+
     /**
      * The first shape problem of the if expression whose 'if' is at index start,
      * or of an if expression nested in one of its branches; null when its
-     * headers, one-line branches and else branch are all there. Inside (), []
-     * and {} the layout adapter drops line breaks, so a branch there can never
-     * start on its own line.
+     * headers, indented branches and else branch are all there. A short
+     * choice has no indentation to inspect.
      */
     private static IfProblem ifExpressionProblem(TokenStream stream, int start) {
         int keyword = start;
@@ -476,6 +519,10 @@ public final class ParserFrontend {
             int afterColon = typeAt(stream, colon + 1);
             if (afterColon == Token.EOF) {
                 return null; // the file ends after the header; the parser says so
+            }
+            if (keyword == start && afterColon != SprigLexer.NEWLINE
+                    && stream.get(colon).getLine() == stream.get(colon + 1).getLine()) {
+                return null;
             }
             if (afterColon != SprigLexer.NEWLINE || typeAt(stream, colon + 2) != SprigLexer.INDENT) {
                 int at = afterColon == SprigLexer.NEWLINE ? colon + 2 : colon + 1;
@@ -877,7 +924,7 @@ public final class ParserFrontend {
                         + "'if count < 3:' followed by '    return false'. Parentheses around the condition are optional.";
             }
             return "A block's body goes on its own lines after ':'\n"
-                    + "Sprig has no one-line if or loop: put the body on the next line, indented by four spaces.";
+                    + "Sprig has no one-line if or loop statements. Put the body on the next line, indented by four spaces.";
         }
         if (type == SprigLexer.IF && previous == SprigLexer.ELSE) {
             return "Sprig spells else-if as 'elif'\n"

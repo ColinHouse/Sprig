@@ -1,0 +1,2 @@
+let existing = [1]
+let rows: List[List[Int]] = [0, 1].map(fn(n) => if n == 0: existing else: [n])

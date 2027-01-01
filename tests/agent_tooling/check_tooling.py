@@ -227,6 +227,10 @@ def main():
     topics = obj(run("help", "--json"))["topics"]
     check("syntax-for-value-classes-and-defaults", all(name in supported for name in (
         "conform c to data", "parameter defaults", "text blocks", "multiple catch types")))
+    check("collection-callback-guidance",
+          "map_indexed" in " ".join(obj(run("help", "collections", "--json"))["rules"])
+          and "collection literal" in " ".join(catalog["featureGuidance"]["genericTypeInference"]["rules"]))
+    check("byte-length-help", "utf8_length" in " ".join(obj(run("help", "bytes", "--json"))["rules"]))
     check("bytes-native-and-help", "Bytes" in catalog["nativeTypes"] and "bytes" in topics)
     for topic in topics:
         result = run("help", topic, "--json")
@@ -367,6 +371,9 @@ def main():
     explanation = obj(run("explain", "SPR-TYPE-NULLABLE", "--json"))
     check("explain", explanation["known"] and explanation["goodExample"]
           and explanation["documentationTopic"] == "nullability")
+    syntax = obj(run("explain", "SPR-SYNTAX-ERROR", "--json"))
+    check("explain-short-if", any("if count > 9:" in fix and "else:" in fix for fix in syntax["safeFixes"])
+          and "with a value on a header's line" not in " ".join(syntax["commonCauses"]), syntax)
     contextual = obj(run("explain", "SPR-TYPE-LAMBDA-PARAMETER", "--json"))
     check("explain-lambda-parameter", contextual["known"] and contextual["badExample"]
           and "fn(n: Int)" in (contextual["goodExample"] or ""), contextual)

@@ -1,0 +1,5 @@
+func load() -> Int throws Error:
+    throw Error("failed")
+
+func rows() -> List[List[Int]]:
+    return [1].map(fn(n) => [load()])

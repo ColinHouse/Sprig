@@ -3,6 +3,7 @@ import "./detail.spr" as detail
 import "./forms.spr" as forms
 import "./report.spr" as output
 import "./review.spr" as review
+import "@std/math.spr" as math
 import "@ui/ui.spr" as ui
 
 priv func header(model: review.Review, events: ui.View[review.Message]) -> ui.Node:
@@ -36,16 +37,12 @@ priv func introduction(model: review.Review, events: ui.View[review.Message]) ->
     return ui.box([title, progress], "intro")
 
 priv func tab(model: review.Review, events: ui.View[review.Message], name: String, value: review.Tab, count: Int) -> ui.Node:
-    var style = "tab"
-    if model.tab == value:
-        style += " active"
+    let style = if model.tab == value: "tab active" else: "tab"
     return events.button(name + " " + count, review.Message.Filter(tab=value), style)
 
 priv func toolbar(model: review.Review, events: ui.View[review.Message]) -> ui.Node:
     let reviewed = model.notes.size()
-    var style = "tabs"
-    if model.report.items.size() >= 1000:
-        style += " many"
+    let style = if model.report.items.size() >= 1000: "tabs many" else: "tabs"
     let tabs = ui.row([
         tab(model, events, "All", review.Tab.All, model.report.items.size()),
         tab(model, events, "Needs review", review.Tab.Open, model.report.issues - reviewed),
@@ -68,14 +65,10 @@ priv func preview(rows: List[engine.Record], field: Int) -> ui.Node:
     return ui.text(value, "preview", value)
 
 priv func row(model: review.Review, item: engine.Item, position: Int, events: ui.View[review.Message]) -> List[ui.Node]:
-    var style = "open-record"
-    if position == model.position:
-        style += " selected"
+    let style = if position == model.position: "open-record selected" else: "open-record"
     let select = events.button(item.key, review.Message.Go(position=position, detail=true), style)
     let field = model.report.preview
-    var status = detail.badge(item.status)
-    if model.notes.containsKey(item.key):
-        status = ui.text("Reviewed", "done")
+    let status = if model.notes.containsKey(item.key): ui.text("Reviewed", "done") else: detail.badge(item.status)
     return [select, preview(item.a, field), preview(item.b, field), status]
 
 priv func pager(events: ui.View[review.Message], start: Int, end: Int, count: Int) -> ui.Node:
@@ -101,9 +94,7 @@ priv func empty(model: review.Review) -> ui.Node:
 
 priv func results(model: review.Review, items: List[engine.Item], events: ui.View[review.Message]) -> ui.Node:
     let start = model.position.divTrunc(review.page_size) * review.page_size
-    var end = start + review.page_size
-    if end > items.size():
-        end = items.size()
+    let end = math.min(start + review.page_size, items.size())
     let rows: MutableList[List[ui.Node]] = []
     for i in range(start, end):
         rows.append(row(model, items[i], i, events))
@@ -128,8 +119,6 @@ func view(model: review.Review, events: ui.View[review.Message]) -> ui.Node:
     if setup != null and setup.replacing:
         return forms.staged(setup, model.notes.size(), events)
     let items = review.visible(model)
-    var style = "rowcheck"
-    if model.detail and not items.isEmpty():
-        style += " inspecting"
+    let style = if model.detail and not items.isEmpty(): "rowcheck inspecting" else: "rowcheck"
     let workspace = ui.box([results(model, items, events), detail.panel(model, items, events)], "workspace")
     return ui.box([header(model, events), introduction(model, events), workspace], style)

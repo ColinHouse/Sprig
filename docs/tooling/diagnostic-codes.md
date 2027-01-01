@@ -179,11 +179,12 @@ which is business logic the compiler must not invent. `sprig explain <CODE>
 ## If expression results
 
 - `SPR-SYNTAX-ERROR` reports, each once and at the place to fix: a missing
-  `else` ("An if expression needs an else branch"), a branch value on the
-  header's line, a branch with several lines or a statement, an `if` expression
-  inside parentheses, brackets or braces, an `if` expression used as an
-  operand, and Python's `a if c else b` and C's `c ? a : b`, with the `if`
-  expression as the hint. `else if` keeps its mechanical rewrite to `elif`.
+  `else` ("An if expression needs an else branch"), mixed branch layouts,
+  an inline `elif`, a branch with statements, an indented choice inside
+  grouping delimiters, or a choice that needs parentheses. Use
+  `if c: a else: b` for a value, including in a call. Sprig also diagnoses
+  Python's `a if c else b` and C's `c ? a : b`. Indented `else if` keeps its
+  mechanical rewrite to `elif`.
   An `if` guard on a match case (`case X as c if cond:`) and an `if` filter on
   a `for` loop get a hint to test the condition inside the body. A grammar
   predicate's text is never a message: a statement that goes on past its end
