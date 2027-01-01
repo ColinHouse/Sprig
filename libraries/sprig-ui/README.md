@@ -72,7 +72,8 @@ same 1 MiB default as `ui.upload`.
 Read `fields.get("a")` for the text and `fields.file_name("a", "Pasted CSV")`
 for its label. The fallback covers a missing or empty name. Treat that
 label as untrusted text. Check `bytes.utf8_length(fields.get("a"))` against
-the decoded limit on the server too.
+the decoded limit on the server too. The file picker preserves a leading
+U+FEFF. Let the parser for your file format decide whether to consume it.
 
 `fields.select("unit", "Unit", ["kg", "lb"], "Skip")` shows the submitted
 choice again. Keep `ui.select` when you want to set the selection yourself.
@@ -103,9 +104,10 @@ button a separate label.
 the current session and page revision. Use a read-only callback, which
 can throw `Error`. A failed download returns HTTP 500 without exposing
 the error text. Names start with an ASCII letter or digit, can contain
-letters, digits, periods, hyphens and underscores, and end with `.csv` or
-`.txt`. Other names and names over 100 characters become `download.txt`.
-The server sends your text as UTF-8. Use `csv.encode` for real CSV records.
+letters, digits, periods, hyphens and underscores, and end with `.csv`,
+`.json` or `.txt`. Other names and names over 100 characters become `download.txt`.
+The server sends UTF-8 text. Use `csv.encode` for CSV records and
+`json.stringify` for a `.json` attachment served as `application/json`.
 
 Try [Rowcheck](../../examples/rowcheck/README.md) to see these controls together.
 In a test, `session.download("Save CSV")` returns the generated text and

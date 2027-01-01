@@ -1,0 +1,89 @@
+# Test-only finite checks (#311). Use pure callbacks and immutable inputs.
+# generate takes a seed, a zero-based sample number and a size bound.
+# check returns null on success and a stable failure name on a mismatch.
+generic T:
+    class Law:
+        let generate: fn(Int, Int, Int) -> T throws Error
+        let check: fn(T) -> String? throws Error
+        let smaller: fn(T) -> List[T] throws Error
+        let measure: fn(T) -> Int
+        let example: fn(T) -> String throws Error
+
+generic T:
+    class Witness:
+        let seed: Int
+        let sample: Int
+        let bound: Int
+        let first: T
+        let smallest: T
+        let why: String
+        let budget: Int
+        let attempts: Int
+        let program: String
+
+        func report() -> String:
+            let where = " (seed " + seed + ", sample " + sample + ", bound " + bound + ")"
+            let steps = " (" + attempts + "/" + budget + " shrink attempts)"
+            let start = why + where + "\nfirst " + first.toString()
+            return start + "\nsmallest " + smallest.toString() + steps + "\n" + program
+
+generic T:
+    func replay(law: Law[T], seed: Int, sample: Int, bound: Int, budget: Int) -> Witness[T]? throws Error:
+        if sample < 0 or bound < 0 or budget < 0:
+            throw Error("negative sample, bound or shrink budget")
+        var stage = "generator"
+        try:
+            let original = law.generate(seed, sample, bound)
+            stage = "measure"
+            var size = law.measure(original)
+            if size < 0:
+                throw Error("negative measure")
+            if size > bound:
+                throw Error("input exceeds the size bound")
+            stage = "property"
+            let why = law.check(original)
+            if why == null:
+                return null
+            var best = original
+            var attempts = 0
+            # First improvement in the given order. Count every proposal,
+            # including ones that repeat, grow, pass or change the failure.
+            while attempts < budget:
+                var improved = false
+                stage = "shrinker"
+                for next in law.smaller(best):
+                    if attempts == budget:
+                        break
+                    attempts += 1
+                    stage = "measure"
+                    let weight = law.measure(next)
+                    if weight < 0:
+                        throw Error("negative measure")
+                    if weight >= size:
+                        continue
+                    stage = "property"
+                    if law.check(next) == why:
+                        best = next
+                        size = weight
+                        improved = true
+                        break
+                if not improved:
+                    break
+            stage = "property"
+            if law.check(original) != why or law.check(best) != why:
+                throw Error("failure did not reproduce")
+            stage = "example"
+            return Witness[T](seed=seed, sample=sample, bound=bound, first=original,
+                smallest=best, why=why, attempts=attempts, budget=budget, program=law.example(best))
+        catch problem: Error:
+            throw Error(stage + " error (seed " + seed + ", sample " + sample + "): " + problem.message)
+
+generic T:
+    func search(law: Law[T], seed: Int, samples: Int, bound: Int, budget: Int) -> Witness[T]? throws Error:
+        if samples < 0 or bound < 0 or budget < 0:
+            throw Error("negative sample count, bound or shrink budget")
+        for i in range(samples):
+            let witness = replay(law, seed, i, bound, budget)
+            if witness != null:
+                return witness
+        return null

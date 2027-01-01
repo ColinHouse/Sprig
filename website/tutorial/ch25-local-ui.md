@@ -109,6 +109,8 @@ let app = rec.app("Inventory", audit)
 print("http://127.0.0.1:" + app.start() + "/")
 ```
 
+用 **Save rules** 保存列名和核对规则。下次导入两份 CSV 时，在 **Saved rules (optional)** 里选这个 JSON。你可以先检查列的对应关系，再应用。要在脚本里复用，读入 `rec.read_plan("rowcheck-rules.json")`，把得到的 `Plan` 传给 `rec.compare`。
+
 ## 25.7 第二个文件有错，第一个不用重选
 
 用 `main` 上的 Rowcheck 导入两份 CSV，把第二份文件某一行的最后一格连同前面的逗号一起去掉。表单重新打开时，两份内容都还在。改好第二份就能再提交。

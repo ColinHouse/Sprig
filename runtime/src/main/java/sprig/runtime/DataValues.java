@@ -2,7 +2,6 @@ package sprig.runtime;
 
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
-import java.util.LinkedHashMap;
 import java.util.function.BooleanSupplier;
 import java.util.function.IntSupplier;
 
@@ -27,6 +26,39 @@ public final class DataValues {
     @SuppressWarnings("unchecked")
     public static <T> T snapshot(Object value, String shape) {
         return (T) copy(value, shape, 0);
+    }
+
+    /**
+     * A map owns the collection parts of a key. Unlike a Data field, a
+     * returned key may itself have a mutable type. Preserve the concrete
+     * list/map classes and sharing within the copy, both on insertion and
+     * when enumerating keys. Identity objects keep their identity. Data
+     * classes and variants allowed as keys already own their fields.
+     */
+    @SuppressWarnings("unchecked")
+    public static <K> K copyKey(K value) {
+        if (!(value instanceof SprigList<?> || value instanceof SprigMap<?, ?>)) return value;
+        return (K) copyKey(value, new IdentityHashMap<>());
+    }
+
+    private static Object copyKey(Object value, IdentityHashMap<Object, Object> copies) {
+        if (!(value instanceof SprigList<?> || value instanceof SprigMap<?, ?>)) return value;
+        Object previous = copies.get(value);
+        if (previous != null) return previous;
+        if (value instanceof SprigList<?> list) {
+            var items = new ArrayList<>(list.items.size());
+            var copy = list instanceof SprigMutableList<?> ? new SprigMutableList<>(items) : new SprigList<>(items);
+            copies.put(value, copy);
+            for (Object item : list.items) items.add(copyKey(item, copies));
+            return copy;
+        }
+        var map = (SprigMap<?, ?>) value;
+        var copy = map instanceof SprigMutableMap<?, ?> ? new SprigMutableMap<>() : new SprigMap<>();
+        copies.put(value, copy);
+        for (var entry : map.entries.entrySet()) {
+            copy.entries.put(copyKey(entry.getKey(), copies), copyKey(entry.getValue(), copies));
+        }
+        return copy;
     }
 
     private static int end(String shape, int start) {
@@ -57,15 +89,15 @@ public final class DataValues {
         SprigMap<?, ?> map = (SprigMap<?, ?>) value;
         int valueAt = end(shape, pos + 1);
         if (shape.charAt(pos + 1) == '.' && shape.charAt(valueAt) == '.') return map.toMap();
-        LinkedHashMap<Object, Object> next = new LinkedHashMap<>();
+        var next = new SprigMap<Object, Object>();
         boolean changed = false;
         for (var entry : map.entries.entrySet()) {
             Object key = copy(entry.getKey(), shape, pos + 1);
             Object item = copy(entry.getValue(), shape, valueAt);
             if (key != entry.getKey() || item != entry.getValue()) changed = true;
-            next.put(key, item);
+            next.entries.put(key, item);
         }
-        return changed ? new SprigMap<>(next) : map.toMap();
+        return changed ? next : map.toMap();
     }
 
     // A recursive value can only form a cycle through mutable storage.

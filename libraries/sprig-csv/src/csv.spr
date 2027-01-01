@@ -189,7 +189,13 @@ func encode(table: Table, format: Format = Format()) -> String throws Error:
             printer.close()
     catch problem: IOException:
         throw CsvError(message="CSV write failed near data row " + record_number + ": " + reason(problem), cause=problem)
-    return writer.toString()
+    let text = writer.toString()
+    # A quoted field already starts with a quote. Only a verbatim first
+    # field can expose U+FEFF to the reader as a file marker.
+    if text.startsWith(String.fromCode(65279)):
+        let first = if format.header: table.headers[0] else: table.rows[0][0]
+        return "\"" + first + "\"" + text.substring(first.length())
+    return text
 
 # Whole-file strict UTF-8; all handles close before returning or throwing.
 func read(path: String, format: Format = Format()) -> Table throws Error:

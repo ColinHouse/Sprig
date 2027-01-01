@@ -129,6 +129,7 @@
     "book/ch09_map_count.spr",
     "book/ch09_map_entries.spr",
     "book/ch09_map_iterate.spr",
+    "book/ch09_map_key.spr",
     "book/ch09_map_null.spr",
     "book/ch09_nan_equality.spr",
     "book/ch09_sets.spr",

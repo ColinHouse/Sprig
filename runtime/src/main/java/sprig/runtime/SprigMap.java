@@ -9,10 +9,14 @@ import java.util.Map;
  * Iteration order is insertion order (deterministic output for tests).
  */
 public class SprigMap<K, V> {
-    protected final Map<K, V> entries;
+    protected final Map<K, V> entries = new LinkedHashMap<>();
 
-    public SprigMap(Map<K, V> entries) {
-        this.entries = entries;
+    // Internal builders fill this map with keys they already own.
+    SprigMap() {}
+
+    /** Import Java entries in iteration order, snapshotting collection keys. */
+    public SprigMap(Map<K, V> source) {
+        source.forEach((key, value) -> entries.put(DataValues.copyKey(key), value));
     }
 
     public long size() {
@@ -38,7 +42,9 @@ public class SprigMap<K, V> {
     }
 
     public SprigList<K> keys() {
-        return new SprigList<>(new ArrayList<>(entries.keySet()));
+        var keys = new ArrayList<K>(entries.size());
+        for (K key : entries.keySet()) keys.add(DataValues.copyKey(key));
+        return new SprigList<>(keys);
     }
 
     public SprigList<V> values() {
@@ -50,7 +56,9 @@ public class SprigMap<K, V> {
     }
 
     public SprigMutableMap<K, V> toMutableMap() {
-        return new SprigMutableMap<>(new LinkedHashMap<>(entries));
+        var copy = new SprigMutableMap<K, V>();
+        copy.entries.putAll(entries);
+        return copy;
     }
 
     @Override
@@ -95,22 +103,22 @@ public class SprigMap<K, V> {
     }
 
     public static <K, V> SprigMap<K, V> ofEntries(Object... kv) {
-        return new SprigMap<>(pairs(kv));
+        var result = new SprigMap<K, V>();
+        result.putPairs(kv);
+        return result;
     }
 
     public static <K, V> SprigMap<K, V> empty() {
-        return new SprigMap<>(java.util.Collections.emptyMap());
+        return new SprigMap<>();
     }
 
     @SuppressWarnings("unchecked")
-    static <K, V> Map<K, V> pairs(Object... kv) {
+    final void putPairs(Object[] kv) {
         if (kv.length % 2 != 0) {
             throw new IllegalArgumentException("map literal requires key/value pairs");
         }
-        Map<K, V> map = new LinkedHashMap<>();
         for (int i = 0; i < kv.length; i += 2) {
-            map.put((K) kv[i], (V) kv[i + 1]);
+            entries.put(DataValues.copyKey((K) kv[i]), (V) kv[i + 1]);
         }
-        return map;
     }
 }

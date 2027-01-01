@@ -1,0 +1,25 @@
+# A literal null can be the key of any nullable key type. Both writes
+# lower through a temporary, which needs the declared key type.
+generic K:
+    func increment(totals: MutableMap[K?, Int]) -> Unit:
+        totals[null] += 1
+
+let text: MutableMap[String?, Int] = {"a": 2}
+text[null] = 11
+text[null] += 4
+increment[String](text)
+print(text[null])
+print(text.remove(null))
+print(text)
+
+let ints: MutableMap[Int?, Int] = {}
+ints[null] = 35
+ints[null] += 7
+print(ints[null])
+let small: Int32 = 1000
+ints[small] = 22
+print(ints[1000])
+
+let lists: MutableMap[List[Int]?, String] = {}
+lists[null] = "none"
+print(lists[null])

@@ -141,6 +141,15 @@ copy one into a `let` to check it.
 mutable collection goes where the read-only type is expected, as the same
 collection seen read-only (no copy; `toList()`/`toMap()` snapshot). The reverse
 needs `toMutableList()`, and element types stay invariant.
+
+When you use a list or map as a key, the map saves its contents as the key
+expression is evaluated, before the value expression runs. This includes nested
+collections and read-only views. Lookups use the contents you pass at lookup
+time. Iteration and `keys()` give you separate copies of collection keys.
+The same rule applies to set elements. Ordinary class instances keep their
+identity, and storing a list as a map value still keeps the original list.
+If the key type is nullable, you can write `table[null] = value`.
+
 A Data class has public `let` fields of scalars, strings, enums, other data
 classes, variants with data payloads or read-only collections of those values.
 Nullable fields and recursive types are fine. A Data class cannot extend a Java

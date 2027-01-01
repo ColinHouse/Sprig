@@ -1,6 +1,7 @@
 import "./compare.spr" as engine
 import "./review.spr" as review
 import "./mapping.spr" as mapping
+import "./rules.spr" as rules
 import "@ui/ui.spr" as ui
 
 func source(side: String, name: String) -> ui.Node:
@@ -8,10 +9,12 @@ func source(side: String, name: String) -> ui.Node:
 
 func importer(model: review.Review, events: ui.View[review.Message]) -> ui.Node:
     let csv = ui.FilePicker(accept=".csv,text/csv,text/plain", placeholder="Choose a CSV or paste it here")
+    let plan = ui.FilePicker(accept=".json,application/json", limit=rules.limit, placeholder="Paste JSON or skip")
     let values = ui.Fields(values=model.upload)
     let fields = [
         ui.text("Two UTF-8 files with column names in the first row. Up to 1 MiB, 10,000 rows and 32 columns each.", "help"),
         ui.box([csv.input("a", "File A", values), csv.input("b", "File B", values)], "file-pair"),
+        ui.box([plan.input("rules", "Saved rules (optional)", values)], "saved-rules"),
         ui.text("Check the columns before replacing this review. Files stay on this computer.", "help")
     ]
     return events.dialog("Import CSVs", fields, fn(f) => review.Message.Upload(fields=f), "button import", model.upload_error, "Choose columns")

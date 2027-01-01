@@ -147,15 +147,18 @@ priv func validate(source: Source) -> Unit throws Error:
     check_name(source.name)
     if source.columns.isEmpty() or source.columns.size() > 32 or source.size() > 10000:
         throw Error(source.name + " needs 1–32 columns and at most 10000 data rows.")
+    validate_names(source.name, source.columns)
+
+func validate_names(file: String, columns: List[String]) -> Unit throws Error:
     let seen: MutableList[String] = []
-    for name in source.columns:
+    for name in columns:
         if name.trim().isEmpty() or not one_line(name) or name.length() > 96:
-            throw Error(source.name + " needs nonblank, single-line column names of at most 96 characters.")
+            throw Error(file + " needs nonblank, single-line column names of at most 96 characters.")
         if seen.contains(name):
-            throw Error(source.name + " has a duplicate column “" + name + "”.")
+            throw Error(file + " has a duplicate column “" + name + "”.")
         seen.append(name)
 
-priv func column(source: Source, name: String) -> Int throws Error:
+func column(source: Source, name: String) -> Int throws Error:
     let position = source.columns.indexOf(name)
     if position < 0:
         throw Error(source.name + " has no column named “" + name + "”.")

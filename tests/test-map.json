@@ -599,7 +599,9 @@
     },
     {
       "paths": [
-        "tests/**/*.py"
+        "tests/**/*.py",
+        "tests/correctness/*.java",
+        "tests/runtime/StringOpsProbe.java"
       ],
       "gates": [
         "self"

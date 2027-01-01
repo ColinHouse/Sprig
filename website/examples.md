@@ -19,6 +19,14 @@ cd examples/rowcheck
 
 用自己的表时，点 **Import CSVs**，选两份带表头的 UTF-8 文件。点 **Choose columns**，分别选出能标识一行的列，再把要比较的列配起来。也可以只用[十几行 Sprig 核对库存](/tutorial/ch25-local-ui)。[Rowcheck 源码和操作说明](https://github.com/ColinHouse/Sprig/tree/main/examples/rowcheck)里写了怎么恢复进度。
 
+应用设置后，点 **Save rules** 保存规则。下周换两份新表时，可以在 **Import CSVs** 里一并选这个 JSON。也可以在 `examples/rowcheck` 目录直接核对。
+
+```sh
+../../bin/sprig run --offline -- --check rowcheck-rules.json orders.csv payouts.csv
+```
+
+命令会输出键的总数和有差异的键数。退出码 `0` 表示结果一致，`1` 表示有差异，`2` 表示参数、规则或输入文件有误。规则文件保留列名和比较方式，不含数据行和备注。
+
 ## 比较两次测试
 
 ![Gateboard 的样例数据中有 17 项通过，1 项失败](/gateboard.png)

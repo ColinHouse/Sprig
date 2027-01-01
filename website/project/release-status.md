@@ -69,6 +69,10 @@ sprig version
 
 主分支还可以在调用和回调里写[短 `if` 表达式](/tutorial/ch05-if)。[`lists.map_indexed`](/tutorial/ch15-functions-as-values) 同时给你下标和元素，表格行的类型也能传给回调里新建的列表或字典。用 [`ui.FilePicker` 和 `ui.Fields`](/tutorial/ch25-local-ui) 可以回填文件和选项，用 `bytes.utf8_length` 检查字节上限时不用先编码整段文本。
 
+[用列表或映射当键](/tutorial/ch09-maps-sets)时，映射会记住写入时的内容。键类型可空时，也可以用 `table[null] = value` 赋值。`sprig-csv` 现在能保留第一个字段开头的 `U+FEFF`。`@std/json` 会把落单的 UTF-16 代理码元写成转义序列，避免用 UTF-8 传输时变成问号。
+
+在 [Rowcheck](/examples) 里点 **Save rules**，你可以把同一份核对规则用于下一批 CSV，也可以用 `--check` 离线核对。
+
 ## 更早的版本
 
 [v0.10.0-beta.1](https://github.com/ColinHouse/Sprig/releases/tag/v0.10.0-beta.1) 加入了 `@std/maps`，把 HTTP 状态码改为 `Int`，还为 Web 请求体加了默认大小限制。其他版本可以在[发布历史](https://github.com/ColinHouse/Sprig/releases)里找到。

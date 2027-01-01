@@ -62,7 +62,7 @@ priv func origin_ok(request: web.Request, port: Int) -> Bool:
 # or an arbitrary header value supplied by the client.
 priv func filename(value: String) -> String:
     let fallback = "download.txt"
-    if value.length() < 5 or value.length() > 100 or not (value.endsWith(".csv") or value.endsWith(".txt")):
+    if value.length() < 5 or value.length() > 100 or not (value.endsWith(".csv") or value.endsWith(".txt") or value.endsWith(".json")):
         return fallback
     let letters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
     let allowed = letters + "-_."
@@ -78,6 +78,8 @@ priv func attachment(file: ui.Attachment) -> web.Response throws Error:
     var mime = "text/plain; charset=utf-8"
     if name.endsWith(".csv"):
         mime = "text/csv; charset=utf-8"
+    elif name.endsWith(".json"):
+        mime = "application/json"
     let result = web.Response(status=200, content_type=mime, body=file.read())
     return result.with_header("Content-Disposition", "attachment; filename=\"" + name + "\"").with_header("X-Content-Type-Options", "nosniff").with_header("Cache-Control", "no-store")
 
@@ -196,6 +198,7 @@ generic Model, Message:
             app.post("/event/{revision}/{action}", fn(req) => receive(app, req))
             app.get("/ui.css", fn(req) => stylesheet(css))
             app.get("/ui.js", fn(req) => script())
+            app.get("/favicon.ico", fn(req) => web.text("", 204))
             app.run(port)
             listener = app
             return app.port()

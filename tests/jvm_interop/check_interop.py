@@ -1407,6 +1407,21 @@ if typed != null:
                typed_map.returncode == 0 and typed_map.stdout == "1\n",
                f"exit={typed_map.returncode} stdout={typed_map.stdout!r} stderr={typed_map.stderr!r}")
 
+        _, key_copy = run_file("typed-sprigmap-keys.spr", '''import audit.Interop as Interop
+
+let key = [7]
+let view: List[Int] = key
+let table = Interop.typedMap[List[Int], String](view, "first")
+assert(table != null)
+if table != null:
+    key.append(8)
+    assert(table[[7]] == "first")
+    assert(table.containsKey(table.keys()[0]))
+''')
+        verify("run-sprigmap-keys-from-java",
+               key_copy.returncode == 0,
+               f"exit={key_copy.returncode} stdout={key_copy.stdout!r} stderr={key_copy.stderr!r}")
+
         # -------------------------------- recursive unsupported shapes
         nested_api = members.get("nestedGenericArray", {})
         verify("api-nested-generic-array",

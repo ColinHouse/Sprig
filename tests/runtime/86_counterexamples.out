@@ -1,0 +1,6 @@
+132 JSON round trips passed
+too big (seed 4, sample 1, bound 6)
+first 6
+smallest 3 (16/20 shrink attempts)
+assert(3 < 3)
+harness errors stay distinct

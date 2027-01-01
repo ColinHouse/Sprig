@@ -118,6 +118,8 @@ let app = rec.app("Inventory", audit)
 print("http://127.0.0.1:" + app.start() + "/")
 ```
 
+Click **Save rules** to keep the column names and matching rules. Next time you import two CSVs, choose the JSON under **Saved rules (optional)**. Check the mapping before you apply it. In a script, pass the `Plan` you get from `rec.read_plan("rowcheck-rules.json")` to `rec.compare`.
+
 ## 25.7 Keep both files when one needs fixing
 
 Try importing two CSVs into Rowcheck on `main`. Give the second file a row

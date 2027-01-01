@@ -100,7 +100,9 @@ refused. Keep the tree free of concurrent writes during removal.
 when the two values are equal. Otherwise they throw an `Error` whose message
 names both values, such as `total: expected 4, got 5`. `what` says which
 value was checked. `assert` shows the failed condition and, for a comparison,
-the value of each nonliteral operand.
+the value of each nonliteral operand. Comparison failures from `assert`,
+`equal` and `equal_text` show unpaired UTF-16 surrogates as `\uXXXX` so you
+can tell them apart from a literal question mark.
 `equal_text` shows both texts quoted and escapes backslashes, double quotes,
 line feeds (`\n`), carriage returns (`\r`) and tabs (`\t`), so a difference in
 line endings or surrounding spaces is visible. The next line points to the
@@ -508,8 +510,10 @@ lexemes. Parsing/serialization perform those validations. Lookup scans the
 ordered members and returns the stored value without a dynamic escape hatch.
 
 Parser/serializer logic, recursive traversal, collections and errors are Sprig.
-The tiny `HostText` boundary only converts UTF-16 hex units and escapes control
-characters. Parsing accepts JSON escapes and rejects trailing input, trailing
+`HostText` converts UTF-16 hex units and writes hex escapes. `quote` and
+`stringify` escape unpaired surrogates (for example, `\ude00`), so JSON text
+and object keys survive a UTF-8 round trip. A complete pair such as 😀 stays
+intact. Parsing accepts JSON escapes and rejects trailing input, trailing
 commas, invalid number syntax, invalid escapes and raw control characters.
 Nesting above 128 is rejected during parsing and rendering. Manually constructed
 `Number` lexemes and duplicate `Object` members are validated on serialization.

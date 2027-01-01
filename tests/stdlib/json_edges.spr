@@ -1,4 +1,5 @@
 import "@std/json.spr" as json
+import "@std/bytes.spr" as bytes
 
 func rejected(source: String) -> Bool:
     try:
@@ -55,6 +56,17 @@ print("serialize depth 129 rejected=" + serialize129Rejected.toString())
 
 let supplementary = json.stringify(json.parse("\"\\uD83D\\uDE00\""))
 print("supplementary pair=" + supplementary)
+# Lone UTF-16 halves have an escaped representation in JSON. A raw
+# half becomes '?' in UTF-8 and can even merge two distinct object keys.
+let high = String.fromCode(0xD83D)
+let low = String.fromCode(0xDE00)
+for unit in [high, low, high + high, low + high, high + "😀", "😀" + low, "a" + low + "?"]:
+    let sent = bytes.from_utf8(json.quote(unit))
+    assert(json.parse(bytes.to_utf8(sent)) == json.Value.Text(value=unit))
+assert(json.quote(high + low) == "\"😀\"")
+let keys = json.parse("{\"\\ud83d\":1,\"\\ude00\":2,\"?\":3}")
+let wire = bytes.from_utf8(json.stringify(keys))
+assert(json.parse(bytes.to_utf8(wire)) == keys)
 var escapedDuplicateRejected = false
 try:
     json.parse("{\"a\":1,\"\\u0061\":2}")

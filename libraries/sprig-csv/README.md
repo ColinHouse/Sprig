@@ -78,6 +78,8 @@ record; file failures also identify the path. No partial table is returned.
   between a closing quote and delimiter/record ending. Unterminated quoted
   cells and other trailing characters after a closing quote are errors.
 - One leading U+FEFF (UTF-8 BOM) is removed on input. Output has no BOM.
+  On `main`, if your first header or headerless cell starts with U+FEFF,
+  `encode` quotes the field so the character survives a round trip.
   Invalid UTF-8 file input is an error. Quotes, comments and null markers have
   no additional configurable dialect rules; backslash does not escape quotes.
 

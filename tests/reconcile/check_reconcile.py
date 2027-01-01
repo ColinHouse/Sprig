@@ -6,13 +6,14 @@ import json
 from pathlib import Path
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests" / "ui"))
 from check_ui import action_for, fetch, page
-from http_support import command, server
+from http_support import SPRIG, command, server
 
 
 def report(base, cookie, html):
@@ -21,6 +22,34 @@ def report(base, cookie, html):
     assert status == 200 and headers.get_content_type() == "text/csv"
     assert headers["Content-Disposition"] == 'attachment; filename="rowcheck.csv"'
     return list(csv.DictReader(StringIO(body, newline="")))
+
+
+def check_rules(project, rules):
+    assert json.loads(rules) == {
+        "version": 1, "key": "SKU", "other_key": "SKU", "preview": "Units",
+        "fields": [{"name": "Units", "other": "Count", "rule": "Decimal"},
+                   {"name": "Label", "other": "Name", "rule": "Exact"}]}
+    inputs = {"saved rules.json": rules, "left.csv": "Label,Units,SKU\nTea,1.00,001\n",
+              "right.csv": "Name,SKU,Count\nTea,001,1\n"}
+    for name, value in inputs.items():
+        (project / name).write_text(value, encoding="utf-8")
+
+    def batch(status):
+        result = subprocess.run(
+            [str(SPRIG), "run", "--offline", "--", "--check", *inputs], cwd=project,
+            text=True, capture_output=True, encoding="utf-8", timeout=90)
+        assert result.returncode == status, (result.returncode, result.stdout, result.stderr)
+        if status == 2:
+            assert not result.stdout and "Count" in result.stderr, (result.stdout, result.stderr)
+        else:
+            return json.loads(result.stdout)
+
+    assert batch(0) == {"keys": 1, "issues": 0}
+    (project / "saved rules.json").write_text(rules, encoding="utf-8-sig")
+    (project / "right.csv").write_text("Name,SKU,Count\nTea,1,1\n", encoding="utf-8")
+    assert batch(1) == {"keys": 2, "issues": 2}
+    (project / "right.csv").write_text("Name,SKU,n\nTea,1,1\n", encoding="utf-8")
+    batch(2)
 
 
 def exercise(project):
@@ -76,6 +105,22 @@ def exercise(project):
         assert all(row["Value / Label"] == "茶, green" and row["Differences"] == "Units"
                    and row["Review note"] == "'=SUM(1,2)" for row in changed)
 
+        link = re.search(r'href="(/download/[^"]+)"[^>]*>Save rules</a>', html)
+        assert link, "missing reusable rules"
+        code, headers, rules = fetch(base, link[1], cookie)
+        assert code == 200 and headers.get_content_type() == "application/json"
+        assert headers["Content-Disposition"] == 'attachment; filename="rowcheck-rules.json"'
+        assert headers["Cache-Control"] == "no-store"
+        assert fetch(base, link[1], other)[0] in (403, 409)
+        assert "Saved rules (optional)" in html
+
+        # The picker sends all UTF-8 bytes. Only the CSV parser may consume
+        # a file marker. A second one belongs to the first column name.
+        marked = "\ufeff\ufeffSKU,Units,Label\n001,1,Tea\n".encode()
+        tap("Choose columns", a=urlsafe_b64encode(marked).decode(), b="Count,SKU,Name\n1,001,Tea\n",
+            rules=rules, **{"a.file": "marked.csv", "a.encoding": "base64url"})
+        assert "marked.csv has no column" in html and report(base, cookie, html) == result
+
         # A normal HTML form rewrites every newline to CRLF. The file picker
         # uses a UTF-8 transport to preserve the contents of quoted cells.
         parts = {}
@@ -92,6 +137,8 @@ def exercise(project):
         output = report(base, cookie, html)
         assert [r["Value / text"] for r in output] == ["line one\nline two", "line one\r\nline two"]
         assert output[0]["Result"] == "Changed"
+        assert fetch(base, link[1], cookie)[0] == 409
+    check_rules(project, rules)
 
 
 def main():

@@ -2,6 +2,7 @@ import "./compare.spr" as engine
 import "./detail.spr" as detail
 import "./forms.spr" as forms
 import "./report.spr" as output
+import "./rules.spr" as rules
 import "./review.spr" as review
 import "@std/math.spr" as math
 import "@ui/ui.spr" as ui
@@ -18,7 +19,8 @@ priv func introduction(model: review.Review, events: ui.View[review.Message]) ->
     let report = model.report
     let sources = ui.row([forms.source("A", report.a.name), ui.text("↔", "arrow"), forms.source("B", report.b.name)], "sources")
     let settings = forms.settings(review.settings(model), model.notes.size(), events)
-    let files = ui.row([sources, settings], "files")
+    let save = ui.download("Save rules", "rowcheck-rules.json", fn() => rules.export_plan(report.plan), "link")
+    let files = ui.row([sources, ui.row([settings, save], "rule-actions")], "files")
     let title = ui.box([ui.heading(model.title), files], "project")
     var caption = "" + model.notes.size() + " of " + report.issues + " reviewed"
     var percent = 100
