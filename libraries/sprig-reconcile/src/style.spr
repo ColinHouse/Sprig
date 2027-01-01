@@ -49,6 +49,7 @@ let css = """
     h1 { font-size: 3.12rem; letter-spacing: -.027em; line-height: 1.18; font-weight: 800; overflow-wrap: anywhere }
     .files { margin-top: .95rem; gap: 1.9rem; font-weight: 510; color: #40444a }
     .sources { gap: 1.42rem }
+    .rule-actions { flex: none; gap: 1.25rem; white-space: nowrap }
     .source { gap: .8rem }
     .file, .records th > span, .records td > span:not(.badge, .done), .open-record { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
     .arrow { transform: scaleX(1.24); font-size: 1.58rem; line-height: 1; flex: none }
@@ -213,6 +214,11 @@ let css = """
     .staged .button { font-size: 1.13rem }
     .staged .primary::before { display: none }
     body:has(.staged) { background: #f1f3f5 }
+    .saved-rules .ui-upload textarea { height: 4.5rem; min-height: 4.5rem }
+    @media (min-width:601px) {
+      .saved-rules .ui-upload { grid-template-columns: minmax(0,1fr) minmax(0,2fr) }
+      .saved-rules .ui-upload [role=alert] { grid-column: 1/-1 }
+    }
     @media (min-width:851px) {
       .tabs.many .tab { font-size: 1.17rem; padding-inline: .3rem }
     }
@@ -235,6 +241,12 @@ let css = """
       .files, .sources { gap: .8rem }
       .settings { padding-left: .84rem }
       .intro { grid-template-columns: minmax(0,1fr) 31%; gap: 1rem }
+    }
+
+    @media (min-width:851px) and (max-width:1080px) {
+      .files { flex-wrap: wrap }
+      .sources { flex-basis: 100% }
+      .settings { border: 0; padding-left: 0 }
     }
 
     @media (min-width:1181px) and (min-aspect-ratio:31/20) {
@@ -270,6 +282,7 @@ let css = """
       .intro { margin: 1.47rem .08rem 1.19rem; grid-template-columns: minmax(0,1fr); gap: 1.22rem }
       h1 { font-size: 1.94rem; line-height: 1.18 }
       .files { margin-top: .77rem; gap: .82rem; flex-wrap: wrap }
+      .rule-actions { flex-basis: 100%; justify-content: space-between }
       .sources { flex-basis: 100%; gap: 1.22rem; font-size: 1.04rem }
       .source { gap: .65rem }
       .arrow { font-size: 1.35rem }

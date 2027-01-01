@@ -85,6 +85,20 @@ pier
 
 For keys compared by content, Sprig checks the types inside them. This includes list elements, map keys and values, `Data` fields and every variant payload. A `Float` or `Float32` in any of those positions fails the check, even when nullable. You can also use a `Decimal` key and keep measurements in the map values. The sets in section 9.6 and `lists.distinct` also use map keys.
 
+### What happens if you change a list key?
+
+If you built Sprig from `main`, try using a shopping list as a key. Add an item after you store the price.
+
+<<< @/snippets/book/ch09_map_key.spr
+
+```text
+12
+false
+[[tea]]
+```
+
+The map recorded `["tea"]`. A fresh `["tea"]` still finds 12. Your `path` now includes `"milk"`, so it looks up a different key. Even if you edit the list you get from `keys()`, the stored key stays the same.
+
 ## 9.2 Reads can come up empty
 
 Here is the big difference from lists: nothing guarantees that a key exists when you read it. The result is therefore a **nullable type** `Int?`, which reads as "maybe an `Int`":

@@ -1,6 +1,7 @@
 # Compare two CSV sources directly, or serve the same report for review.
 import "./compare.spr" as engine
 import "./report.spr" as output
+import "./rules.spr" as rules
 import "./review.spr" as review
 import "./view.spr" as page
 import "./style.spr" as theme
@@ -19,6 +20,9 @@ export engine.label
 export engine.parse
 export engine.read
 export engine.compare
+export rules.export_plan
+export rules.parse_plan
+export rules.read_plan
 export output.export_csv
 export output.restore_csv
 export review.Review

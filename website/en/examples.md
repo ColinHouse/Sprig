@@ -27,6 +27,14 @@ You can also [check inventory from a short program](/en/tutorial/ch25-local-ui).
 See [the Rowcheck source and guide](https://github.com/ColinHouse/Sprig/tree/main/examples/rowcheck)
 to resume a review.
 
+Apply the settings and click **Save rules**. Next week, select this JSON along with the new files in **Import CSVs**. Or run the check from `examples/rowcheck`.
+
+```sh
+../../bin/sprig run --offline -- --check rowcheck-rules.json orders.csv payouts.csv
+```
+
+You get the number of keys and how many need review. Exit status `0` means the inputs match, `1` means they differ and `2` means you need to check the arguments, rules or input files. The JSON includes column names and rules. It leaves out data rows and notes.
+
 ## Compare two test runs
 
 ![Gateboard sample showing 17 passes and one failure](/gateboard.png)

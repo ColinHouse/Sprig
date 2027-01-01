@@ -65,6 +65,32 @@ path in this checkout. It has no registry entry.
   characters after trimming. There is no rounding, currency conversion or
   automatic tolerance.
 
+## Run the same rules on another pair of files
+
+```sprig
+let plan = rec.read_plan("rowcheck-rules.json")
+let next = rec.compare(rec.read("store.csv"), rec.read("shelf.csv"), plan)
+print(next.issues)
+```
+
+Click **Save rules** next to **Match settings** to download your applied
+plan. Use `rec.export_plan(plan)` to produce the same JSON from a script.
+`rec.parse_plan(text)` reads JSON you already have in memory. Both readers
+accept UTF-8 text up to 64 KiB, including an optional leading byte-order mark.
+
+The file contains column names, pairings, comparison rules and the preview
+selection. Check the column names before sharing it. It leaves out file
+names, data rows and notes. Each field keeps its place in the saved order,
+even if the input columns move. A new column stays skipped until you add it.
+If a required column disappears, the comparison stops and names the column.
+
+Version 1 requires `version`, `key`, `other_key`, `fields` and `preview`. An
+empty `other_key` uses `key` on both sides. An empty `preview` picks the first
+field. Each of the 1–31 fields has a `name`, `other` and `rule` (`Exact`,
+`Trim` or `Decimal`). Unknown properties, repeated columns and unsupported
+versions raise `Error`. To recover review notes for the same pair of inputs,
+use **Export CSV** and **Resume review**.
+
 ## Read a result
 
 `report.issues` counts keys that need a decision. `report.items` puts those

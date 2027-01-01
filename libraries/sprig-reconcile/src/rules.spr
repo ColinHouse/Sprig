@@ -1,0 +1,68 @@
+# A portable comparison plan. Only column names and settings cross this
+# boundary. The two inputs, filenames and review notes stay in the session.
+import "./compare.spr" as engine
+import "./mapping.spr" as mapping
+import "@std/json.spr" as json
+import "@std/json_codec.spr" as codec
+import "@std/bytes.spr" as bytes
+import "@std/files.spr" as files
+import "@std/text.spr" as strings
+
+let limit = 65536
+
+priv func validate(plan: engine.Plan) -> Unit throws Error:
+    if plan.fields.isEmpty() or plan.fields.size() > 31:
+        throw Error("Choose 1–31 fields to compare.")
+    let left = plan.fields.map(fn(f) => f.name).toMutableList()
+    let right = plan.fields.map(fn(f) => f.other).toMutableList()
+    if not plan.preview.isEmpty() and not left.contains(plan.preview):
+        throw Error("The preview field must be a column you compare.")
+    left.append(plan.key)
+    right.append(plan.right_key())
+    engine.validate_names("Rules for file A", left)
+    engine.validate_names("Rules for file B", right)
+
+priv func column(field: engine.Field) -> json.Value:
+    return codec.object([
+        codec.member("name", codec.text(field.name)),
+        codec.member("other", codec.text(field.other)),
+        codec.member("rule", codec.text(mapping.title(field.rule)))
+    ])
+
+# Encode the comparison settings as version 1 JSON, without rows or notes.
+# The field order controls report columns and the identity of saved reviews.
+func export_plan(plan: engine.Plan) -> String throws Error:
+    validate(plan)
+    return json.stringify(codec.object([
+        codec.member("version", codec.int(1)),
+        codec.member("key", codec.text(plan.key)),
+        codec.member("other_key", codec.text(plan.other_key)),
+        codec.member("fields", codec.array(plan.fields.map(column))),
+        codec.member("preview", codec.text(plan.preview))
+    ]))
+
+# Load a UTF-8 rules file up to 64 KiB for use with compare.
+func read_plan(path: String) -> engine.Plan throws Error:
+    if files.size(path) > limit:
+        throw Error("Choose a rules file up to 64 KiB.")
+    return parse_plan(files.read_utf8(path))
+
+# Decode a saved plan. Reject unknown fields, repeated columns and
+# unsupported rules or versions before opening either input table.
+func parse_plan(text: String) -> engine.Plan throws Error:
+    if bytes.utf8_length(text) > limit:
+        throw Error("Choose a rules file up to 64 KiB.")
+    let value = codec.root(json.parse(strings.strip_prefix(text, String.fromCode(65279))))
+    codec.reject_unknown_fields(value, ["version", "key", "other_key", "fields", "preview"])
+    if codec.required_int(value, "version") != 1:
+        throw Error("Unsupported rules version. Choose a version 1 file.")
+    let fields: MutableList[engine.Field] = []
+    for entry in codec.required_array(value, "fields"):
+        codec.reject_unknown_fields(entry, ["name", "other", "rule"])
+        let rule = mapping.rule(codec.required_string(entry, "rule"))
+        fields.append(engine.Field(name=codec.required_string(entry, "name"),
+            other=codec.required_string(entry, "other"), rule=rule))
+    let plan = engine.Plan(key=codec.required_string(value, "key"), other_key=codec.required_string(value, "other_key"),
+        fields=fields.toList(), preview=codec.required_string(value, "preview"))
+    validate(plan)
+    return plan

@@ -10,6 +10,7 @@ class Setup:
     let replacing: Bool
     let values: Map[String, String]
     let error: String = ""
+    let saved: engine.Plan? = null
 
 conform Setup to Data
 
@@ -25,7 +26,7 @@ func title(rule: engine.Rule) -> String:
         case engine.Rule.Number:
             return "Decimal"
 
-priv func rule(name: String) -> engine.Rule throws Error:
+func rule(name: String) -> engine.Rule throws Error:
     if name == "Exact":
         return engine.Rule.Exact
     if name == "Trim":
@@ -59,6 +60,16 @@ func propose(a: engine.Source, b: engine.Source, plan: engine.Plan, replacing: B
                 values.set("other" + i, name)
     return Setup(a=a, b=b, replacing=replacing, values=values.toMap())
 
+# Check the exact names before proposing a saved mapping. Extra columns
+# stay skipped even if a new pair happens to have matching names.
+func reuse(a: engine.Source, b: engine.Source, plan: engine.Plan) -> Setup throws Error:
+    engine.column(a, plan.key)
+    engine.column(b, plan.right_key())
+    for field in plan.fields:
+        engine.column(a, field.name)
+        engine.column(b, field.other)
+    return propose(a, b, plan, false).with(replacing=true, saved=plan)
+
 # A selector for the former key did not exist on this form. Rebuild the
 # choices first, dropping only bindings that would reuse a key column.
 func rekey(config: Setup, form: ui.Fields) -> Setup:
@@ -83,7 +94,11 @@ func plan(config: Setup, submitted: ui.Fields) -> engine.Plan throws Error:
         let other = submitted.get("other" + i)
         if not other.isEmpty() and name != first:
             fields.append(engine.field(name, rule(submitted.get("rule" + i, "Exact")), other))
-    return engine.Plan(key=first, other_key=second, fields=fields.toList(), preview=submitted.get("preview"))
+    let proposed = engine.Plan(key=first, other_key=second, fields=fields.toList(), preview=submitted.get("preview"))
+    let saved = config.saved
+    if saved != null and same_rules(saved, proposed):
+        return saved.with(preview=proposed.preview)
+    return proposed
 
 func same_rules(old: engine.Plan, proposed: engine.Plan) -> Bool:
     if old.key != proposed.key or old.right_key() != proposed.right_key() or old.fields.size() != proposed.fields.size():

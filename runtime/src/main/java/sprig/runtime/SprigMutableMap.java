@@ -8,12 +8,10 @@ public class SprigMutableMap<K, V> extends SprigMap<K, V> {
         super(entries);
     }
 
-    public SprigMutableMap() {
-        super(new LinkedHashMap<>());
-    }
+    public SprigMutableMap() {}
 
     public void set(K key, V value) {
-        entries.put(key, value);
+        entries.put(DataValues.copyKey(key), value);
     }
 
     /** Removes the key and returns its previous value, or {@code null}. */
@@ -27,7 +25,9 @@ public class SprigMutableMap<K, V> extends SprigMap<K, V> {
 
     @Override
     public SprigMap<K, V> toMap() {
-        return new SprigMap<>(new LinkedHashMap<>(entries));
+        var copy = new SprigMap<K, V>();
+        copy.entries.putAll(entries);
+        return copy;
     }
 
     @Override
@@ -36,15 +36,9 @@ public class SprigMutableMap<K, V> extends SprigMap<K, V> {
     }
 
     public static <K, V> SprigMutableMap<K, V> ofEntries(Object... kv) {
-        LinkedHashMap<K, V> map = new LinkedHashMap<>();
-        for (int i = 0; i < kv.length; i += 2) {
-            @SuppressWarnings("unchecked")
-            K key = (K) kv[i];
-            @SuppressWarnings("unchecked")
-            V value = (V) kv[i + 1];
-            map.put(key, value);
-        }
-        return new SprigMutableMap<>(map);
+        var result = new SprigMutableMap<K, V>();
+        result.putPairs(kv);
+        return result;
     }
 
     public static <K, V> SprigMutableMap<K, V> empty() {

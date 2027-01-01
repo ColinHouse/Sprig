@@ -121,6 +121,62 @@ func checkpoints() -> Unit throws Error:
             rejected = problem.message.contains("different comparison")
         assert(rejected, "progress belongs to one comparison")
 
+# A quoted first header can contain a literal U+FEFF. This export from
+# 2be977db must still open after fixing the CSV writer's leading marker.
+func saved_header() -> Unit throws Error:
+    let a = rec.parse("\"" + String.fromCode(65279) + "alias\",id,price\nA,1,2", "a.csv")
+    let b = rec.parse("id,price\n1,3", "b.csv")
+    let plan = rec.Plan(key="id", fields=[rec.field("price")])
+    let report = rec.compare(a, b, plan)
+    let saved = ("Key,Result,Reviewed,Review note,Differences,Side,File,Record,Value / price,Comparison ID\n" +
+        "1,Changed,Yes,counted,price,A,a.csv,2,2,904f660885a514da50d74534523083d975a8c843797aa64ac863184684475530\n" +
+        "1,Changed,Yes,counted,price,B,b.csv,2,3,\n")
+    assert(rec.restore_csv(report, saved) == {"1": "counted"})
+    let plain = rec.parse("alias,id,price\nA,1,2", "a.csv")
+    let other = rec.compare(plain, b, plan)
+    var rejected = false
+    try:
+        rec.restore_csv(other, saved)
+    catch problem: Error:
+        rejected = problem.message.contains("different comparison")
+    assert(rejected, "the marker is part of the original column name")
+
+func bad_rules(text: String, part: String) -> Unit throws Error:
+    try:
+        rec.parse_plan(text)
+    catch problem: Error:
+        assert(problem.message.contains(part), problem.message)
+        return
+    throw Error("unexpectedly accepted invalid rules")
+
+func rules() -> Unit throws Error:
+    let saved = rec.export_plan(inventory())
+    assert(rec.parse_plan(saved) == inventory())
+    assert(rec.parse_plan(String.fromCode(65279) + saved) == inventory())
+    let many = range(31).map(fn(i) => rec.field("列" + i + "名".repeat(93)))
+    let wide = rec.Plan(key="ID", fields=many)
+    assert(rec.parse_plan(rec.export_plan(wide)) == wide)
+    let special = rec.Plan(key="😀,a", fields=[rec.field("\"price\""), rec.field("b", rec.Rule.Trim, "a/b")])
+    assert(rec.parse_plan(rec.export_plan(special)) == special)
+    let field = "{\"name\":\"price\",\"other\":\"amount\",\"rule\":\"Decimal\"}"
+    let valid = ("{\"version\":1,\"key\":\"ID\",\"other_key\":\"id\",\"preview\":\"price\",\"fields\":[" + field + "]}")
+    let plan = rec.parse_plan(valid)
+    assert(plan == rec.Plan(key="ID", other_key="id", fields=[rec.field("price", rec.Rule.Number, "amount")], preview="price"))
+    bad_rules(valid.replace("\"version\":1", "\"version\":2"), "version")
+    bad_rules(valid.replace("\"key\":", "\"kee\":1,\"key\":"), "kee")
+    bad_rules(valid.replace("\"name\":", "\"extra\":1,\"name\":"), "extra")
+    bad_rules(valid.replace("Decimal", "Guess"), "Unknown rule")
+    bad_rules(valid.replace(field, ""), "field")
+    bad_rules(valid.replace(field, field + "," + field), "duplicate")
+    bad_rules(valid.replace("\"price\"", "\"ID\""), "duplicate")
+    bad_rules(valid.replace("\"amount\"", "\"id\""), "duplicate")
+    bad_rules(valid.replace("\"amount\"", "\"\""), "nonblank")
+    bad_rules(valid.replace("\"preview\":\"price\"", "\"preview\":\"none\""), "preview")
+    bad_rules(valid.replace("\"rule\":\"Decimal\"", "\"rule\":false"), "rule")
+    bad_rules(" ".repeat(65537), "64 KiB")
+
+test.check("ordered rules round trip and strict JSON input", rules)
+test.check("existing review with a literal marker", saved_header)
 test.check("report identity and review notes", checkpoints)
 test.check("inventory with different headers", compare_inventory)
 test.check("duplicates on either side", duplicates)

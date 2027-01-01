@@ -1,5 +1,6 @@
 package sprig.runtime;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
@@ -16,10 +17,9 @@ import java.util.NoSuchElementException;
  * surrogate pair: every code point is in the Basic Multilingual Plane (Latin,
  * CJK and most scripts) and is one {@code char}, so code-point index {@code i}
  * is char offset {@code i}. Counting is itself linear for text outside
- * Latin-1, so the count of the last long string indexed is remembered, and a
- * loop over the same text pays for one counting pass instead of one per
- * access. Text with a supplementary code point (an emoji, say) still counts to
- * the requested offset on every access.
+ * Latin-1. Reuse recent counts by string identity. For text with pairs,
+ * each cached offset spans 64 code points, so later accesses scan at
+ * most 63 code points while the index is live.
  */
 public final class StringOps {
     private StringOps() {}
@@ -41,37 +41,68 @@ public final class StringOps {
         }
     }
 
-    /** A string with a surrogate pair and its code-point count, which is less than its length. */
-    private record Counted(String text, int codePoints) {}
+    // Fast path for ordinary single-unit text. As before, at most one
+    // long text is kept alive by the runtime.
+    private static volatile String lastSimple;
 
-    /**
-     * The long string indexed last: the string itself when it has no surrogate
-     * pair (its count is its length), otherwise a {@link Counted} record of it.
-     * Either is immutable and replaces the previous entry as a whole, so a
-     * thread reads one consistent entry even while tasks on other threads
-     * index other strings. The entry answers only for the very same string
-     * object: identity is the key, never equals, so it cannot answer for a
-     * different string (equal contents in another object are just a miss).
-     * The entry keeps that one string reachable until another long string is
-     * indexed.
-     */
-    private static volatile Object last;
+    // Each thread can alternate between texts with pairs. This cache holds
+    // no string or offset array strongly between calls, even on pooled
+    // threads. A miss (including after GC) just recounts the string.
+    private static final int CAPACITY = 4;
+    private static final int STRIDE = 64;
+    private static final ThreadLocal<ArrayList<WeakReference<Counted>>> RECENT =
+            ThreadLocal.withInitial(() -> new ArrayList<>(CAPACITY));
 
-    /** The code-point count of {@code value}; long strings go through the cache. */
+    private static Counted find(String text) {
+        var entries = RECENT.get();
+        for (int i = 0; i < entries.size(); i++) {
+            Counted entry = entries.get(i).get();
+            if (entry != null && entry.text == text) return entry;
+        }
+        return null;
+    }
+
+    private static final class Counted {
+        final String text;
+        final int codePoints;
+        private int[] offsets;
+        private boolean sought;
+
+        Counted(String text, int count) {
+            this.text = text;
+            this.codePoints = count;
+        }
+
+        int offset(int index) {
+            // A length query, a short prefix or a single seek needs no array.
+            if (!sought) {
+                sought = true;
+                return text.offsetByCodePoints(0, index);
+            }
+            if (offsets == null) {
+                offsets = new int[codePoints / STRIDE + 1];
+                for (int i = 1; i < offsets.length; i++) {
+                    offsets[i] = text.offsetByCodePoints(offsets[i - 1], STRIDE);
+                }
+            }
+            return text.offsetByCodePoints(offsets[index / STRIDE], index % STRIDE);
+        }
+    }
+
     private static int count(String value) {
         int length = value.length();
-        if (length < CACHED_LENGTH) {
-            return value.codePointCount(0, length);
-        }
-        Object seen = last;
-        if (seen == value) {
-            return length;
-        }
-        if (seen instanceof Counted counted && counted.text == value) {
-            return counted.codePoints;
-        }
+        if (length < CACHED_LENGTH) return value.codePointCount(0, length);
+        if (lastSimple == value) return length;
+        Counted hit = find(value);
+        if (hit != null) return hit.codePoints;
         int count = value.codePointCount(0, length);
-        last = count == length ? value : new Counted(value, count);
+        if (count == length) {
+            lastSimple = value;
+        } else {
+            var entries = RECENT.get();
+            if (entries.size() == CAPACITY) entries.removeFirst();
+            entries.add(new WeakReference<>(new Counted(value, count)));
+        }
         return count;
     }
 
@@ -85,7 +116,7 @@ public final class StringOps {
         if (count == value.length()) {
             return element(value.charAt(index));
         }
-        return element(value.codePointAt(value.offsetByCodePoints(0, index)));
+        return element(value.codePointAt(offset(value, count, index)));
     }
 
     public static long codePointAt(String value, int index) {
@@ -94,7 +125,7 @@ public final class StringOps {
         if (count == value.length()) {
             return value.charAt(index);
         }
-        return value.codePointAt(value.offsetByCodePoints(0, index));
+        return value.codePointAt(offset(value, count, index));
     }
 
     public static String substring(String value, int start) {
@@ -244,7 +275,13 @@ public final class StringOps {
 
     /** The char offset of code point {@code index}, already checked against {@code count}. */
     private static int offset(String value, int count, int index) {
-        return count == value.length() ? index : value.offsetByCodePoints(0, index);
+        if (count == value.length()) return index;
+        if (index == count) return value.length();
+        if (index >= STRIDE) {
+            Counted entry = find(value);
+            if (entry != null) return entry.offset(index);
+        }
+        return value.offsetByCodePoints(0, index);
     }
 
     /**
@@ -253,9 +290,7 @@ public final class StringOps {
      * up to the match, so only an entry already there is used.
      */
     private static long codePointIndex(String value, int offset) {
-        if (last == value) {
-            return offset;
-        }
+        if (lastSimple == value) return offset;
         return value.codePointCount(0, offset);
     }
 

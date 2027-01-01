@@ -309,6 +309,13 @@ runtime error instead of leaking into a non-null Sprig collection. `list_copy`/
 on either side is not visible on the other. The adapters are the only bridge:
 no implicit assignment conversion is added.
 
+When you return a `SprigMap` or `SprigMutableMap` from Java, its constructor
+copies entries in iteration order. Later writes to the source Java map stay
+local to that map. Sprig lists and maps used as keys are copied recursively,
+including nested collections. Iterating keys gives you detached copies.
+Values keep their original references. See the
+[collection rules](../language/quick-reference.md).
+
 ## Wrapping a library
 
 `sprig wrap` turns an imported Java class into ordinary, editable Sprig source

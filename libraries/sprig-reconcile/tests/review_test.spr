@@ -153,6 +153,39 @@ func duplicate_pages() -> Unit throws Error:
     session.click("Mark reviewed", {"note": "x".repeat(501)})
     assert(session.model().notes.isEmpty() and session.html().contains("500"))
 
+func saved_rules() -> Unit throws Error:
+    let session = ui.test_session(rec.app("Review", original()))
+    session.click("Mark reviewed", {"note": "phone the store"})
+    let saved = session.download("Save rules")
+    assert(not saved.contains("phone the store") and not saved.contains("orders.csv"))
+    assert(rec.parse_plan(saved) == original().plan)
+    let next_a = "currency,price,id,extra\nUSD,1.0,new,1"
+    let next_b = "id,price,currency,extra\nnew,1,USD,2"
+    let before = session.download("Export CSV")
+    session.click("Choose columns", {"a": next_a, "b": next_b, "rules": "", "rules.file": "empty.json"})
+    assert(session.model().setup == null and not session.model().upload_error.isEmpty())
+    session.click("Choose columns", {"a": next_a, "b": next_b, "rules": "{}"})
+    assert(session.model().setup == null and session.html().contains("rules.json"))
+    session.click("Choose columns", {"a": next_a, "b": "id,price\nnew,1", "rules": saved})
+    assert(session.model().setup == null and session.model().upload_error.contains("currency"))
+    assert(session.download("Export CSV") == before)
+    session.click("Choose columns", {"a": next_a, "b": next_b, "rules": saved})
+    let setup = session.model().setup
+    assert(setup != null)
+    if setup != null:
+        assert(setup.values["key_a"] == "id" and setup.values["rule1"] == "Decimal")
+        assert(setup.values["other3"] == null, "an extra column must stay skipped")
+    assert(session.model().notes.size() == 1)
+    session.click("Cancel import")
+    assert(session.download("Export CSV") == before)
+    session.click("Choose columns", {"a": next_a, "b": next_b, "rules": saved})
+    session.click("Apply settings", {"key_a": "id", "key_b": "id", "other0": "currency",
+        "rule0": "Exact", "other1": "price", "rule1": "Decimal"})
+    assert(session.model().report.plan == original().plan, "keep the stored comparison order")
+    assert(session.model().report.issues == 0 and session.model().notes.isEmpty())
+    assert(session.download("Save rules") == saved)
+
+test.check("saved rules preserve order and keep extra columns skipped", saved_rules)
 test.check("review, filter, search, reopen, session isolation", session_flow)
 test.check("staged import keeps the previous comparison", staging)
 test.check("preview preserves reviews and changed rules require confirmation", settings)

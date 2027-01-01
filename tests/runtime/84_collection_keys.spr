@@ -1,0 +1,104 @@
+# Writing a collection key keeps its contents. A read-only view alone
+# cannot guarantee this, since the source or a nested value may change.
+import "@std/maps.spr" as maps
+import "@std/sets.spr" as sets
+
+generic K:
+    func save(table: MutableMap[K, Int], key: K) -> Unit:
+        table.set(key, 9)
+
+generic K, V:
+    func reachable(table: Map[K, V]) -> Unit throws Error:
+        for key in table.keys():
+            assert(table.containsKey(key))
+
+let source = [1]
+let view: List[Int] = source
+let immutable: Map[List[Int], String] = {view: "first"}
+let mutable = {view: "second"}
+let nested: MutableMap[List[List[Int]], Int] = {}
+save(nested, [view])
+let by_id: MutableMap[String, List[Int]] = {"id": view}
+let indirect: MutableMap[Map[String, List[Int]], Int] = {}
+indirect[by_id] = 7
+let members = sets.of[List[Int]]([view])
+let values = {"a": source}
+source.append(2)
+by_id.clear()
+reachable(immutable)
+reachable(mutable)
+reachable(nested)
+reachable(indirect)
+assert(immutable[[1]] == "first")
+assert(mutable.remove([1]) == "second")
+assert(nested[[[1]]] == 9)
+assert(indirect[{"id": [1]}] == 7)
+assert(members.has([1]) and not members.has(view))
+assert(members.has(members.to_list()[0]))
+assert(values["a"] == [1, 2])
+
+# A detached key may be used again, and duplicate writes keep their slot.
+mutable.set([1], "original")
+mutable.set(view, "new")
+mutable[[1]] = "changed"
+assert(mutable.keys() == [[1], [1, 2]])
+assert(mutable.values() == ["changed", "new"])
+assert(maps.entries(mutable)[0].key == [1])
+assert(members.remove([1]))
+assert(members.size() == 0)
+
+class Label:
+    var text: String
+let label = Label(text="old")
+let groups: Map[List[Label], Int] = {[label]: 12}
+label.text = "new"
+assert(groups[[label]] == 12)
+assert(groups[[Label(text="new")]] == null)
+# Mutating either end of a mutable key must never edit the map's copy.
+let direct = {source: "at two"}
+let key_copy = direct.keys()[0]
+key_copy.clear()
+for key in direct:
+    key.append(99)
+maps.entries(direct)[0].key.append(0)
+source.append(3)
+assert(direct[[1, 2]] == "at two")
+assert(direct.keys() == [[1, 2]])
+
+let pair = [source, source]
+let bucket = {pair: "pair"}
+let exported = bucket.keys()[0]
+exported[0].append(4)
+assert(exported[1].size() == 4)
+assert(bucket[[[1, 2, 3], [1, 2, 3]]] == "pair")
+let meta = {"k": source}
+let report = {meta: 42}
+let copy = report.keys()[0]
+let nested_copy = copy["k"]
+if nested_copy != null:
+    nested_copy.clear()
+copy.clear()
+meta.clear()
+source.clear()
+assert(report[{"k": [1, 2, 3]}] == 42)
+reachable(report)
+
+# Select the key once, before evaluating a value that changes the source.
+func add(xs: MutableList[Int]) -> Int:
+    xs.append(xs.size())
+    return 1
+
+let xs = [5]
+let steps = {xs: add(xs), xs: add(xs)}
+steps.set(xs, add(xs))
+steps[xs] = add(xs)
+assert(steps.size() == 4)
+assert(steps[[5]] == 1)
+assert(steps[[5, 1, 2]] == 1)
+let change = [5]
+steps[change] += add(change)
+assert(steps[[5]] == 2)
+assert(steps[[5, 1]] == 1)
+assert(change == [5, 1])
+reachable(steps)
+print("collection keys stay reachable")

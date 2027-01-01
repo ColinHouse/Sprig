@@ -376,6 +376,24 @@ public final class SprigRuntime {
     /** Snapshot of a failed comparison. Values are rendered after the message argument. */
     public record AssertionFailure(String source, String left, Object first, String right, Object second) {}
 
+    /** Keep unmatched UTF-16 halves visible when a failed comparison is printed
+     * to UTF-8. An ordinary string, including supplementary characters, passes
+     * through unchanged. Other errors and normal program output are untouched. */
+    @NonNull public static String comparisonText(String text) {
+        StringBuilder out = null;
+        int start = 0;
+        for (int i = 0; i < text.length();) {
+            int point = text.codePointAt(i);
+            if (point >= Character.MIN_SURROGATE && point <= Character.MAX_SURROGATE) {
+                if (out == null) out = new StringBuilder(text.length());
+                out.append(text, start, i).append("\\u").append(Integer.toHexString(point));
+                start = i + 1;
+            }
+            i += Character.charCount(point);
+        }
+        return out == null ? text : out.append(text, start, text.length()).toString();
+    }
+
     public static void checkAssertion(AssertionFailure failure, String message) {
         if (failure == null) return;
         StringBuilder text = new StringBuilder("assertion failed");
@@ -383,7 +401,7 @@ public final class SprigRuntime {
         if (failure.source != null) text.append(message == null ? ": " : "\n  condition: ").append(failure.source);
         if (failure.left != null) text.append("\n  ").append(failure.left).append(" = ").append(str(failure.first));
         if (failure.right != null) text.append("\n  ").append(failure.right).append(" = ").append(str(failure.second));
-        throw new SprigError(text.toString());
+        throw new SprigError(comparisonText(text.toString()));
     }
 
     public static void assertTrue(boolean condition) {

@@ -1,5 +1,6 @@
 import "./compare.spr" as engine
 import "./report.spr" as output
+import "./rules.spr" as rules
 import "./mapping.spr" as mapping
 import "@std/maps.spr" as maps
 import "@ui/ui.spr" as ui
@@ -94,6 +95,13 @@ priv func stage(model: Review, fields: ui.Fields) -> Review:
     try:
         let a = upload(fields, "a")
         let b = upload(fields, "b")
+        let text = fields.get("rules")
+        if not text.isEmpty() or not fields.file_name("rules").isEmpty():
+            try:
+                let saved = rules.parse_plan(text)
+                return model.with(setup=mapping.reuse(a, b, saved), detail=false)
+            catch problem: Error:
+                throw Error(fields.file_name("rules", "rules.json") + " — " + problem.message)
         let config = mapping.propose(a, b, model.report.plan, true)
         return model.with(setup=config, detail=false)
     catch problem: Error:

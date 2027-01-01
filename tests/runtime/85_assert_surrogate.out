@@ -1,0 +1,7 @@
+assertion failed: actual == expected
+  actual = 😀?
+  expected = 😀\ude00
+text: expected "😀\ude00", got "😀?"
+  at line 1, column 2
+list: expected [😀\ude00], got [😀?]
+  at [0]: line 1, column 2

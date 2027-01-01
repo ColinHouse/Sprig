@@ -54,7 +54,9 @@ let client = """
         if (file.size > limit) return error("This file exceeds the size limit.");
         error("Reading file…");
         try {
-          const text = new TextDecoder("utf-8", {fatal: true}).decode(await file.arrayBuffer());
+          // Keep U+FEFF in the input. The file format decides whether to
+          // consume a leading marker, just as it does for a file on disk.
+          const text = new TextDecoder("utf-8", {fatal: true, ignoreBOM: true}).decode(await file.arrayBuffer());
           if (current !== version) return;
           original = text;
           input.value = text;

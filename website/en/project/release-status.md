@@ -79,6 +79,14 @@ callback. [`ui.FilePicker` and `ui.Fields`](/en/tutorial/ch25-local-ui) help
 you redisplay submitted files and choices. Use `bytes.utf8_length` to check
 a text limit without encoding the whole string first.
 
+When you [use a list or map as a key](/en/tutorial/ch09-maps-sets), the map
+keeps its contents at insertion. You can write `table[null] = value` for a
+nullable key type. `sprig-csv` preserves a leading `U+FEFF` in the first
+field. `@std/json` escapes unpaired UTF-16 surrogates so they survive a UTF-8
+round trip.
+
+Click **Save rules** in [Rowcheck](/en/examples) to reuse your settings on another pair of CSVs or run an offline comparison with `--check`.
+
 ## Earlier releases
 
 [v0.10.0-beta.1](https://github.com/ColinHouse/Sprig/releases/tag/v0.10.0-beta.1) introduced `@std/maps`, changed HTTP status codes to `Int` and added a default request body limit. See the [release history](https://github.com/ColinHouse/Sprig/releases) for older versions.

@@ -130,6 +130,30 @@ of the first block. `equal` can follow public data fields, variant payloads,
 list indices and map keys. If a path loops back to the same mutable
 collection, the message stops there and reports the cycle.
 
+## Shrink a failing input in the compiler checkout
+
+```sh
+bin/sprig run tests/runtime/86_counterexamples.spr
+```
+
+The first check sends 132 JSON strings through UTF-8 and compares each
+decoded value with the original. The second deliberately tries a false
+rule. Watch the input shrink from 6 to 3. The value 1 fails for a different
+reason, so the check discards it.
+
+The test helper in `tests/runtime/finite.spr` takes a generator, a check
+that returns `null` or a stable failure name, a list of smaller candidates
+in the order you want to try them, a size measure and a function that writes
+a Sprig example. Keep the inputs immutable and the callbacks deterministic.
+Every proposal costs one attempt. The helper accepts only a smaller input
+with the same failure and checks both the original and the final input again.
+
+Use `replay(law, seed, sample, bound, budget)` with the reported numbers
+to repeat a case offline. Review the witness's `program` before saving it
+as a standalone `.spr` test. The smallest input found depends on the order
+and budget. Passing a finite set of inputs leaves other inputs untested.
+This helper lives in the repository tests only.
+
 ## Testing a program: keep `main.spr` thin
 
 A test imports the module it checks with a relative path, such as

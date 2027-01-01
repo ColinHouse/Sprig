@@ -1,0 +1,6 @@
+let path = ["tea"]
+let prices = {path: 12}
+path.append("milk")
+print(prices[["tea"]])
+print(prices.containsKey(path))
+print(prices.keys())

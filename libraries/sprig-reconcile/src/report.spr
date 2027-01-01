@@ -19,6 +19,14 @@ priv func checksum(value: String) -> String:
     return bytes.sha256_hex(bytes.from_utf8(value))
 
 priv func source_id(file: engine.Source) -> String throws Error:
+    # IDs use ordinary record quoting, even for a literal leading U+FEFF.
+    # Encode the column names as a data row so the CSV writer's file-start
+    # rule cannot change a saved ID. Headers are always single-line here.
+    if not file.columns.isEmpty() and file.columns[0].startsWith(String.fromCode(65279)):
+        let records = file.rows.toMutableList()
+        records.insert(0, file.columns)
+        let encoded = csv.encode(csv.Table(headers=file.columns, rows=records))
+        return checksum(encoded.substring(encoded.indexOf("\n") + 1))
     return checksum(csv.encode(csv.Table(headers=file.columns, rows=file.rows)))
 
 # Include the entire input, even columns hidden from the review, and the

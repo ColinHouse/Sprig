@@ -69,6 +69,19 @@ let tab = csv.Format(delimiter="\t", header=false)
 require(csv.parse("a\t\"b\tc\"\n", tab).rows == [["a", "b\tc"]], "tab delimiter")
 let emoji = csv.Format(delimiter="😀", header=false)
 require(csv.parse("a😀b\n", emoji).rows == [["a", "b"]], "code point delimiter")
+# A byte-order mark belongs outside the first field. The same code point
+# inside a header or data value has to survive an encode/parse round trip.
+let marker = String.fromCode(65279)
+let marked = csv.Table(headers=[marker + "id", "id"], rows=[["left", "right"]])
+let encoded = csv.encode(marked)
+require(encoded == "\"" + marker + "id\",id\r\nleft,right\r\n", "quote the leading marker in a header")
+require(csv.parse(marker + encoded).headers == marked.headers, "real BOM before a marked header")
+for dialect in [raw, tab, emoji, csv.Format(delimiter=marker, header=false)]:
+    for start in [marker, marker + marker, marker + "😀a", marker + "a,\"b", marker + "\r\n", marker + dialect.delimiter]:
+        let data = csv.Table(headers=[], rows=[[start, "tail"], [marker]])
+        let text = csv.encode(data, dialect)
+        require(not text.startsWith(marker), "a data value cannot become a file marker")
+        require(csv.parse(text, dialect).rows == data.rows, "keep a leading marker in headerless data")
 let emoji_table = csv.Table(headers=[], rows=[["a", "b😀c"]])
 require(csv.parse(csv.encode(emoji_table, emoji), emoji).rows == emoji_table.rows, "code point delimiter round trip")
 let empty = csv.Table(headers=[], rows=[])

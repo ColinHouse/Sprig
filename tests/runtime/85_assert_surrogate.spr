@@ -1,0 +1,18 @@
+import "@std/test.spr" as test
+
+# Both operands used to print as '?' after encoding the diagnostic.
+let half = String.fromCode(0xDE00)
+let actual = "😀?"
+let expected = "😀" + half
+try:
+    assert(actual == expected)
+catch problem: Error:
+    print(problem.message)
+try:
+    test.equal_text(actual, expected, "text")
+catch problem: Error:
+    print(problem.message)
+try:
+    test.equal([actual], [expected], "list")
+catch problem: Error:
+    print(problem.message)

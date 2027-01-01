@@ -266,13 +266,13 @@ func parse(source: String) -> Value throws Error:
 
 # The text as a JSON string literal in double quotes. " and \ are escaped, line
 # feed, carriage return and tab become \n, \r and \t, and other control
-# characters \u00xx; everything else, non-ASCII included, is kept as it is.
+# characters use hex escapes. Escape lone surrogate halves too, so UTF-8
+# transports preserve them. Keep complete code points, including emoji.
 func quote(value: String) -> String throws Error:
     let result = StringBuilder()
     result.append("\"")
-    var index: Int = 0
-    while index < value.length():
-        let ch = value.charAt(index)
+    for ch in value:
+        let point = ch.codeAt(0)
         if ch == "\"" or ch == "\\":
             result.append("\\")
             result.append(ch)
@@ -282,7 +282,7 @@ func quote(value: String) -> String throws Error:
             result.append("\\r")
         elif ch == "\t":
             result.append("\\t")
-        elif HostText.isControl(ch):
+        elif point < 32 or (point >= 0xD800 and point <= 0xDFFF):
             let escaped = HostText.controlEscape(ch)
             if escaped != null:
                 result.append(escaped)
@@ -290,7 +290,6 @@ func quote(value: String) -> String throws Error:
                 throw Error("host control escape returned null")
         else:
             result.append(ch)
-        index += 1
     result.append("\"")
     return result.toString()
 

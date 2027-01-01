@@ -1,4 +1,6 @@
 import "@reconcile/reconcile.spr" as rec
+import "@std/json.spr" as json
+import "@std/json_codec.spr" as codec
 import "@std/process.spr" as process
 import "./sample.spr" as sample
 
@@ -13,7 +15,27 @@ func orders(paths: List[String]) -> rec.Report throws Error:
         throw Error("Usage: sprig run -- orders.csv payouts.csv")
     return rec.compare(rec.read(paths[0]), rec.read(paths[1]), plan)
 
+# Run the exact settings downloaded with Save rules. Print only
+# aggregate counts, so a batch log need not contain any data rows.
+func check(args: List[String]) -> Int:
+    if args.size() != 4:
+        process.print_error("Usage: sprig run --offline -- --check rules.json left.csv right.csv")
+        return 2
+    try:
+        let rules = rec.read_plan(args[1])
+        let report = rec.compare(rec.read(args[2]), rec.read(args[3]), rules)
+        print(json.stringify(codec.object([
+            codec.member("keys", codec.int(report.items.size())),
+            codec.member("issues", codec.int(report.issues))
+        ])))
+        return if report.issues == 0: 0 else: 1
+    catch problem: Error:
+        process.print_error(problem.message)
+        return 2
+
 let args = process.arguments()
+if not args.isEmpty() and args[0] == "--check":
+    process.exit(check(args))
 let app = rec.app("Order reconciliation", orders(args), args.isEmpty())
 let port = app.start()
 print("PORT=" + port)

@@ -1357,7 +1357,9 @@ public final class JavaGenerator {
         w.line("var " + receiver + " = " + emitExpr(index.receiver) + ";");
         Type receiverBase = index.receiver.type.nonNull();
         Type keyType = receiverBase instanceof MapType map ? map.key : NativeType.INT;
-        w.line("var " + key + " = " + convertedExpression(index.index, keyType) + ";");
+        // A literal null is a valid nullable map key. Java var cannot infer its type.
+        String subscript = convertedExpression(index.index, keyType);
+        w.line(javaType(keyType) + " " + key + " = " + captureKey(subscript, keyType, assign.value) + ";");
         if (!assign.op.equals("=") && receiverBase instanceof MapType) {
             // Compound assignment reads an existing value; a missing key is a
             // Sprig Error, not a Java unboxing failure.
@@ -2167,6 +2169,20 @@ public final class JavaGenerator {
         return sb.append(')').toString();
     }
 
+    // set() and ofEntries() own their keys, including for Java callers.
+    // Also capture a collection before any later argument can change it.
+    // A final constant value cannot do that. Null here means more pairs follow.
+    private String captureKey(String value, Type type, Expr lastValue) {
+        if (lastValue instanceof Expr.IntLit || lastValue instanceof Expr.FloatLit
+                || lastValue instanceof Expr.BoolLit || lastValue instanceof Expr.StringLit
+                || lastValue instanceof Expr.NullLit) return value;
+        Type base = type.nonNull();
+        if (base instanceof ListType || base instanceof MapType || base instanceof TypeParameterType) {
+            return runtime + ".DataValues.copyKey(" + value + ")";
+        }
+        return value;
+    }
+
     private String emitMapLit(Expr.MapLit lit) {
         MapType mapType = lit.type instanceof MapType mt ? mt : null;
         String keyType = mapType == null ? "java.lang.Object" : boxedJavaType(mapType.key);
@@ -2178,8 +2194,10 @@ public final class JavaGenerator {
             if (i > 0) {
                 sb.append(", ");
             }
-            sb.append(convertedExpression(lit.keys.get(i), mapType.key)).append(", ")
-                    .append(convertedExpression(lit.values.get(i), mapType.value));
+            String key = convertedExpression(lit.keys.get(i), mapType.key);
+            Expr value = lit.values.get(i);
+            sb.append(captureKey(key, mapType.key, i + 1 == lit.keys.size() ? value : null)).append(", ")
+                    .append(convertedExpression(value, mapType.value));
         }
         return sb.append(')').toString();
     }
@@ -2672,7 +2690,10 @@ public final class JavaGenerator {
             if (Set.of("Map.get", "Map.containsKey", "MutableMap.set", "MutableMap.remove").contains(id)) {
                 a0 = convertedExpression(args.get(0), map.key);
             }
-            if (id.equals("MutableMap.set")) a1 = convertedExpression(args.get(1), map.value);
+            if (id.equals("MutableMap.set")) {
+                a0 = captureKey(a0, map.key, args.get(1));
+                a1 = convertedExpression(args.get(1), map.value);
+            }
         }
         String code = switch (id) {
             case "toString" -> runtime + ".SprigRuntime.str(" + recv + ")";

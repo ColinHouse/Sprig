@@ -29,7 +29,30 @@ public final class StringOpsProbe {
         }
     }
 
+    // Exercise every boundary in one pass, including the end of an exact
+    // block, unpaired halves beside pairs, and reverse access on the same text.
+    private static void checkOffsets() {
+        for (int n : new int[] {31, 32, 63, 64, 65, 127, 128, 129, 4096, 4097}) {
+            String block = "a".repeat(62) + "😀\ud83dx\ude00😀";
+            String text = block.repeat(n / 67 + 1);
+            Sample sample = Sample.of(text.substring(0, text.offsetByCodePoints(0, n)));
+            for (int i = n; i >= 0; i--) {
+                int end = Math.min(n, i + 65);
+                if (!StringOps.substring(sample.text, i, end).equals(
+                        sample.text.substring(sample.offsets[i], sample.offsets[end]))) {
+                    throw new AssertionError("slice at " + i + " of " + n);
+                }
+                if (i == n) continue;
+                if (StringOps.codePointAt(sample.text, i) != sample.codes[i]
+                        || !StringOps.elementAt(sample.text, i).equals(Character.toString(sample.codes[i]))) {
+                    throw new AssertionError("element at " + i + " of " + n);
+                }
+            }
+        }
+    }
+
     public static void main(String[] args) throws Exception {
+        checkOffsets();
         int threads = args.length > 0 ? Integer.parseInt(args[0]) : 16;
         int steps = args.length > 1 ? Integer.parseInt(args[1]) : 60_000;
         List<Sample> pool = pool();

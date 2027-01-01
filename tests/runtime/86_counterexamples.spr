@@ -1,0 +1,109 @@
+import "./finite.spr" as find
+import "@std/bytes.spr" as bytes
+import "@std/json.spr" as json
+import "@std/text.spr" as text
+
+# Cross every starting token with every length. With a single modulus for
+# both, some prefix/length combinations never occur, even after many runs.
+let alphabet = [65, 92, 0, 34, 233, 65279, 128512, 0xD83D, 0xDE00, 255, 63]
+
+func generate(seed: Int, sample: Int, limit: Int) -> List[Int]:
+    let start = seed + sample.divTrunc(limit + 1)
+    let length = limit - sample % (limit + 1)
+    return range(length).map(fn(i) => alphabet[(start + i) % alphabet.size()])
+
+func smaller(codes: List[Int]) -> List[List[Int]]:
+    let choices: MutableList[List[Int]] = []
+    for i in range(codes.size()):
+        let candidate = codes.toMutableList()
+        candidate.removeAt(i)
+        choices.append(candidate.toList())
+    return choices.toList()
+
+func round_trip(codes: List[Int]) -> String? throws Error:
+    let value = text.join(codes.map(fn(c) => String.fromCode(c)), "")
+    let sent = bytes.from_utf8(json.quote(value))
+    if json.parse(bytes.to_utf8(sent)) != json.Value.Text(value=value):
+        return "JSON value changed over UTF-8"
+    return null
+
+# Render the *actual* characters as source, including lone UTF-16 halves.
+func program(codes: List[Int]) -> String:
+    let parts = codes.map(fn(c) => "String.fromCode(" + c + ")")
+    let literal = if parts.isEmpty(): "\"\"" else: text.join(parts, " + ")
+    return text.join([
+        "import \"@std/json.spr\" as json",
+        "import \"@std/bytes.spr\" as bytes",
+        "let value = " + literal,
+        "let sent = bytes.from_utf8(json.quote(value))",
+        "assert(json.parse(bytes.to_utf8(sent)) == json.Value.Text(value=value))"
+    ], "\n")
+
+let law = find.Law[List[Int]](generate=generate, check=round_trip, smaller=smaller,
+    measure=fn(xs) => xs.size(), example=program)
+let bound = 11
+let witness = find.search(law, 19, alphabet.size() * (bound + 1), bound, 48)
+if witness != null:
+    throw Error(witness.report())
+print("132 JSON round trips passed")
+
+# A deliberately false property tests shrinking. There is also a smaller
+# input (1) with a different failure, and two non-decreasing candidates.
+func check(n: Int) -> String?:
+    if n == 1:
+        return "unrelated failure"
+    return if n >= 3: "too big" else: null
+
+func sample(seed: Int, index: Int, limit: Int) -> Int:
+    return if index == 0: 0 else: limit
+
+func reduce(n: Int) -> List[Int]:
+    return [1, n, n + 1, n - 1]
+
+func wrong(n: Int) -> String:
+    return "assert(" + n + " < 3)"
+
+let control = find.Law[Int](generate=sample, check=check, smaller=reduce, measure=fn(n) => n, example=wrong)
+assert(find.search(control, 4, 1, 6, 20) == null)
+let found = find.search(control, 4, 2, 6, 20)
+assert(found != null)
+if found != null:
+    assert(found.first == 6 and found.smallest == 3 and found.attempts == 16)
+    let again = find.replay(control, found.seed, found.sample, found.bound, found.budget)
+    assert(again != null and again.report() == found.report())
+    print(found.report())
+let limited = find.search(control, 4, 2, 6, 5)
+assert(limited != null and limited.smallest == 5 and limited.attempts == 5)
+let zero = find.search(control, 4, 2, 6, 0)
+assert(zero != null and zero.smallest == 6 and zero.attempts == 0)
+
+func expect_error(task: find.Law[Int], reason: String) -> Unit throws Error:
+    try:
+        find.search(task, 4, 2, 6, 20)
+    catch problem: Error:
+        assert(problem.message.contains(reason), problem.message)
+        return
+    throw Error("expected " + reason)
+
+func invalid_choices(n: Int) -> List[Int] throws Error:
+    throw Error("bad choices")
+
+func broken(seed: Int, index: Int, limit: Int) -> Int throws Error:
+    throw Error("bad seed")
+
+func error(n: Int) -> String throws Error:
+    throw Error("bad callback")
+
+var seen = 0
+func unstable(n: Int) -> String?:
+    seen += 1
+    return if seen == 1: "once" else: null
+
+expect_error(find.Law[Int](generate=sample, check=check, smaller=invalid_choices, measure=fn(n) => n, example=wrong), "shrinker")
+expect_error(find.Law[Int](generate=broken, check=check, smaller=reduce, measure=fn(n) => n, example=wrong), "generator")
+expect_error(find.Law[Int](generate=sample, check=fn(n) => error(n), smaller=reduce, measure=fn(n) => n, example=wrong), "property")
+expect_error(find.Law[Int](generate=sample, check=check, smaller=reduce, measure=fn(n) => n, example=error), "example")
+expect_error(find.Law[Int](generate=sample, check=check, smaller=reduce, measure=fn(n) => -1, example=wrong), "measure")
+expect_error(find.Law[Int](generate=sample, check=unstable, smaller=fn(n) => [n], measure=fn(n) => n, example=wrong), "reproduce")
+expect_error(find.Law[Int](generate=fn(s, i, n) => n + 1, check=check, smaller=reduce, measure=fn(n) => n, example=wrong), "exceeds")
+print("harness errors stay distinct")

@@ -52,6 +52,8 @@ def counter(project):
         other = page(base)[0]
         assert other != cookie
         assert fetch(base, Host="other.example")[0] == 403
+        icon_status, _, icon = fetch(base, "/favicon.ico")
+        assert icon_status == 204 and not icon
         assert fetch(base, "/docs")[0] == 404
         assert fetch(base, "/openapi.json")[0] == 404
         assert fetch(base, "/ui.css")[1].get_content_type() == "text/css"
