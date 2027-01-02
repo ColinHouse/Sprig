@@ -214,19 +214,31 @@ priv func index(source: Source, key: String, names: List[String], plan: Plan, gr
         else:
             group.b.append(entry)
 
+# Decide whether the key has a single pair to compare. Only that pair
+# can start as Matched and later become Changed.
+func group_status(a: Int, b: Int) -> Status:
+    requires a >= 0
+    requires b >= 0
+    requires a > 0 or b > 0
+    ensures (result == Status.Duplicate) == (a > 1 or b > 1)
+    ensures (result == Status.OnlyA) == (a == 1 and b == 0)
+    ensures (result == Status.OnlyB) == (a == 0 and b == 1)
+    ensures (result == Status.Matched) == (a == 1 and b == 1)
+    if a > 1 or b > 1:
+        return Status.Duplicate
+    elif a == 0:
+        return Status.OnlyB
+    elif b == 0:
+        return Status.OnlyA
+    return Status.Matched
+
 priv func classify(key: String, group: Group, plan: Plan) -> Item:
     ensures (result.status == Status.Duplicate) == (group.a.size() > 1 or group.b.size() > 1)
     let a = group.a.map(fn(entry) => entry.row)
     let b = group.b.map(fn(entry) => entry.row)
     let changed: MutableList[String] = []
-    var status = Status.Matched
-    if a.size() > 1 or b.size() > 1:
-        status = Status.Duplicate
-    elif a.isEmpty():
-        status = Status.OnlyB
-    elif b.isEmpty():
-        status = Status.OnlyA
-    else:
+    var status = group_status(a.size(), b.size())
+    if status == Status.Matched:
         for i in range(plan.fields.size()):
             if group.a[0].cells[i] != group.b[0].cells[i]:
                 status = Status.Changed

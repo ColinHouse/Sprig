@@ -100,6 +100,7 @@ new behavior gets a new code. See also `sprig explain <code>`.
 | SPR-TYPE-GENERIC-NULLABLE | Supply a non-nullable type argument for a Java class or method, or for a Sprig parameter used with `?`. |
 | SPR-CONTRACT-CLAUSE | An executable clause is misplaced, uses a conflicting result binding or calls code outside the allowed observations. |
 | SPR-RUNTIME-CONTRACT | An executable precondition or postcondition failed at the reported source location. |
+| SPR-PROOF | The model has a counterexample, no admissible inputs or an obligation the prover could not discharge. |
 | SPR-TEST-CONTRACT | A contract search could not cover its target, reproduce the failure or compare the supplied baseline. |
 | SPR-GENERIC-CONSTRAINT | A `requires` clause names an unknown capability, or a contract or class in place of one (a contract is a type, never a bound), or is misplaced, or a type argument is not `Comparable` where the callee requires it. |
 | SPR-PROJECT-MANIFEST | `sprig.toml` is missing, malformed, or lacks a required field. |

@@ -118,6 +118,14 @@ public final class Explanations {
                 out.put("safeFixes", List.of("Write Box[Int], identity[String](...) or Entry[String, Int](...) with every parameter in declaration order, or leave the arguments of a call out entirely when its arguments determine them."));
                 out.put("relatedCodes", List.of(Codes.GENERIC_ARGS_REQUIRED));
             }
+            case Codes.PROOF -> {
+                out.put("whyMatters", "A model proof requires a reachable input and every obligation checked.");
+                out.put("commonCauses", List.of("A reachable rule violation or Int overflow.",
+                        "An empty domain, an unsupported operation or an exhausted proof budget."));
+                out.put("safeFixes", List.of("Save the witness with --save and replay it with sprig test.",
+                        "Check the entry conditions and isolate the pure calculation."));
+                out.put("relatedCodes", List.of(Codes.CONTRACT_CLAUSE, Codes.RUNTIME_CONTRACT, Codes.TEST_CONTRACT));
+            }
             case Codes.CONTRACT_CLAUSE, Codes.RUNTIME_CONTRACT, Codes.TEST_CONTRACT -> {
                 out.put("whyMatters", "A caller supplies valid inputs. The function owes its caller every ensures clause on a normal return.");
                 out.put("commonCauses", List.of("A clause follows a statement, calls a helper, or shadows result.",
@@ -859,6 +867,7 @@ public final class Explanations {
     }
 
     private static String topic(String code) {
+        if (code.equals(Codes.PROOF)) return "prove";
         if (code.equals(Codes.CONTRACT_CLAUSE) || code.equals(Codes.TEST_CONTRACT) || code.equals(Codes.RUNTIME_CONTRACT)) return "testing";
         if (code.contains("GENERIC")) return "generics";
         if (code.contains("NULL")) return "nullability";

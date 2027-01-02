@@ -21,6 +21,7 @@ final class RepairHints {
             Map.entry(Codes.GENERIC_ARGS_REQUIRED, new Hint("generics", "write-explicit-type-arguments")),
             Map.entry(Codes.CONTRACT_CLAUSE, new Hint("testing", "move-or-simplify-the-clause")),
             Map.entry(Codes.RUNTIME_CONTRACT, new Hint("testing", "check-the-call-or-return-value")),
+            Map.entry(Codes.PROOF, new Hint("prove", "review-the-model-or-replay-the-input")),
             Map.entry(Codes.TEST_CONTRACT, new Hint("testing", "inspect-the-domain-or-baseline")),
             Map.entry(Codes.GENERIC_CONSTRAINT, new Hint("generics", "remove-unsupported-capability")),
             Map.entry(Codes.FLOW_THROWS, new Hint("errors", "declare-throws-or-catch")),

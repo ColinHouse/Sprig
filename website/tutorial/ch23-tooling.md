@@ -60,7 +60,7 @@ Bad:
 
 ## 23.3 忘了语法就 help
 
-**为什么。** 语言手册就在编译器里，而且是和编译器一起测试的。`sprig help` 不带参数列出所有命令和主题（`language`、`types`、`strings`、`functions`、`classes`、`variants`、`match`、`nullability`、`errors`、`collections`、`numerics`、`modules`、`jvm`、`conform`、`generics`、`concurrency`、`projects`、`dependencies`、`agents`、`api`、`upgrade`、`fmt`、`testing`、`build`、`wrap`、`lsp`）。
+**为什么。** 用 `sprig help` 查看这台机器上的编译器支持哪些命令和主题。比如在主分支上，你可以用 `sprig help prove` 查看哪些函数能做静态证明。
 
 随便挑一个主题：
 
@@ -154,7 +154,7 @@ declarations:
 $ sprig capabilities
 Sprig compiler 0.11.0-beta.1 / language 0.8-dev
 JDK minimum: 21
-Commands: help, version, check, build, run, test, codes, explain, capabilities, api, wrap, codec, from-json, doctor, init, resolve, add, remove, search, publish, project, deps, upgrade, fmt, lsp
+Commands: help, version, check, build, run, test, prove, codes, explain, capabilities, api, wrap, codec, from-json, doctor, init, resolve, add, remove, search, publish, project, deps, upgrade, fmt, lsp
 Types: Int, Int32, BigInt, Float, Float32, Decimal, Bool, String, Bytes, Unit
 ```
 

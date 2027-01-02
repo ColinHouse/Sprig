@@ -63,6 +63,7 @@ public final class Codes {
     public static final String GENERIC_NULLABLE = "SPR-TYPE-GENERIC-NULLABLE";
     public static final String CONTRACT_CLAUSE = "SPR-CONTRACT-CLAUSE";
     public static final String RUNTIME_CONTRACT = "SPR-RUNTIME-CONTRACT";
+    public static final String PROOF = "SPR-PROOF";
     public static final String TEST_CONTRACT = "SPR-TEST-CONTRACT";
     public static final String GENERIC_CONSTRAINT = "SPR-GENERIC-CONSTRAINT";
 

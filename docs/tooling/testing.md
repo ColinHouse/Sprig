@@ -384,3 +384,126 @@ regression harness remains useful for compiler implementation tests; this
 command is the product-facing package and application test runner.
 
 See the runnable five-case project in `examples/test_runner/`.
+
+## Prove a small function
+
+```sh
+sprig prove src/prices.spr --filter discount --offline
+sprig prove src/prices.spr --against HEAD --json
+```
+
+Start with [the coupon function](../language/executable-contracts.md).
+With nonnegative inputs, either the coupon exceeds the price and the function
+returns zero, or you subtract an amount between zero and the price. The
+subtraction fits in an `Int` and the result stays within both bounds.
+`sprig prove` checks those facts for every input in the model. It does no
+sampling and runs no Sprig code.
+
+Try a change that only affects coupons between 100 and 200 dollars, in cents.
+Temporarily replace the last line with these three lines.
+
+```sprig
+    if amount < 10000 or amount > 20000:
+        return price
+    return price - amount
+```
+
+```sh
+sprig prove src/prices.spr --save tests/voucher.spr
+sprig test tests/voucher.spr --offline
+```
+
+For example, `discount(0, 10000)` returns −10000. The proof command exits
+with a counterexample. The exported test reproduces the failure on the JVM.
+Clamp the discounted price to zero when the coupon is larger and run the
+test again. Keep concrete examples too. An implementation that returns
+zero for every order still meets both written guarantees.
+
+### Choose what to check
+
+- Give one file, or omit it to use a project's entry. In a project run
+  `sprig resolve` first. `--offline` uses the local dependency cache.
+  The command considers public top-level functions with executable rules.
+  `--filter` selects one exact function name. An empty selection fails.
+- `--against main` reads the same path at the local Git ref `main`.
+  Use `HEAD`, another local ref such as `origin/main`, or a previous
+  `.spr` file. No checkout is necessary. Only old clauses are applied, in
+  the current type environment. Changing a parameter name, type, local enum
+  cases or the shape of a parameter class can prevent comparison.
+- When the rules change, the current implementation must satisfy the current
+  rules and still accept every old caller and meet the old guarantees.
+  Even deleting all rules leaves the old check in place. Removing a function
+  or making it private fails comparison. Review what the rules say separately.
+- `--save` needs a single function and a fresh `.spr` file directly under the
+  project's `tests/`. It type-checks the first counterexample as an ordinary
+  regression before creating the file. Only `sprig test` runs it. Use a trusted
+  project because that step also runs module initialization.
+
+### Read a proof report
+
+With `--json`, inspect `proofs` in declaration order. Each record includes
+the function, rules, status, reason, one-based location, arithmetic check
+count and number of successful return paths. A separate baseline row names
+the baseline and the current entry conditions. With `--against`, inspect
+`contractChanges` for added or removed rules. A counterexample includes
+synthetic `inputs` as Sprig expressions and, after a successful export, `saved`.
+It need not be the smallest input. The report may quote literals from your
+source. Keep secrets out of contracts.
+
+| Status | What you know |
+|---|---|
+| `proved` | The model has a legal input. For every legal input, checked operations are safe and every normal return satisfies the guarantees. |
+| `counterexample` | A concrete input reaches an overflow, a false guarantee or a newly rejected old call. |
+| `vacuous` | No input satisfies the entry conditions. Check whether they contradict each other. |
+| `unsupported` | The declaration uses an operation or type outside the subset below. |
+| `unknown` | The solver reached a work limit, could not check its evidence or could not reconstruct an integer solution. |
+| `timeout` | The analysis exceeded its time budget. |
+
+Only a nonempty set of `proved` results exits 0. An unmet proof obligation
+or source error exits 1. Invalid arguments, missing targets and preparation
+errors exit 2. Proof failures use `SPR-PROOF`. `--timeout-ms` sets a budget
+from 1 to 10000 ms per function and ruleset, default 10000. It covers the
+single-threaded analysis after type checking. There is no proof cache.
+
+### What the prototype models
+
+- Use non-generic, non-throwing functions without default arguments.
+  Parameters and results can be `Int`, `Bool` or a public enum in this file.
+  A parameter may also be a local public class with a public constructor,
+  no type parameters or Java superclass and only immutable scalar fields.
+  Access those fields directly on the parameter.
+- Use immutable `let` bindings, returns, `pass`, `if` statements and expressions,
+  `elif`, comparisons, `not`, short-circuit `and` and `or`, unary signs,
+  addition, subtraction and multiplication by an integer literal. Even an
+  unreachable branch must stay in this subset. Calls, mutable state,
+  loops, indexing, nullable values, floats and explicit throws are outside it.
+- The checker splits branches in evaluation order. It checks signed 64-bit
+  overflow at each operation, including inside a rule. Later entry conditions
+  are evaluated only after earlier ones hold. Every live path has an integer
+  witness. Only a checked contradiction can discard a path. Limits include
+  16 input columns, 128 inequalities per query and 4096 queries per function.
+
+### Audit the arithmetic
+
+```sh
+sprig prove src/prices.spr --json --certificate > proof.json
+python3 scripts/check-proof.py < proof.json
+```
+
+The optional Python script runs independently of the compiler. The command
+itself needs no external solver. The JSON identifies the tool version,
+model, assumptions and input columns. Each step records rows of decimal
+integers. The last entry is a constant. Each row means `a·x + c <= 0`.
+For a witness, substitute every integer and check every row. For an
+infeasible path, round each bound `-c` down to a multiple of the greatest
+common divisor of its variable coefficients, leaving constant rows alone.
+A nonnegative weighted sum of the resulting rows must reduce to a positive
+constant less than or equal to zero. The checker rejects a missing or
+altered witness or multiplier vector that fails these checks.
+
+This evidence covers arithmetic in the supplied trace. You still trust the
+typed front end, translation into inequalities and coverage of all branches.
+The model assumes module initialization succeeded and callers supply
+well-typed values. The script cannot authenticate a report or establish
+that it matches your source. Neither check proves the Java generator, JVM,
+external code or that the written rule captures your intent.

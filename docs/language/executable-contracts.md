@@ -83,3 +83,7 @@ The `requires` list for generic capabilities stays separate.
 You can [look for counterexamples](../tooling/testing.md#test-a-contract)
 without writing a call for each input. A passing search covers the calls
 it made. It does not establish the rule for all inputs.
+
+For [small pure functions](../tooling/testing.md#prove-a-small-function),
+`sprig prove` checks the written guarantees and overflow for every input in
+a restricted model. Runtime checks stay enabled in every build.

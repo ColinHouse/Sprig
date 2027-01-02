@@ -117,6 +117,13 @@ with tempfile.TemporaryDirectory(prefix="sprig SDK smoke with spaces ") as temp:
     hello = "website/snippets/tutorial/hello.spr"
     assert json.loads(command("check", hello, "--json"))["diagnostics"] == []
     assert json.loads(command("run", hello, "--json"))["programOutput"].replace("\r\n", "\n") == "Hello, Ada!\n"
+    if capabilities["features"].get("contractProofs"):
+        report = command("prove", "website/snippets/book/ch19_testing/src/prices.spr",
+                         "--offline", "--json", "--certificate")
+        assert json.loads(report)["proofs"][0]["status"] == "proved"
+        checker = sdk / "scripts" / "check-proof.py"
+        assert checker.is_file(), checker
+        subprocess.run([sys.executable, str(checker)], text=True, input=report, check=True)
     prices = "website/snippets/book/ch19_testing/tests/price_test.spr"
     assert json.loads(command("run", prices, "--json"))["programOutput"].splitlines() == ["7", "0"]
     # A build's classes directory holds the runtime classes; with the JDK that

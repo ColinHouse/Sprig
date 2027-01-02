@@ -55,6 +55,7 @@ import sprig.runtime.SprigRuntime;
  * <pre>
  *   sprig check file.spr [--json] [--syntax-only]
  *   sprig run file.spr [--json] [--keep] [--no-cache] [-- args...]
+ *   sprig prove [FILE] [--filter NAME] [--against REF|FILE.spr] [--save tests/FILE.spr] [--timeout-ms N] [--offline] [--json [--certificate]]
  *   sprig test --contracts FILE [--filter NAME] [--seed N] [--samples N | --replay INDEX] [--against HEAD|FILE] [--save tests/FILE.spr]
  *   sprig test [PATH] [--filter TEXT] [--jobs N] [--classpath PATH] [--json] [--offline]
  *   sprig build file.spr [-d outDir]
@@ -106,6 +107,7 @@ public final class Main {
             case "check" -> check(args);
             case "run" -> run(args);
             case "test" -> TestCommand.run(args);
+            case "prove" -> ProveCommand.run(args);
             case "build" -> build(args);
             case "init" -> init(args);
             case "resolve" -> resolve(args);
@@ -135,6 +137,7 @@ public final class Main {
         out.println();
         out.println("  check [file.spr] [--bin NAME] [--json] [--syntax-only]   parse and type-check (every bin when a project has no entry)");
         out.println("  run   [file.spr] [--bin NAME] [--json] [--keep] [--no-cache] [--stacktrace] [-- a b] compile and execute on the JVM");
+        out.println("  prove [FILE] [--filter NAME] [--against REF|FILE.spr] [--save tests/FILE.spr] [--timeout-ms N] [--offline] [--json [--certificate]]");
         out.println("  test --contracts FILE [--filter NAME] [--seed N] [--samples N | --replay INDEX] [--against HEAD|FILE] [--save tests/FILE.spr]");
         out.println("  test [PATH] [--filter TEXT] [--jobs N] [--classpath PATH] [--json] [--offline] run project tests and compile-fail fixtures");
         out.println("  build [file.spr] [--bin NAME] [-d dir] [--emit-java-only] [--json] emit Java sources + .class files");

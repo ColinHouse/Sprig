@@ -227,6 +227,32 @@ sprig test --contracts src/prices.spr --seed 7 --replay 2 --save tests/coupon.sp
 
 只对可信、可以重复调用的代码自动取样。模块的顶层语句也会运行。一次搜索只覆盖它实际试过的输入。正常运行和打包后都会检查契约，违约会终止调用。只有测试报告会附上有限的参数和返回值预览。
 
+## 19.6 检查所有可能的价格
+
+```sh
+sprig prove src/prices.spr --filter discount
+```
+
+这一节用主分支上的编译器。先看 `sprig capabilities --json` 里的 `features.contractProofs` 是否为 `true`。
+
+把第 19.5 节的函数改回最初的写法，运行上面的命令。为什么会看到 `proved`？券比原价大时，实付为零。否则券面额介于零和原价之间，相减不会超出 64 位有符号整数的范围，实付也落在约定的区间里。这两种情况覆盖了符合两条 `requires` 的所有输入。
+
+现在只让 100 到 200 元的券生效，金额单位用分。把 `src/prices.spr` 换成下面的版本。
+
+<<< @/snippets/book/ch19_testing/src/voucher.spr
+
+```sh
+sprig test --contracts src/prices.spr --seed 7 --samples 128
+sprig prove src/prices.spr --save tests/voucher.spr
+sprig test tests/voucher.spr
+```
+
+当前版本用种子 7 抽样时会漏掉这个错误。第二条命令会报 `counterexample`。比如原价 0 分，券面额 10000 分，实付竟然是 −10000 分。第三条命令会在 JVM 上复现这次违约。保留券面额范围检查，把最后一行改回第 19.5 节的写法，再跑一次测试。
+
+如果已经用 Git 提交过原来的规则，试试 `sprig prove src/prices.spr --against HEAD --json`。把 `price >= 0` 改成 `price > 0` 再运行一次。旧版允许原价为零，基线检查会找出刚被你挡在门外的调用。删掉一条保证时，它也会用旧保证检查当前实现。
+
+`proved` 只覆盖模型里写明的规则。别忘了，每笔订单都免费也能通过这两条检查，所以还要保留 `discount(10, 3) == 7` 这样的例子。看到 `vacuous` 时，检查前提是否互相矛盾。遇到暂不支持的操作、无法判断或超时，命令也会失败。把读文件等操作放在计算函数外面，用 `sprig help prove` 查看支持的范围。
+
 ## 本章小结
 
 - 测试是普通程序：`check`/`check_error` 注册检查，`equal_int`、`equal_bool`、`equal_text`、`equal` 做比较，`finish()` 打总数并决定退出码。

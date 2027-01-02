@@ -106,6 +106,10 @@
     "tests/acceptance/scripts/json_matrix.py",
     "tests/semantics/missing_case.spr"
   ],
+  "feature.contractProofs": [
+    "tests/proof/check_proof.py",
+    "tests/reconcile/check_reconcile.py"
+  ],
   "feature.testRunner": [
     "tests/test_runner/check_test_runner.py"
   ],
