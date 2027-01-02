@@ -645,6 +645,7 @@ public final class TypeRefResolver {
             } else if (stmt instanceof Stmt.Assign a) {
                 collectExpr(a.target, refs); collectExpr(a.value, refs);
             } else if (stmt instanceof Stmt.ExprStmt e) collectExpr(e.expr, refs);
+            else if (stmt instanceof Stmt.Contract clause) collectExpr(clause.condition, refs);
             else if (stmt instanceof Stmt.Return r) collectExpr(r.value, refs);
             else if (stmt instanceof Stmt.Throw t) collectExpr(t.value, refs);
             else if (stmt instanceof Stmt.IfStmt i) {

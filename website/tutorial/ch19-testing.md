@@ -195,6 +195,38 @@ PASS tempdir.spr
 
 如果哪天有人放松了编译器，这行检查会变成 `FAIL`——这就是这类测试的价值。
 
+## 19.5 让测试找反例
+
+> 这一节用的是主分支上的编译器。已发布的 v0.11.0-beta.1 还不支持这些写法。
+
+一张 15 元的券用在 10 元的订单上，顾客应该付 0 元。把这段函数放在 `src/prices.spr`。
+
+<<< @/snippets/book/ch19_testing/src/prices.spr
+
+`requires` 约束调用方，价格和券面额都不能是负数。`ensures` 约束函数，返回值 `result` 必须落在 0 和原价之间。函数正常返回时才检查后两条，检查前会先执行完 `finally`。
+
+这两条保证里还缺了什么？如果只写 `return 0`，每笔订单都免费，检查照样通过。所以还要在 `tests/price_test.spr` 里写下你知道的正确答案。
+
+<<< @/snippets/book/ch19_testing/tests/price_test.spr
+
+```text
+7
+0
+```
+
+`each_pair` 把每个价格和每个券面额配一次。现在试试另一种错误，临时把函数最后一行改成 `return price - amount`。在已经运行过 `sprig resolve` 的项目里执行下面的命令。
+
+```sh
+sprig test --contracts src/prices.spr --seed 7 --samples 128
+sprig test --contracts src/prices.spr --seed 7 --replay 2 --save tests/coupon.spr
+```
+
+第一条命令替你试输入。编号从 0 开始，第 2 号样本是 `discount(0, 1)`，结果是 −1。第二条命令单独重放它，尝试缩小反例，并把它写成普通测试。修好函数，再跑 `sprig test`。即使后来有人删掉了那条 `ensures`，保存下来的测试仍会检查它。`--save` 只写新文件。
+
+改代码时，试试 `sprig test --contracts src/prices.spr --against HEAD --json`。它读取本地 Git 里的旧规则，在当前实现上检查。看看 `contractChanges`，确认删掉或放宽的条件符合你的本意。
+
+只对可信、可以重复调用的代码自动取样。模块的顶层语句也会运行。一次搜索只覆盖它实际试过的输入。正常运行和打包后都会检查契约，违约会终止调用。只有测试报告会附上有限的参数和返回值预览。
+
 ## 本章小结
 
 - 测试是普通程序：`check`/`check_error` 注册检查，`equal_int`、`equal_bool`、`equal_text`、`equal` 做比较，`finish()` 打总数并决定退出码。

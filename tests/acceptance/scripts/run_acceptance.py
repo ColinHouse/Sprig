@@ -32,6 +32,8 @@ def run(name, source, exit_code, stdout=None):
     RUNS.append((name, source, exit_code, stdout))
 
 
+run("contract-window", "contract_window.spr", 0, "Ada\n0\n")
+
 # A typed row consumer gives fresh rows their element type, even for [].
 run("context-rows", "context_rows.spr", 0, "[]\n[tea]\n[milk]\n[0, (empty)]\n[1, tea]\n[2, milk]\n")
 

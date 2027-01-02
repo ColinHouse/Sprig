@@ -1,0 +1,6 @@
+func yes() -> Bool:
+    print(1)
+    return true
+func f() -> Unit:
+    ensures yes()
+    pass

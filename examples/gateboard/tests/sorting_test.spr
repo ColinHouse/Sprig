@@ -1,8 +1,20 @@
+import "@std/property.spr" as property
 import "@std/test.spr" as test
 import "@ui/ui.spr" as ui
 import "../src/logs.spr" as logs
 import "../src/model.spr" as board
 import "../src/view.spr" as page
+
+func reverse_filters() -> Unit throws Error:
+    let row = logs.parse("== SQLite == ok (1.0s)\n", "single.log")
+
+    func check_pair(tab: board.Filter, query: String) -> Unit:
+        let before = board.Model(run=row, tab=tab, query=query, compare_error="old")
+        let after = board.update(before, board.Message.Reverse)
+        assert(after == before.with(compare_error="", descending=false))
+        assert(board.update(after, board.Message.Reverse) == before.with(compare_error=""))
+
+    property.each_pair([board.Filter.All, board.Filter.Failed, board.Filter.Slower], ["", "sqlite", "🌱"], check_pair)
 
 func keeps_query() -> Unit throws Error:
     let row = logs.parse("== SQLite == ok (1.0s)\n", "single.log")
@@ -39,5 +51,6 @@ func size_limit() -> Unit throws Error:
     throw Error("accepted a log one byte over the limit")
 
 test.check("exact UTF-8 limit after line ending conversion", size_limit)
+test.check("reverse keeps every filter and query", reverse_filters)
 test.check("sorting twice keeps filters and dismisses errors", keeps_query)
 test.finish()

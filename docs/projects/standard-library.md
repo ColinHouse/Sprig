@@ -42,6 +42,7 @@ directory, with or without a project.
 | `time` | `epoch_millis() -> Int`, `utc_now() -> String`, `format_utc(Int) -> String`, `parse_utc(String) -> Int`; `sleep(Int)`, `monotonic_nanos() -> Int` |
 | `json_codec` | typed field access over `json`: `root`, `root_array`, `required_*`, `optional_*`, `field`, `reject_unknown_fields`; element readers `as_object`, `as_array`, `as_string`, `as_bool`, `as_int`, `as_decimal`, `as_number_text`, `as_float`, `as_value`, `read_nullable`, `read_list`, `read_map`; builders `single`, `write_nullable`, `write_map`, `object`, `member`, `array`, `string_array`, `text`, `int`, `bool`, `number` |
 | `json` | `parse(String) -> Value`, `stringify(Value) -> String`, `quote(String)`, `find_member(Value, String) -> Lookup` |
+| `property` | [Test custom inputs](../tooling/testing.md#supply-your-own-inputs) with `each_pair`, `deletions`, `Law[T]`, `Witness[T]`, `search` and `replay` |
 | `test` | `check(name, body)`, `check_error[T](name, body)`, `finish()`; `equal_int`, `equal_bool`, `equal_text`, `equal[T]`; `temp_dir() -> String throws Error`; `run_process` is `process.run` under its earlier name |
 
 `test` is intended for ordinary programs run through `sprig test`. Its

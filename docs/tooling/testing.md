@@ -1,7 +1,7 @@
 # Testing Sprig projects
 
 `sprig test` runs ordinary Sprig programs. It adds no test keyword, annotation,
-function discovery or reflection rule. A test succeeds when it checks, compiles
+automatic function discovery or reflection rule. A test succeeds when it checks, compiles
 with `javac`, and exits with status 0 in a child JVM. Use the existing `assert`
 function or throw `Error` to fail a test.
 
@@ -130,29 +130,135 @@ of the first block. `equal` can follow public data fields, variant payloads,
 list indices and map keys. If a path loops back to the same mutable
 collection, the message stops there and reports the cycle.
 
-## Shrink a failing input in the compiler checkout
+## Test a contract
+
+```sh
+sprig test --contracts src/prices.spr --filter discount --seed 7 --samples 128 --offline
+sprig test --contracts src/prices.spr --filter discount --seed 7 --replay 2 --save tests/coupon.spr
+sprig test --offline
+```
+
+Try this in a resolved project. Put the
+[discount function](../language/executable-contracts.md) in `src/prices.spr`.
+Temporarily replace the last line with `return price - amount`. For the
+current generator, sample 2 calls `discount(0, 1)` and gets −1. The second
+command replays that sample, reduces it and writes an ordinary regression.
+Restore the fix and run the suite. Keep `tests/coupon.spr`. It asserts the
+written guarantees even if you remove them from the function later.
+
+Choose a trusted module without startup work. The runner executes its
+top-level statements and may call the function hundreds of times, including
+during reduction. Use deterministic functions on fresh immutable inputs.
+A search can repeat writes or requests if your code does I/O. Running
+`sprig test` by itself never starts an input search.
+
+- Give `--contracts` one project file. It looks for public, non-generic,
+  non-throwing top-level functions with executable clauses. Here `--filter`
+  matches an exact function name. For methods, throwing functions and
+  other input types use ordinary tests or `@std/property.spr`.
+- Automatic inputs cover `Int`, `Int32`, `Bool`, `String`, public enums
+  declared in that file, nullable types and up to two layers of read-only
+  `List`. For booleans, enums and a fixed set of example strings, including
+  nullable forms, the runner visits combinations without repeating them,
+  up to the sample limit. It calls a zero-argument function once. With
+  integers or lists it starts with edge values, then mixes the parameters.
+  Each sample has an independent stream. The same SDK, source, seed and
+  zero-based index replay the same generated input regardless of `--jobs`.
+- The default seed is 0. Set `--samples` from 1 to 100000 per function
+  (default 128), or pass `--replay` from 0 to 99999. Inputs outside the
+  selected function's entry conditions count as rejected. A call to
+  another function that breaks its entry condition is a real failure.
+  If no input qualifies, the search fails with `SPR-TEST-CONTRACT`.
+- After a failure, the runner tries up to 128 reductions. It accepts only
+  smaller inputs that fail at the same rule or error site. It checks both
+  the first and final failing calls again. If either fails to reproduce
+  it reports a search error and skips the export. The best input found
+  depends on the order and budget.
+- `--save` takes a fresh `.spr` path directly under `tests/`. Select one
+  function. The runner type-checks the generated test before writing it.
+  An expression that depends on private names may need a hand-written
+  test. Look for `exportError` in that case. Existing files stay untouched.
+
+### Check changes to a rule
+
+```sh
+sprig test --contracts src/prices.spr --against HEAD --json --offline
+sprig test --contracts src/prices.spr --against before.spr --json --offline
+```
+
+The first command reads the local Git blob for this file. The second takes
+a saved copy. Both check the **current implementation**. Only the old
+clauses come from the baseline. Its imports, initializers and function
+bodies never run. Names in those clauses resolve against the current
+module. Check the reported changes and the current dependencies together.
+
+If the rules differ, you get separate runs for the current and old rules.
+Deleting every rule still leaves the baseline check. Removing the function,
+making it private or changing a parameter name or type prevents a direct
+comparison and fails the command. When saving from two runs, the current
+run gets first choice, independently of worker order.
+
+With `--json` the top-level `contractChanges` lists the written rules
+before and after each change and which were added or removed. A wording
+change may appear even when the meaning is the same. Review that list
+even when both runs pass.
+
+### Read the report
+
+The test row carries a `contract` object. On failure you also get it at
+`diagnostics[].data.contract` for that row. A search reports `target`,
+`seed`, `checked` and `rejected`. A reproducible failure includes `sample`,
+`initial`, `smallest`, `attempts`, `budget` and, when export succeeds,
+`regression`. A failed clause names the actual `function`, `clause`,
+`expression` and `location`. The function may be a callee of the target.
+
+Tests show at most 16 parameter previews and one return preview. Strings
+stop at 80 code points. Lists show a size and other objects stay opaque.
+Generated calls and regression source use the synthetic input values.
+Treat test reports as potentially sensitive. Your own print statements
+and ordinary error messages are still yours to control. A normal run or
+bundle never adds argument or result previews to a contract violation.
+
+## Supply your own inputs
+
+```sprig
+import "@std/property.spr" as property
+
+func check_pair(a: Int, b: Int) -> Unit:
+    assert(a + b == b + a)
+
+property.each_pair([0, 1, 2], [0, 1, 2], check_pair)
+```
+
+`each_pair` visits the pairs in row order and rejects an empty side.
+In `libraries/sprig-reconcile/tests/compare_test.spr` the two lists are
+record counts. Testing two copies on one side and none on the other
+guards against reporting a duplicate order as a missing one.
+
+For custom generators and shrinkers, run the complete example in the
+compiler checkout.
 
 ```sh
 bin/sprig run tests/runtime/86_counterexamples.spr
 ```
 
-The first check sends 132 JSON strings through UTF-8 and compares each
-decoded value with the original. The second deliberately tries a false
-rule. Watch the input shrink from 6 to 3. The value 1 fails for a different
-reason, so the check discards it.
+The first check sends 132 JSON strings through UTF-8. The second deliberately
+tries a false rule. Watch the input shrink from 6 to 3. The value 1 fails
+for a different reason, so the check discards it.
 
-The test helper in `tests/runtime/finite.spr` takes a generator, a check
-that returns `null` or a stable failure name, a list of smaller candidates
-in the order you want to try them, a size measure and a function that writes
-a Sprig example. Keep the inputs immutable and the callbacks deterministic.
-Every proposal costs one attempt. The helper accepts only a smaller input
-with the same failure and checks both the original and the final input again.
+Construct a `property.Law[T]` with a generator, a check that returns
+`null` or a stable failure name, smaller candidates in the order you want
+to try them, a size measure and a function that writes a Sprig example.
+`property.deletions(xs)` makes the one-element deletions of a short list.
+Keep the inputs immutable and the callbacks deterministic. Every proposal
+costs one attempt.
 
-Use `replay(law, seed, sample, bound, budget)` with the reported numbers
-to repeat a case offline. Review the witness's `program` before saving it
-as a standalone `.spr` test. The smallest input found depends on the order
-and budget. Passing a finite set of inputs leaves other inputs untested.
-This helper lives in the repository tests only.
+Use `property.search(law, seed, samples, bound, budget)` with a positive
+sample count and nonnegative size and reduction limits. It returns a
+`Witness[T]?`. Repeat a failure offline with
+`property.replay(law, seed, sample, bound, budget)`. Review the witness's
+`program` before saving it. You control what `report()` prints for a
+custom law, so use synthetic data.
 
 ## Testing a program: keep `main.spr` thin
 

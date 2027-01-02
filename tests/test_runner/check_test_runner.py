@@ -61,9 +61,16 @@ class TestRunnerContract(unittest.TestCase):
                          "tests/compile_fail/**/*.expect.toml")
         self.assertTrue(capabilities["testRunner"]["separateJvmPerRuntimeTest"])
         self.assertTrue(capabilities["testRunner"]["externalClasspath"])
+        contracts = capabilities["testRunner"]["contracts"]
+        self.assertTrue(contracts["alwaysChecked"])
+        self.assertEqual(contracts["defaultSamples"], 128)
+        self.assertEqual(contracts["shrinkBudget"], 128)
+        self.assertEqual(contracts["values"], "test-only")
         topic = payload(invoke("help", "testing", "--json", cwd=ROOT))
         self.assertEqual(topic["topic"], "testing")
         self.assertTrue(any("sprig test" in item for item in topic["syntax"]))
+        self.assertTrue(any("--contracts" in item for item in topic["syntax"]))
+        self.assertIn("--against", " ".join(topic["rules"]))
 
     def test_parallel_generic_adapters(self):
         # Independent compilers encounter the same generic Java methods on first use.
@@ -365,6 +372,337 @@ assert(rejected)
         self.assertEqual([row["name"] for row in data["tests"]],
                          ["compile_fail/nullable.spr", "process.spr", "string_positions.spr",
                           "table_squares.spr", "temp_file.spr"])
+
+
+class ContractSearch(unittest.TestCase):
+    discount = """func discount(price: Int, amount: Int) -> Int:
+    requires price >= 0
+    requires amount >= 0
+    ensures result >= 0
+    ensures result <= price
+    return price - amount
+"""
+
+    def test_run_hides_inputs_and_test_reports_them(self):
+        call = "print(discount(314159, 823456))\n"
+        with project({"src/price.spr": self.discount,
+                      "tests/manual.spr": self.discount + call}) as root:
+            for args, clause, line in [(call, "ensures", 3), ("print(discount(-314159, 823456))\n", "requires", 1)]:
+                write(root, "tests/manual.spr", self.discount + args)
+                run = invoke("run", "tests/manual.spr", "--json", cwd=root)
+                self.assertEqual(run.returncode, 1, (run.stdout, run.stderr))
+                self.assertNotIn("314159", run.stdout + run.stderr)
+                self.assertNotIn("823456", run.stdout + run.stderr)
+                diagnostic = payload(run)["diagnostics"][0]
+                self.assertEqual(diagnostic["code"], "SPR-RUNTIME-CONTRACT")
+                self.assertEqual(diagnostic["range"]["start"]["line"], line)
+                report = invoke("test", "--offline", "--json", cwd=root)
+                self.assertEqual(report.returncode, 1, report.stdout)
+                row = payload(report)["tests"][0]
+                details = row["contract"]
+                self.assertEqual(details["clause"], clause)
+                self.assertEqual(details["inputs"]["amount"], "823456")
+                self.assertEqual(details.get("result"), "-509297" if clause == "ensures" else None)
+                self.assertEqual(row["diagnostics"][0]["data"]["contract"], details)
+
+    def test_discover_shrink_replay_and_export(self):
+        # The bug needs a large positive amount. No zero, negative or unrelated
+        # failure may replace this counterexample during reduction.
+        body = self.discount.replace("return price - amount",
+                                     "return if amount > 37: -1 else: price")
+        with project({"src/price.spr": body}) as root:
+            args = ("test", "--contracts", "src/price.spr", "--seed", "7", "--offline", "--json")
+            bad = invoke(*args, "--save", "tests/replay.spr", cwd=root)
+            self.assertEqual(bad.returncode, 1, bad.stdout)
+            row = payload(bad)["tests"][0]
+            self.assertEqual(row["diagnostics"][0]["code"], "SPR-RUNTIME-CONTRACT")
+            example = row["contract"]
+            self.assertEqual(example["function"], "discount")
+            self.assertEqual(example["expression"], "result >= 0")
+            self.assertEqual(example["inputs"]["price"], "0")
+            self.assertGreater(int(example["inputs"]["amount"]), 37)
+            self.assertGreater(example["attempts"], 0)
+            self.assertNotEqual(example["initial"], example["smallest"])
+            self.assertEqual(example["result"], "-1")
+            sample = str(example["sample"])
+            replay = invoke(*args, "--jobs", "2", "--replay", sample, cwd=root)
+            self.assertEqual(replay.returncode, 1, replay.stdout)
+            rerun = payload(replay)["tests"][0]["contract"]
+            self.assertEqual(example["smallest"], rerun["smallest"])
+            self.assertEqual(example["regression"], (root / "tests/replay.spr").read_text())
+            self.assertIn("result >= 0", example["regression"])
+            self.assertEqual(invoke("test", "--offline", cwd=root).returncode, 1)
+            fixed = self.discount.replace("return price - amount",
+                                          "return if amount > price: 0 else: price - amount")
+            write(root, "src/price.spr", fixed)
+            for cmd in [args, ("test", "--offline")]:
+                passed = invoke(*cmd, cwd=root)
+                self.assertEqual(passed.returncode, 0, (passed.stdout, passed.stderr))
+            write(root, "tests/replay.spr", "pass\n")
+            self.assertNotEqual(invoke(*args, "--save", "tests/replay.spr", cwd=root).returncode, 0)
+            self.assertEqual((root / "tests/replay.spr").read_text(), "pass\n")
+
+    def test_recheck_old_rule_against_new_body(self):
+        fixed = self.discount.replace("return price - amount",
+                                      "return if amount > price: 0 else: price - amount")
+        old = fixed + 'print("old implementation ran")\n'
+        with project({"src/price.spr": self.discount.replace("    ensures result >= 0\n", ""),
+                      "before.spr": old}) as root:
+            args = ("test", "--contracts", "src/price.spr", "--json", "--offline")
+            ok = invoke(*args, cwd=root)
+            self.assertEqual(ok.returncode, 0, ok.stdout)
+            changed = invoke(*args, "--against", "before.spr", "--jobs", "2", "--save",
+                             "tests/before.spr", cwd=root)
+            data = payload(changed)
+            self.assertEqual(changed.returncode, 1, data)
+            self.assertEqual(data["summary"]["passed"], 1)
+            self.assertEqual(data["summary"]["failed"], 1)
+            self.assertNotIn("old implementation ran", changed.stdout)
+            self.assertIn("ensures result >= 0", data["contractChanges"][0]["removed"])
+            self.assertEqual(data["tests"][-1]["contract"]["expression"], "result >= 0")
+            baseline = data["tests"][-1]
+            self.assertEqual(baseline["contract"]["saved"], "tests/before.spr")
+            self.assertIn("before.spr:4:", baseline["contract"]["location"])
+            self.assertEqual(baseline["diagnostics"][0]["uri"], (root / "before.spr").resolve().as_uri())
+            self.assertEqual(invoke("test", "--offline", cwd=root).returncode, 1)
+            write(root, "src/price.spr", "func other() -> Unit:\n    pass\n")
+            missing = invoke(*args, "--against", "before.spr", cwd=root)
+            self.assertNotEqual(missing.returncode, 0)
+            self.assertIn("discount", missing.stdout)
+
+    def test_enum_literals_and_parameter_named_subject(self):
+        src = """enum Plan:
+    Free
+    Plus
+
+func label(subject: Plan) -> String:
+    ensures subject != Plan.Plus or result == "Plan.Plus"
+    return "unavailable"
+
+func length(xs: List[Int]?) -> Int:
+    ensures xs == null or result == xs.size()
+    return 0
+"""
+        with project({"src/edge.spr": src}) as root:
+            args = ("test", "--contracts", "src/edge.spr", "--json", "--offline")
+            reports = []
+            for jobs in ["1", "2"]:
+                output = invoke(*args, "--jobs", jobs, cwd=root)
+                self.assertEqual(output.returncode, 1, output.stdout)
+                reports.append([r["contract"] for r in payload(output)["tests"]])
+            self.assertEqual(reports[0], reports[1])
+            first, second = reports[0]
+            self.assertIn('"Plan.Plus"', first["regression"])
+            self.assertIn(".Plan.Plus", first["regression"])
+            self.assertIn("[0]", second["regression"])
+            for case in reports[0]:
+                write(root, "tests/" + case["function"] + ".spr", case["regression"])
+            self.assertEqual(payload(invoke("test", "--json", cwd=root))["summary"]["failed"], 2)
+            write(root, "src/edge.spr", src.replace('"unavailable"', '"Plan.Plus"').replace(
+                "    return 0", "    return if xs == null: 0 else: xs.size()"))
+            passed = invoke("test", "--offline", cwd=root)
+            self.assertEqual(passed.returncode, 0, passed.stdout + passed.stderr)
+
+    def test_changed_implementation_uses_local_head(self):
+        src = self.discount.replace("return price - amount", "return if amount > price: 0 else: price - amount")
+        with project({"src/prices.spr": src}) as root:
+            def git(*args):
+                subprocess.run(["git", *args], check=True, capture_output=True, cwd=root)
+            git("init", "-q")
+            git("add", "src/prices.spr")
+            git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                "-c", "commit.gpgSign=false", "commit", "-qm", "original")
+            write(root, "src/prices.spr", "func discount(price: Int, amount: Int) -> Int:\n    return price - amount\n")
+            rerun = invoke("test", "--contracts", "src/prices.spr", "--against", "HEAD", "--offline",
+                           "--save", "tests/previous.spr", "--json", cwd=root)
+            self.assertEqual(rerun.returncode, 1, rerun.stdout)
+            data = payload(rerun)
+            self.assertEqual(len(data["contractChanges"][0]["removed"]), 4)
+            self.assertIn("HEAD:prices.spr:", data["tests"][0]["contract"]["location"])
+            self.assertIn("ensures result >= 0", data["tests"][0]["diagnostics"][0]["message"])
+            self.assertEqual(invoke("test", "--offline", cwd=root).returncode, 1)
+            write(root, "src/prices.spr", src)
+            self.assertEqual(invoke("test", "--offline", cwd=root).returncode, 0)
+
+    def test_bounded_values_and_no_program_leak(self):
+        src = """func use(message: String) -> String:
+    ensures result.isEmpty()
+    return message
+use("begin-" + "A".repeat(512) + "-private-end")
+"""
+        with project({"tests/bad.spr": src}) as root:
+            fail = invoke("test", "--json", cwd=root)
+            self.assertEqual(fail.returncode, 1, fail.stdout)
+            self.assertNotIn("private-end", fail.stdout + fail.stderr)
+            brief = payload(fail)["tests"][0]["contract"]
+            self.assertIn("begin-", brief["inputs"]["message"])
+            self.assertLess(len(brief["result"]), 96)
+            for flags in [[], ["--stacktrace"], ["--json"]]:
+                run = invoke("run", "tests/bad.spr", *flags, cwd=root)
+                self.assertEqual(run.returncode, 1)
+                self.assertNotIn("begin-", run.stdout + run.stderr)
+                self.assertNotIn("private-end", run.stdout + run.stderr)
+
+    def test_nested_failure_and_invalid_selection(self):
+        source = """func inner(n: Int) -> Int:
+    requires n > 0
+    return n
+func outer(x: Int) -> Int:
+    requires x >= 0
+    ensures result > 0
+    return inner(x)
+"""
+        with project({"src/chain.spr": source}) as root:
+            args = ("test", "--contracts", "src/chain.spr", "--offline", "--json", "--filter", "outer")
+            bad = invoke(*args, cwd=root)
+            self.assertEqual(bad.returncode, 1, bad.stdout)
+            info = payload(bad)["tests"][0]["contract"]
+            self.assertEqual(info["function"], "inner")
+            self.assertEqual(info["target"], "outer")
+            self.assertEqual(info["inputs"], {"n": "0"})
+            self.assertEqual(info["smallest"], "outer(0)")
+            for extra in [("--seed", "1", "--seed", "2"), ("--samples", "0"),
+                          ("--replay", "2", "--samples", "5"), ("--against", "HEAD"),
+                          ("--save", "outside.spr"), ("--save", "tests/../escape.spr")]:
+                rejected = invoke(*args, *extra, cwd=root)
+                self.assertEqual(rejected.returncode, 2, rejected.stdout)
+            self.assertFalse((root / "outside.spr").exists())
+            self.assertFalse((root / "escape.spr").exists())
+
+    def test_no_false_pass_on_exit_or_flaky_example(self):
+        with project({"src/action.spr": """import "@std/process.spr" as process
+func action(x: Int) -> Int:
+    ensures result == x
+    process.exit(0)
+    return x
+"""}) as root:
+            args = ("test", "--contracts", "src/action.spr", "--json", "--offline", "--save", "tests/one.spr")
+            exited = invoke(*args, cwd=root)
+            self.assertEqual(exited.returncode, 1, exited.stdout)
+            self.assertIn("without a report", exited.stdout)
+            write(root, "src/action.spr", """var first = true
+func action(x: Int) -> Int:
+    ensures result == x
+    if first:
+        first = false
+        return x + 1
+    return x
+""")
+            unstable = invoke(*args, cwd=root)
+            self.assertEqual(unstable.returncode, 1, unstable.stdout)
+            self.assertIn("did not reproduce", unstable.stdout)
+            self.assertFalse((root / "tests/one.spr").exists())
+
+    def test_saved_test_preserves_narrowing_and_constants(self):
+        source = """let minimum = 1
+func size(word: String?) -> Int:
+    requires word != null
+    ensures result == word.length()
+    return 0
+
+func label(word: String) -> String?:
+    ensures result != null
+    ensures result.length() >= minimum
+    return word
+"""
+        with project({"src/word.spr": source}) as root:
+            for name in ["size", "label"]:
+                bad = invoke("test", "--contracts", "src/word.spr", "--filter", name,
+                             "--offline", "--json", "--save", f"tests/{name}.spr", cwd=root)
+                self.assertEqual(bad.returncode, 1, bad.stdout)
+                info = payload(bad)["tests"][0]["contract"]
+                self.assertIn("saved", info, info)
+            # Remove the original clauses. The saved examples retain the
+            # guarantees and the first entry check still narrows the input.
+            stripped = "\n".join(line for line in source.splitlines()
+                                 if not line.strip().startswith(("requires", "ensures"))) + "\n"
+            write(root, "src/word.spr", stripped)
+            bad = payload(invoke("test", "--json", "--offline", cwd=root))
+            self.assertEqual(bad["summary"]["failed"], 2, bad)
+            self.assertTrue(all(t["diagnostics"][0]["phase"] == "RUNTIME" for t in bad["tests"]))
+            write(root, "src/word.spr", stripped.replace("return 0", "return if word == null: 0 else: word.length()")
+                  .replace("    return word\n", '    return word + "!"\n'))
+            good = invoke("test", "--offline", cwd=root)
+            self.assertEqual(good.returncode, 0, good.stdout + good.stderr)
+
+    def test_small_domains_do_not_repeat_and_large_enums_reach_the_tail(self):
+        members = "".join(f"    Value{i}\n" for i in range(70))
+        source = "enum Code:\n" + members + """
+func pair(a: Bool, b: Bool?) -> Bool:
+    ensures result == a
+    return a
+
+func constant() -> Int:
+    ensures result > 0
+    return 1
+
+func tail(code: Code) -> Bool:
+    ensures result
+    return code != Code.Value69
+"""
+        with project({"src/codes.spr": source}) as root:
+            args = ("test", "--contracts", "src/codes.spr", "--offline", "--json")
+            result = invoke(*args, cwd=root)
+            rows = payload(result)["tests"]
+            self.assertEqual([r["contract"]["checked"] for r in rows], [6, 1, 69], rows)
+            self.assertEqual(rows[2]["contract"]["smallest"], "tail(Code.Value69)")
+            self.assertEqual(result.returncode, 1)
+            replay = invoke(*args, "--filter", "tail", "--replay", "69", cwd=root)
+            self.assertEqual(payload(replay)["tests"][0]["contract"]["smallest"], "tail(Code.Value69)")
+
+    def test_integer_edges_and_partial_domains(self):
+        source = """func check_min(x: Int32) -> Int32:
+    requires x <= -2147483648
+    ensures result > 0
+    return x
+func check_grid(grid: List[List[Int?]]) -> Int:
+    requires grid.size() >= 2
+    ensures result < 2
+    return grid.size()
+"""
+        with project({"src/edge.spr": source}) as root:
+            result = invoke("test", "--contracts", "src/edge.spr", "--json", "--offline", cwd=root)
+            data = payload(result)
+            self.assertEqual(data["summary"]["failed"], 2, data)
+            reports = [row["contract"] for row in data["tests"]]
+            self.assertEqual(reports[0]["smallest"], "check_min(-2147483648)")
+            self.assertEqual(reports[1]["smallest"], "check_grid([[], []])")
+            for report in reports:
+                self.assertIn("regression", report)
+                self.assertGreater(report["rejected"], 0)
+
+    def test_domains_and_unreachable_requirements(self):
+        source = """enum Color:
+    Red
+    Green
+
+func echo(xs: List[Int], color: Color, enabled: Bool, label: String?) -> Int:
+    requires xs.size() > 0
+    ensures result == xs.size()
+    return xs.size()
+
+func empty(n: Int) -> Int:
+    requires n > 0 and n < 0
+    ensures result > 0
+    return n
+
+func unsupported(x: Map[String, Int]) -> Int:
+    ensures result >= 0
+    return x.size()
+"""
+        with project({"src/values.spr": source}) as root:
+            args = ("test", "--contracts", "src/values.spr", "--offline", "--json")
+            for jobs in ["1", "2"]:
+                run = invoke(*args, "--jobs", jobs, "--filter", "echo", "--samples", "32", cwd=root)
+                self.assertEqual(run.returncode, 0, run.stdout)
+                report = payload(run)["tests"][0]["contract"]
+                self.assertGreater(report["rejected"], 0)
+                self.assertGreater(report["checked"], 0)
+                self.assertEqual(report["checked"] + report["rejected"], 32)
+            for target in ["empty", "unsupported", "unknown"]:
+                run = invoke(*args, "--filter", target, cwd=root)
+                self.assertNotEqual(run.returncode, 0, run.stdout)
+                self.assertIn("SPR-TEST-CONTRACT", run.stdout)
 
 
 if __name__ == "__main__":

@@ -26,6 +26,13 @@ public final class SourceFormatter {
             var argument = (SprigParser.NamedArgumentContext) node;
             namedAssignments.add(argument.ASSIGN().getSymbol().getStartIndex());
         }
+        // Context matters. Removing the space in ensures (condition) would
+        // turn a clause into a call of a function named ensures.
+        var clauseStarts = new HashSet<Integer>();
+        for (ParseTree node : Trees.findAllRuleNodes(before, SprigParser.RULE_ensuresStatement)) {
+            var clause = (SprigParser.EnsuresStatementContext) node;
+            clauseStarts.add(clause.getStart().getStartIndex());
+        }
         var lexer = new SprigLexer(CharStreams.fromString(source));
         lexer.removeErrorListeners();
         List<List<Token>> lines = new ArrayList<>();
@@ -76,11 +83,13 @@ public final class SourceFormatter {
                 Token prior = previous != null ? previous : continued;
                 boolean unary = (token.getType() == SprigLexer.PLUS || token.getType() == SprigLexer.MINUS)
                         && (prior == null || opening(prior) || operator(prior) || prior.getType() == SprigLexer.COMMA
-                            || prior.getType() == SprigLexer.COLON || keywordPrefix(prior));
+                            || prior.getType() == SprigLexer.COLON || keywordPrefix(prior)
+                            || clauseStarts.contains(prior.getStartIndex()));
                 boolean namedArgument = token.getType() == SprigLexer.ASSIGN
                         && namedAssignments.contains(token.getStartIndex());
                 if (previous != null && !namedArgument && !previousNamedArgument
-                        && space(previous, token, previousUnary)) out.append(' ');
+                        && (clauseStarts.contains(previous.getStartIndex())
+                            || space(previous, token, previousUnary))) out.append(' ');
                 out.append(token.getText());
                 if (opening(token)) brackets++;
                 if (closing(token)) brackets--;
@@ -116,7 +125,7 @@ public final class SourceFormatter {
     }
     private static boolean opening(Token t) { return List.of(SprigLexer.LPAREN,SprigLexer.LBRACK,SprigLexer.LBRACE).contains(t.getType()); }
     private static boolean closing(Token t) { return List.of(SprigLexer.RPAREN,SprigLexer.RBRACK,SprigLexer.RBRACE).contains(t.getType()); }
-    private static boolean keywordPrefix(Token t) { return List.of(SprigLexer.RETURN,SprigLexer.THROW,SprigLexer.NOT,SprigLexer.IN,SprigLexer.MATCH,SprigLexer.IF,SprigLexer.ELIF,SprigLexer.WHILE).contains(t.getType()); }
+    private static boolean keywordPrefix(Token t) { return List.of(SprigLexer.REQUIRES,SprigLexer.RETURN,SprigLexer.THROW,SprigLexer.NOT,SprigLexer.IN,SprigLexer.MATCH,SprigLexer.IF,SprigLexer.ELIF,SprigLexer.WHILE).contains(t.getType()); }
     private static boolean operator(Token t) {
         return List.of(SprigLexer.ASSIGN,SprigLexer.PLUS_ASSIGN,SprigLexer.MINUS_ASSIGN,SprigLexer.STAR_ASSIGN,SprigLexer.SLASH_ASSIGN,SprigLexer.PERCENT_ASSIGN,
             SprigLexer.PLUS,SprigLexer.MINUS,SprigLexer.STAR,SprigLexer.SLASH,SprigLexer.PERCENT,SprigLexer.EQEQ,SprigLexer.NEQ,

@@ -55,6 +55,7 @@ import sprig.runtime.SprigRuntime;
  * <pre>
  *   sprig check file.spr [--json] [--syntax-only]
  *   sprig run file.spr [--json] [--keep] [--no-cache] [-- args...]
+ *   sprig test --contracts FILE [--filter NAME] [--seed N] [--samples N | --replay INDEX] [--against HEAD|FILE] [--save tests/FILE.spr]
  *   sprig test [PATH] [--filter TEXT] [--jobs N] [--classpath PATH] [--json] [--offline]
  *   sprig build file.spr [-d outDir]
  *   sprig explain SPR-CODE
@@ -134,6 +135,7 @@ public final class Main {
         out.println();
         out.println("  check [file.spr] [--bin NAME] [--json] [--syntax-only]   parse and type-check (every bin when a project has no entry)");
         out.println("  run   [file.spr] [--bin NAME] [--json] [--keep] [--no-cache] [--stacktrace] [-- a b] compile and execute on the JVM");
+        out.println("  test --contracts FILE [--filter NAME] [--seed N] [--samples N | --replay INDEX] [--against HEAD|FILE] [--save tests/FILE.spr]");
         out.println("  test [PATH] [--filter TEXT] [--jobs N] [--classpath PATH] [--json] [--offline] run project tests and compile-fail fixtures");
         out.println("  build [file.spr] [--bin NAME] [-d dir] [--emit-java-only] [--json] emit Java sources + .class files");
         out.println("  build [file.spr] [--bin NAME] [-d dir] --emit-java-only --with-runtime [--json] Java sources with their own copy of the runtime");
@@ -1718,8 +1720,11 @@ public final class Main {
                     .withHint("The run command forwards the Sprig program's process exit status.")
                     .withData(Map.of("programExitCode", exitCode));
         }
-        String code = failure.className.equals("sprig.runtime.SprigError") ? Codes.RUNTIME_ERROR
-                : Codes.RUNTIME_EXCEPTION;
+        String code = switch (failure.className) {
+            case "sprig.runtime.SprigError" -> Codes.RUNTIME_ERROR;
+            case "sprig.runtime.ContractViolation" -> Codes.RUNTIME_CONTRACT;
+            default -> Codes.RUNTIME_EXCEPTION;
+        };
         RuntimeOrigin origin = runtimeOrigin(failure.className, failure.message);
         String uri = sourceUri;
         Span span = null;
@@ -1846,6 +1851,7 @@ public final class Main {
     private static String runtimeMessage(RuntimeFailure failure) {
         String className = failure.className;
         String raw = failure.message;
+        if (className.equals("sprig.runtime.ContractViolation")) return "Contract violation: " + raw;
         if (className.equals("sprig.runtime.SprigError")) {
             return raw == null || raw.isBlank() ? "Uncaught Sprig Error" : "Uncaught Error: " + raw;
         }
@@ -1929,6 +1935,8 @@ public final class Main {
     }
 
     private static RuntimeOrigin runtimeOrigin(String className, String message) {
+        if (className.equals("sprig.runtime.ContractViolation"))
+            return new RuntimeOrigin("contract", "Check the caller for requires and the returned value for ensures.");
         if (className.equals("sprig.runtime.SprigError")) {
             return new RuntimeOrigin("sprig-error",
                     "Catch it with try/catch or declare throws in the calling function.");

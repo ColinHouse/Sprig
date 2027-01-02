@@ -70,6 +70,7 @@ with tempfile.TemporaryDirectory(prefix="sprig SDK smoke with spaces ") as temp:
     assert (sdk / "legal/resolver/NOTICE").is_file()
     for name in ("README.md", "INSTALL.md", "AGENT_GUIDE.md", f"RELEASE_NOTES-v{version}.md",
                  "docs/QUICK_REFERENCE.md", "docs/IF_EXPRESSIONS.md", "docs/GENERICS.md",
+                 "docs/EXECUTABLE_CONTRACTS.md", "docs/TESTING.md",
                  "docs/PROJECTS.md", "docs/DEPENDENCIES.md",
                  "docs/FEATURE_STATUS_IMPLEMENTED.md", "docs/JVM_INTEROP.md",
                  "docs/GRADLE_INTEGRATION.md", "docs/TYPED_BOUNDARY_ADAPTERS.md",
@@ -116,6 +117,8 @@ with tempfile.TemporaryDirectory(prefix="sprig SDK smoke with spaces ") as temp:
     hello = "website/snippets/tutorial/hello.spr"
     assert json.loads(command("check", hello, "--json"))["diagnostics"] == []
     assert json.loads(command("run", hello, "--json"))["programOutput"].replace("\r\n", "\n") == "Hello, Ada!\n"
+    prices = "website/snippets/book/ch19_testing/tests/price_test.spr"
+    assert json.loads(command("run", prices, "--json"))["programOutput"].splitlines() == ["7", "0"]
     # A build's classes directory holds the runtime classes; with the JDK that
     # built the SDK they are the shipped bytes, copied rather than recompiled.
     hello_build = Path(temp) / "hello build"

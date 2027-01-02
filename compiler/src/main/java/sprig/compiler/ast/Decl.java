@@ -48,6 +48,13 @@ public abstract class Decl extends Node {
     public static final class Func extends Decl {
         public final List<Param> params;
 
+        /** Shared only by this function's postconditions, never by the body. */
+        public Symbol resultSymbol;
+
+        public List<Stmt.Contract> contracts() {
+            return body.stream().filter(Stmt.Contract.class::isInstance).map(Stmt.Contract.class::cast).toList();
+        }
+
         public int requiredArity() {
             int count = params.size();
             while (count > 0 && params.get(count - 1).defaultExpr != null) count--;

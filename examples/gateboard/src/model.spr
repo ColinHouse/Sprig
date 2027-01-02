@@ -47,6 +47,8 @@ func load(contents: String, name: String) -> logs.Run throws Error:
     return logs.parse(raw, if name.isEmpty(): "Pasted log" else: name)
 
 func update(model: Model, message: Message) -> Model:
+    ensures message != Message.Reverse or (
+        result.query == model.query and result.tab == model.tab and result.descending != model.descending)
     let clean = model.with(open_error="", compare_error="")
     match message:
         case Message.Choose as chosen:

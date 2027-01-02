@@ -13,6 +13,12 @@ from check_batch import command_many
 # The original checker gate still checks these programs intact. Moving a
 # declaration or statement into an expression would test a different rule.
 FIXED = {
+    "executable clauses require the original function and position": """
+        clause_placement clause_nested clause_late clause_order
+        clause_bool clause_side_effect clause_result_entry clause_result_scope
+        clause_result_unit clause_result_shadow
+        clause_exit_fact clause_mutation
+    """,
     "match labels, branch bindings or exhaustiveness require a match statement": """
         missing_case duplicate_case wrong_case_type wrong_branch_binder match_nullable
         contract_match_scrutinee match_several_cases_binder match_several_cases_duplicate

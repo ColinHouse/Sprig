@@ -729,6 +729,28 @@ def check_line_endings(directory):
         stop_quietly(client)
 
 
+def check_contracts(directory):
+    path = directory / "contracts.spr"
+    source = ("func clamp(n: Int) -> Int:\n"
+              "    requires n >= 0\n"
+              "    ensures result <= n\n"
+              "    return n\n")
+    client = Client(directory)
+    try:
+        initialize(client, directory)
+        client.open(path, source)
+        check("contract-clean", client.wait_diagnostics(path) == [])
+        refs = client.at("textDocument/references", path, 0, position(source, 0, "n:"),
+                         context={"includeDeclaration": True})["result"]
+        check("contract-references", sorted(r["range"]["start"]["line"] for r in refs) == [0, 1, 2, 3], refs)
+        labels = completion_labels(client, path, 2, 14)
+        check("result-in-ensures", "result" in labels and "n" in labels, labels[:8])
+        for line, column in [(1, 14), (3, 12)]:
+            check(f"no-result-on-{line}", "result" not in completion_labels(client, path, line, column))
+    finally:
+        client.stop()
+
+
 def check_local_function(directory):
     path = directory / "local.spr"
     source = ("func outer(offset: Int) -> Int:\n"
@@ -1424,6 +1446,7 @@ def main():
         quick_fixes = Path(temp).resolve() / "quick fixes"
         quick_fixes.mkdir()
         check_local_function(quick_fixes)
+        check_contracts(quick_fixes)
         check_public_completions(quick_fixes)
         check_constructor_completion(quick_fixes)
         check_quick_fixes(quick_fixes)

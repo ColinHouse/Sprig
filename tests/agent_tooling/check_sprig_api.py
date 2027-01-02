@@ -65,6 +65,8 @@ class Service:
         return handler(name)
 
 func identity(value: String) -> String:
+    requires not value.isEmpty()
+    ensures result == value
     return value
 
 generic K:
@@ -154,6 +156,13 @@ with tempfile.TemporaryDirectory(prefix="sprig-api-") as temp:
     same_key = declaration(module, "same_key")
     verify("generic function requires clause",
            same_key is not None and same_key.get("requires") == ["K: Equatable"], same_key)
+
+    identity = declaration(module, "identity")
+    verify("executable clauses have their own ordered API, separate from bounds",
+           identity is not None and identity.get("contracts") == [
+               {"kind": "requires", "expression": "not value.isEmpty()"},
+               {"kind": "ensures", "expression": "result == value"}]
+           and "requires" not in identity, identity)
 
     # The comment written directly above a declaration, as editor hover shows it.
     absent = None if maybe is None else maybe["cases"][1]

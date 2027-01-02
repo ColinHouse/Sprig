@@ -195,6 +195,38 @@ PASS tempdir.spr
 
 If someone ever loosens the compiler, that line turns into `FAIL` — that is what this kind of test is for.
 
+## 19.5 Ask the runner for a counterexample
+
+> Use the compiler built from main for this section. The published v0.11.0-beta.1 SDK predates these features.
+
+A coupon worth 15 on an order of 10 should leave the customer with zero to pay. Put this function in `src/prices.spr`.
+
+<<< @/snippets/book/ch19_testing/src/prices.spr
+
+`requires` checks what the caller supplies. Both amounts must be nonnegative. `ensures` checks what the function delivers. Its return value, `result`, must lie between zero and the original price. The exit checks run only on normal return, after any `finally` block.
+
+What did those two guarantees miss? With `return 0` every order would be free and both checks would pass. Write down answers you know in `tests/price_test.spr` too.
+
+<<< @/snippets/book/ch19_testing/tests/price_test.spr
+
+```text
+7
+0
+```
+
+`each_pair` tries each price with each coupon. Now try another mistake. Temporarily change the last line of the function to `return price - amount`. In a project where you have already run `sprig resolve`, run these commands.
+
+```sh
+sprig test --contracts src/prices.spr --seed 7 --samples 128
+sprig test --contracts src/prices.spr --seed 7 --replay 2 --save tests/coupon.spr
+```
+
+The first command tries inputs for you. Counting from zero, sample 2 calls `discount(0, 1)` and gets −1. The second command replays just that sample, tries to shrink the failure and writes an ordinary test. Fix the function and run `sprig test`. The saved test still checks the guarantee if someone later removes the `ensures` clause. `--save` only creates new files.
+
+As you edit, try `sprig test --contracts src/prices.spr --against HEAD --json`. It reads previous rules from local Git and checks them on the current implementation. Inspect `contractChanges` for any rule you didn't mean to relax or delete.
+
+Choose trusted code you can call repeatedly. Top-level statements in the module also run. A search covers only the inputs it tries. Ordinary runs and bundles enforce contracts too. A violation stops the call. Only test reports add limited previews of arguments and results.
+
 ## Summary
 
 - A test is an ordinary program: `check`/`check_error` register checks, `equal_int`, `equal_bool`, `equal_text` and `equal` compare values, `finish()` prints the tally and sets the exit status.

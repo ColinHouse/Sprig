@@ -647,6 +647,25 @@ public final class NameResolver {
         } else if (stmt instanceof Stmt.Assign assign) {
             resolveExpr(module, scope, assign.target);
             resolveExpr(module, scope, assign.value);
+        } else if (stmt instanceof Stmt.Contract clause) {
+            Decl.Func func = scope.enclosingFunction();
+            Scope environment = scope;
+            if (clause.post && func != null && func.returnType != NativeType.UNIT) {
+                if (func.resultSymbol == null) {
+                    if (func.params.stream().anyMatch(param -> param.name.equals("result"))) {
+                        diagnostics.add(Diagnostic.error(Codes.CONTRACT_CLAUSE, Phase.NAME,
+                                "A parameter named 'result' conflicts with the return value in ensures",
+                                module.uri, clause.span).withHint("Rename the parameter."));
+                    }
+                    Symbol result = new Symbol(Symbol.Kind.LOCAL, "result", func.returnType);
+                    result.span = func.returnTypeRef.span;
+                    result.lexicalFunction = func;
+                    func.resultSymbol = result;
+                }
+                environment = new Scope(scope, module, null, null);
+                environment.locals.put("result", func.resultSymbol);
+            }
+            resolveExpr(module, environment, clause.condition);
         } else if (stmt instanceof Stmt.ExprStmt exprStmt) {
             resolveExpr(module, scope, exprStmt.expr);
         } else if (stmt instanceof Stmt.Return ret) {

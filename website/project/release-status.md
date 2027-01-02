@@ -73,6 +73,8 @@ sprig version
 
 在 [Rowcheck](/examples) 里点 **Save rules**，你可以把同一份核对规则用于下一批 CSV，也可以用 `--check` 离线核对。
 
+在[第 19 章](/tutorial/ch19-testing)里，你可以用 `requires` 和 `ensures` 写下函数要遵守的条件。用 `sprig test --contracts` 找反例、保存回归测试，还能拿旧规则检查当前实现。想自己选输入，就用 `@std/property`。
+
 ## 更早的版本
 
 [v0.10.0-beta.1](https://github.com/ColinHouse/Sprig/releases/tag/v0.10.0-beta.1) 加入了 `@std/maps`，把 HTTP 状态码改为 `Int`，还为 Web 请求体加了默认大小限制。其他版本可以在[发布历史](https://github.com/ColinHouse/Sprig/releases)里找到。

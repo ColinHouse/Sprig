@@ -467,6 +467,7 @@ public final class TypeChecker {
     // ------------------------------------------------------------------
 
     private final Set<Stmt.Requires> leadingRequirements = new HashSet<>();
+    private final Set<Stmt.Contract> leadingContracts = new HashSet<>();
 
     private void checkFunction(Decl.Func func, Decl.ClassDecl owner) {
         checkFunction(func, owner, null);
@@ -487,9 +488,17 @@ public final class TypeChecker {
         leadingRequirements.clear();
         func.equatableParams.clear();
         func.comparableParams.clear();
+        leadingContracts.clear();
+        boolean post = false;
         for (Stmt stmt : func.body) {
-            if (!(stmt instanceof Stmt.Requires requires)) break;
-            leadingRequirements.add(requires);
+            if (stmt instanceof Stmt.Requires requires && leadingContracts.isEmpty()) {
+                leadingRequirements.add(requires);
+            } else if (stmt instanceof Stmt.Contract clause && (!post || clause.post)) {
+                leadingContracts.add(clause);
+                post = clause.post;
+            } else {
+                break;
+            }
         }
         Map<String, Type> previousTypeParams = activeTypeParams;
         currentFunction = func;
@@ -613,6 +622,26 @@ public final class TypeChecker {
             checkTry(tryStmt);
         } else if (stmt instanceof Stmt.Match match) {
             checkMatch(match);
+        } else if (stmt instanceof Stmt.Contract clause) {
+            if (!leadingContracts.contains(clause) || currentFunction == null) {
+                diagnostics.add(Diagnostic.error(Codes.CONTRACT_CLAUSE, Phase.TYPE,
+                        "Misplaced '" + clause.keyword() + "' clause", module.uri, clause.span)
+                        .withHint("Start a function with capability bounds, then requires, then ensures, before its body."));
+                return;
+            }
+            checkCondition(clause.condition);
+            if (!ContractRules.observation(clause.condition)) {
+                diagnostics.add(Diagnostic.error(Codes.CONTRACT_CLAUSE, Phase.TYPE,
+                        "A contract may only observe values", module.uri, clause.span)
+                        .withHint("Use comparisons, field reads, indexes or built-in queries such as size(). "
+                                + "Move calls to application code and mutations into the body."));
+            }
+            // Entry facts are safe only on fixed parameter bindings. Exit
+            // facts must never enter the body. Only later ensures sees result.
+            narrowTrue(clause.condition).forEach((symbol, type) -> {
+                if (clause.post ? symbol == currentFunction.resultSymbol : symbol.kind == Symbol.Kind.PARAM)
+                    narrowing.peek().put(symbol, type);
+            });
         } else if (stmt instanceof Stmt.Requires requires) {
             checkRequires(requires);
         } else if (stmt instanceof Stmt.Break) {

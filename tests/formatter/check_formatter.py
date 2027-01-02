@@ -36,6 +36,16 @@ def main():
         assert path.stat().st_mtime_ns==stamp
         after=invoke('run',path)
         assert (before.returncode,before.stdout,before.stderr)==(after.returncode,after.stdout,after.stderr)
+        # Contract keywords need a space before a parenthesis. A function
+        # named ensures still uses an ordinary, tightly bound call.
+        clauses = ('func checked(x:Int)->Int:\n    requires (x>=0)\n    ensures (result==x)\n    return x\n'
+                   'func ensures(x:Int)->Int:\n    return x\nprint(ensures(checked(4)))\n')
+        path.write_text(clauses)
+        result = invoke('fmt', path)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert 'requires (x >= 0)\n    ensures (result == x)' in path.read_text(), path.read_text()
+        assert invoke('fmt', '--check', path).returncode == 0
+        assert invoke('run', path).stdout == '4\n'
         # Import/declaration boundaries keep the comments' physical association.
         imports = 'import java.lang.Math as Math # first\n# between imports\n# () : export syntax\nimport java.lang.System as System # second\n\n# declaration\nclass Box:\n  let value:Int=1 # field\n# between declarations\nfunc answer()->Int:\n  return 2 # result\n# EOF'
         canonical = 'import java.lang.Math as Math  # first\n# between imports\n# () : export syntax\nimport java.lang.System as System  # second\n\n# declaration\nclass Box:\n    let value: Int = 1  # field\n# between declarations\nfunc answer() -> Int:\n    return 2  # result\n# EOF\n'

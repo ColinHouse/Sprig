@@ -87,6 +87,8 @@ round trip.
 
 Click **Save rules** in [Rowcheck](/en/examples) to reuse your settings on another pair of CSVs or run an offline comparison with `--check`.
 
+In [chapter 19](/en/tutorial/ch19-testing), write `requires` and `ensures` on a function. Use `sprig test --contracts` to find a failing input, save a regression and check earlier rules on the current code. Use `@std/property` to bring your own inputs.
+
 ## Earlier releases
 
 [v0.10.0-beta.1](https://github.com/ColinHouse/Sprig/releases/tag/v0.10.0-beta.1) introduced `@std/maps`, changed HTTP status codes to `Int` and added a default request body limit. See the [release history](https://github.com/ColinHouse/Sprig/releases) for older versions.

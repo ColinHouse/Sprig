@@ -46,6 +46,7 @@ The tables below group the codes by prefix. Each line says only when the code ap
 | `SPR-BUNDLE-LAYOUT` | The Java installation or the classpath has a layout the bundle cannot use: no linkable runtime, a jlink failure, or an old bundle that cannot be removed. |
 | `SPR-BUNDLE-TOOLS` | `build --bundle` needs jdeps and jlink from a full JDK, but the Java installation in use is a JRE. |
 | `SPR-CLI-OPTION` | A command line is missing a required argument, or has an unknown option. |
+| `SPR-TEST-CONTRACT` | The search has no usable input, cannot reproduce a failure or cannot compare the baseline. |
 | `SPR-WRAP-CHECK` | The generated Java wrapper source from `sprig wrap` failed Sprig checking or formatting. |
 
 ### B.3 Lexing and syntax
@@ -118,6 +119,7 @@ The tables below group the codes by prefix. Each line says only when the code ap
 
 | Code | When it appears |
 |---|---|
+| `SPR-CONTRACT-CLAUSE` | Check the order and position of the clauses, the name `result` and any calls that could change state. |
 | `SPR-FLOW-BREAK` | `break` is only valid inside a loop. |
 | `SPR-FLOW-CATCH-NEVER-THROWN` | A `catch` names a checked Java exception that nothing in the `try` block can throw. |
 | `SPR-FLOW-CONTINUE` | `continue` is only valid inside a loop. |
@@ -127,6 +129,7 @@ The tables below group the codes by prefix. Each line says only when the code ap
 | `SPR-FLOW-THROWS-UNUSED` | A function declares a checked Java exception that its body can never throw. |
 | `SPR-FLOW-UNREACHABLE` | A statement follows a statement that always exits. |
 | `SPR-PROGRAM-EXIT` | The Sprig program exited with a non-zero status. |
+| `SPR-RUNTIME-CONTRACT` | The caller broke an entry condition or the function broke an exit condition. Inspect the indicated rule and line. |
 | `SPR-RUNTIME-ERROR` | An uncaught Sprig `Error` value at runtime; the message is the content of the `Error`. |
 | `SPR-RUNTIME-EXCEPTION` | An uncaught JVM exception at runtime, wrapped with a Sprig source position; `--stacktrace` shows the full JVM stack. |
 
@@ -206,4 +209,5 @@ The tables below group the codes by prefix. Each line says only when the code ap
 - [Chapter 13: Values that may be missing](/en/tutorial/ch13-nullable): `SPR-TYPE-NULL`, `SPR-TYPE-NULLABLE`.
 - [Chapter 14: Handling errors](/en/tutorial/ch14-errors): `SPR-FLOW-THROWS`, `SPR-RUNTIME-ERROR`.
 - [Chapter 18: Modules, projects and dependencies](/en/tutorial/ch18-modules-projects): `SPR-MODULE-*`, `SPR-PROJECT-*`, `SPR-DEP-*`.
+- [Chapter 19](/en/tutorial/ch19-testing) covers `SPR-CONTRACT-CLAUSE`, `SPR-RUNTIME-CONTRACT` and `SPR-TEST-CONTRACT`.
 - [Chapter 21: Calling Java](/en/tutorial/ch21-java): `SPR-JVM-*`.

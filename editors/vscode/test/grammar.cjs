@@ -61,6 +61,13 @@ test('source function types and lambda syntax retain keyword/type/operator scope
  assert.doesNotMatch(await scope('let fn_handler = 1','fn'),/storage.type/);
 });
 
+test("ensures highlights the clause and remains a legal name", async()=>{
+ assert.match(await scope("    ensures result > 0", "ensures"), /keyword.control/);
+ assert.match(await scope("    ensures (result > 0)", "ensures"), /keyword.control/);
+ for(const line of ["let ensures = 1", "ensures = 2", "ensures(x)", "obj.ensures(x)"])
+   assert.doesNotMatch(await scope(line, "ensures"), /keyword/);
+});
+
 test("contextual export highlights facades without reserving old identifiers", async()=>{
  assert.match(await scope("export app.Request", "export"), /keyword.control/);
  assert.doesNotMatch(await scope("let export = 1", "export"), /keyword/);

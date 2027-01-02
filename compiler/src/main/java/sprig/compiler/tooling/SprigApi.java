@@ -193,6 +193,10 @@ public final class SprigApi {
             item.put("rethrows", true);
         }
         doc(item, source, func.span);
+        if (!func.contracts().isEmpty()) {
+            item.put("contracts", func.contracts().stream().map(c ->
+                    Map.of("kind", c.keyword(), "expression", c.text)).toList());
+        }
         if (!func.equatableParams.isEmpty() || !func.comparableParams.isEmpty()) {
             List<String> requires = new ArrayList<>();
             for (String name : func.equatableParams) requires.add(name + ": Equatable");

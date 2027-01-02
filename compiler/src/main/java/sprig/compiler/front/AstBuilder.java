@@ -355,6 +355,15 @@ public final class AstBuilder {
             stmt.span = span(ctx);
             return stmt;
         }
+        boolean post = ctx.ensuresStatement() != null;
+        if (post || ctx.requiresStatement() != null && ctx.requiresStatement().expression() != null) {
+            var test = post ? ctx.ensuresStatement().expression() : ctx.requiresStatement().expression();
+            String text = test.getStart().getInputStream().getText(new org.antlr.v4.runtime.misc.Interval(
+                    test.getStart().getStartIndex(), test.getStop().getStopIndex()));
+            Stmt.Contract clause = new Stmt.Contract(post, buildExpression(test), text);
+            clause.span = span(ctx);
+            return clause;
+        }
         if (ctx.requiresStatement() != null) {
             SprigParser.RequiresStatementContext requires = ctx.requiresStatement();
             Stmt.Requires stmt = new Stmt.Requires(requires.IDENT().getText(),
