@@ -48,6 +48,7 @@ public final class CodeDocs {
             Map.entry(Codes.GENERIC_NULLABLE, "Supply a non-nullable type argument for a Java class or method, or for a Sprig parameter used with '?'."),
             Map.entry(Codes.CONTRACT_CLAUSE, "An executable clause is misplaced, uses a conflicting result binding or calls code outside the allowed observations."),
             Map.entry(Codes.RUNTIME_CONTRACT, "An executable precondition or postcondition failed at the reported source location."),
+            Map.entry(Codes.PROOF, "The model has a counterexample, no admissible inputs or an obligation the prover could not discharge."),
             Map.entry(Codes.TEST_CONTRACT, "A contract search could not cover its target, reproduce the failure or compare the supplied baseline."),
             Map.entry(Codes.GENERIC_CONSTRAINT, "A requires clause names an unknown capability, or a contract or class in place of one (a contract is a type, never a bound), or is misplaced, or a type argument is not Comparable where the callee requires it"),
             Map.entry(Codes.PROJECT_MANIFEST, "sprig.toml is missing, malformed, or lacks a required field."),

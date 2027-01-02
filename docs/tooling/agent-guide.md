@@ -33,6 +33,7 @@ bin/sprig explain SPR-CODE --json
 bin/sprig run program.spr --json
 bin/sprig test examples/test_runner --json
 bin/sprig help testing --json
+bin/sprig help prove --json
 bin/sprig fmt program.spr --check --json
 ```
 
@@ -134,6 +135,13 @@ files alone unless you pass `--force`. Review the file as ordinary Sprig code.
 Neither command executes the input module or attaches a regeneration step.
 
 ## Project tests
+
+For a function with executable contracts, check `features.contractProofs`
+in `sprig capabilities --json`. When available, try
+`sprig prove src/prices.spr --against HEAD --json` before changing the rules.
+Only `proved` establishes a result in the [supported model](testing.md#prove-a-small-function).
+Save a counterexample with `--save tests/coupon.spr` and run it on the JVM.
+Keep the existing examples and runtime checks.
 
 For package/application tests, run `sprig resolve` and then `sprig test --json`.
 The runner discovers ordinary `tests/**/*.spr` programs, each in a separate

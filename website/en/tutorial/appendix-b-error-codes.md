@@ -46,6 +46,7 @@ The tables below group the codes by prefix. Each line says only when the code ap
 | `SPR-BUNDLE-LAYOUT` | The Java installation or the classpath has a layout the bundle cannot use: no linkable runtime, a jlink failure, or an old bundle that cannot be removed. |
 | `SPR-BUNDLE-TOOLS` | `build --bundle` needs jdeps and jlink from a full JDK, but the Java installation in use is a JRE. |
 | `SPR-CLI-OPTION` | A command line is missing a required argument, or has an unknown option. |
+| `SPR-PROOF` | A model check found a counterexample, conflicting assumptions or an unproved obligation. See `sprig help prove`. |
 | `SPR-TEST-CONTRACT` | The search has no usable input, cannot reproduce a failure or cannot compare the baseline. |
 | `SPR-WRAP-CHECK` | The generated Java wrapper source from `sprig wrap` failed Sprig checking or formatting. |
 
@@ -209,5 +210,5 @@ The tables below group the codes by prefix. Each line says only when the code ap
 - [Chapter 13: Values that may be missing](/en/tutorial/ch13-nullable): `SPR-TYPE-NULL`, `SPR-TYPE-NULLABLE`.
 - [Chapter 14: Handling errors](/en/tutorial/ch14-errors): `SPR-FLOW-THROWS`, `SPR-RUNTIME-ERROR`.
 - [Chapter 18: Modules, projects and dependencies](/en/tutorial/ch18-modules-projects): `SPR-MODULE-*`, `SPR-PROJECT-*`, `SPR-DEP-*`.
-- [Chapter 19](/en/tutorial/ch19-testing) covers `SPR-CONTRACT-CLAUSE`, `SPR-RUNTIME-CONTRACT` and `SPR-TEST-CONTRACT`.
+- [Chapter 19](/en/tutorial/ch19-testing) covers `SPR-CONTRACT-CLAUSE`, `SPR-RUNTIME-CONTRACT`, `SPR-TEST-CONTRACT` and `SPR-PROOF`.
 - [Chapter 21: Calling Java](/en/tutorial/ch21-java): `SPR-JVM-*`.

@@ -25,6 +25,7 @@ import sprig.compiler.diag.Diagnostic;
 import sprig.compiler.diag.Diagnostics;
 import sprig.compiler.parser.SprigLexer;
 import sprig.compiler.project.DependencyResolver;
+import sprig.compiler.types.ClassType;
 import sprig.compiler.types.EnumType;
 import sprig.compiler.types.ListType;
 import sprig.compiler.types.Type;
@@ -87,9 +88,9 @@ final class ContractTests {
                 throws IOException, Invalid {
             if (!Files.isRegularFile(source) || !source.toString().endsWith(".spr"))
                 throw new Invalid("Give --contracts one .spr module in the project.");
-            Module now = parse(source, false);
+            Module now = parse(source, null);
             Module old = against == null ? null : against.equals("HEAD")
-                    ? parse(source, true) : parse(Path.of(against).toAbsolutePath().normalize(), false);
+                    ? parse(source, "HEAD") : parse(Path.of(against).toAbsolutePath().normalize(), null);
             Set<String> names = new LinkedHashSet<>();
             for (Decl decl : now.decls) if (candidate(decl)) names.add(decl.name);
             if (old != null) for (Decl decl : old.decls) if (candidate(decl)) names.add(decl.name);
@@ -109,13 +110,7 @@ final class ContractTests {
                 if (!before.isEmpty() && !compatible(prior, current))
                     throw new Invalid("Cannot apply the old contract to the changed signature of '" + name + "'.");
                 if (!before.equals(after)) {
-                    Map<String, Object> change = new LinkedHashMap<>();
-                    change.put("function", name);
-                    change.put("before", before);
-                    change.put("after", after);
-                    change.put("removed", without(before, after));
-                    change.put("added", without(after, before));
-                    changes.add(change);
+                    changes.add(change(name, before, after));
                     if (!before.isEmpty()) {
                         String prefix = against.equals("HEAD") ? "HEAD:" : "";
                         for (var clause : prior.contracts()) clause.sourceName = prefix + old.path.getFileName();
@@ -151,38 +146,38 @@ final class ContractTests {
     }
 
     // Read a local blob directly. Do not check out files or execute an old program.
-    private static String head(Path source) throws IOException, Invalid {
-        ProcessBuilder git = new ProcessBuilder("git", "cat-file", "blob", "HEAD:./" + source.getFileName())
+    private static String blob(Path source, String ref) throws IOException, Invalid {
+        ProcessBuilder git = new ProcessBuilder("git", "cat-file", "blob", ref + ":./" + source.getFileName())
                 .directory(source.getParent().toFile()).redirectError(ProcessBuilder.Redirect.DISCARD);
         git.environment().put("GIT_NO_LAZY_FETCH", "1");
         Process child = git.start();
         try (var bytes = child.getInputStream()) {
             String text = new String(bytes.readAllBytes(), StandardCharsets.UTF_8);
-            if (child.waitFor() != 0) throw new Invalid("No local HEAD version of " + source.getFileName());
+            if (child.waitFor() != 0) throw new Invalid("No local " + ref + " version of " + source.getFileName());
             return text.startsWith("\uFEFF") ? text.substring(1) : text;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new Invalid("Interrupted while reading HEAD");
+            throw new Invalid("Interrupted while reading baseline");
         } finally {
             child.destroy();
         }
     }
 
-    private static Module parse(Path path, boolean head) throws IOException, Invalid {
+    static Module parse(Path path, String revision) throws IOException, Invalid {
         if (!Files.isRegularFile(path)) throw new Invalid("Missing contract source " + path);
         Diagnostics diagnostics = new Diagnostics();
         Compiler compiler = new Compiler(diagnostics);
-        Module module = head ? compiler.parseOnly(path, head(path)) : compiler.parseOnly(path);
+        Module module = revision == null ? compiler.parseOnly(path) : compiler.parseOnly(path, blob(path, revision));
         if (module == null || diagnostics.hasErrors())
             throw new Invalid("Cannot read contracts in " + path + ": " + diagnostics.all().get(0).format());
         return module;
     }
 
-    private static boolean candidate(Decl decl) {
+    static boolean candidate(Decl decl) {
         return decl instanceof Decl.Func f && !f.modulePrivate && !f.contracts().isEmpty();
     }
 
-    private static boolean compatible(Decl.Func old, Decl.Func current) {
+    static boolean compatible(Decl.Func old, Decl.Func current) {
         if (old.isGeneric() || !old.returnTypeRef.display().equals(current.returnTypeRef.display())
                 || old.params.size() != current.params.size()) return false;
         for (int i = 0; i < old.params.size(); i++) {
@@ -193,9 +188,19 @@ final class ContractTests {
         return true;
     }
 
-    private static List<String> rules(Decl.Func func) {
+    static List<String> rules(Decl.Func func) {
         if (func == null) return List.of();
         return func.contracts().stream().map(c -> c.keyword() + " " + c.text).toList();
+    }
+
+    static Map<String, Object> change(String name, List<String> before, List<String> after) {
+        Map<String, Object> change = new LinkedHashMap<>();
+        change.put("function", name);
+        change.put("before", before);
+        change.put("after", after);
+        change.put("removed", without(before, after));
+        change.put("added", without(after, before));
+        return change;
     }
 
     private static List<String> without(List<String> from, List<String> other) {
@@ -253,7 +258,10 @@ final class ContractTests {
         if (target != null && data.containsKey("smallest") && exit != 0) {
             Path save = target.request.save;
             Path location = save != null ? save : root.resolve("tests/example.spr");
-            String regression = regression(location, compilation.main, target.name, props);
+            List<String> args = new ArrayList<>();
+            for (int i = 0; i < compilation.main.findFunction(target.name).params.size(); i++)
+                args.add(props.getProperty("arg." + i));
+            String regression = regression(location, compilation.main, target.name, args);
             Diagnostics diagnostics = new Diagnostics();
             new Compiler(diagnostics).setImportResolver(graph).setOverlays(Map.of(location, regression)).compile(location);
             if (diagnostics.hasErrors()) {
@@ -268,7 +276,7 @@ final class ContractTests {
     private static String typeName(Type t, String alias) {
         Type base = t.nonNull();
         String name = base instanceof ListType list ? "List[" + typeName(list.element, alias) + "]"
-                : base instanceof EnumType ? alias + "." + base.display() : base.display();
+                : base instanceof EnumType || base instanceof ClassType ? alias + "." + base.display() : base.display();
         return t.isNullable() ? name + "?" : name;
     }
 
@@ -278,22 +286,24 @@ final class ContractTests {
         var lexer = new SprigLexer(CharStreams.fromString(source));
         StringBuilder out = new StringBuilder();
         int last = 0;
-        int previous = Token.INVALID_TYPE;
-        for (Token token : lexer.getAllTokens()) {
-            if (token.getChannel() != Token.DEFAULT_CHANNEL) continue;
-            if (token.getType() == SprigLexer.IDENT && previous != SprigLexer.DOT
+        var tokens = lexer.getAllTokens().stream().filter(t -> t.getChannel() == Token.DEFAULT_CHANNEL).toList();
+        for (int i = 0; i < tokens.size(); i++) {
+            Token token = tokens.get(i);
+            boolean member = i > 0 && tokens.get(i - 1).getType() == SprigLexer.DOT;
+            boolean fieldLabel = i + 1 < tokens.size() && tokens.get(i + 1).getType() == SprigLexer.ASSIGN;
+            if (token.getType() == SprigLexer.IDENT && !member && !fieldLabel
                     && !parameters.contains(token.getText()) && (module.findType(token.getText()) instanceof Decl.EnumDecl
+                        || module.findType(token.getText()) instanceof Decl.ClassDecl
                         || module.scope.topVars.containsKey(token.getText()))) {
                 int offset = source.offsetByCodePoints(0, token.getStartIndex());
                 out.append(source, last, offset).append(alias).append('.');
                 last = offset;
             }
-            previous = token.getType();
         }
         return out.append(source, last, source.length()).toString();
     }
 
-    private static String regression(Path file, Module module, String name, Properties props) {
+    static String regression(Path file, Module module, String name, List<String> witnesses) {
         String path = file.getParent().relativize(module.path).toString().replace('\\', '/');
         if (!path.startsWith(".")) path = "./" + path;
         Decl.Func func = module.findFunction(name);
@@ -306,7 +316,7 @@ final class ContractTests {
         for (int i = 0; i < func.params.size(); i++) {
             Decl.Param param = func.params.get(i);
             params.add(param.name + ": " + typeName(param.type, alias));
-            values.add(qualify(props.getProperty("arg." + i), module, alias, List.of()));
+            values.add(qualify(witnesses.get(i), module, alias, List.of()));
         }
         // Keep entry facts in scope for the call. Joining the guarantees
         // with short-circuiting and preserves facts such as result != null

@@ -75,7 +75,7 @@ public final class Catalog {
         return List.of("language", "types", "strings", "bytes", "functions", "classes", "variants", "match",
                 "nullability", "errors", "collections", "numerics", "modules", "jvm", "conform",
                 "generics", "concurrency", "projects", "dependencies", "agents", "api", "upgrade", "fmt",
-                "testing", "build", "wrap", "codec", "from-json", "lsp");
+                "testing", "prove", "build", "wrap", "codec", "from-json", "lsp");
     }
 
     public static Map<String, Object> help(String topic) {
@@ -218,6 +218,9 @@ public final class Catalog {
         contracts.put("domains", List.of("Int", "Int32", "String", "Bool", "local public enum", "List", "nullable"));
         testing.put("contracts", contracts);
         result.put("testRunner", testing);
+        result.put("proof", Map.of("model", sprig.compiler.proof.Prover.MODEL,
+                "timeoutMs", sprig.compiler.proof.Prover.TIMEOUT_MS, "scope", "model",
+                "statuses", List.of("proved", "counterexample", "vacuous", "unknown", "unsupported", "timeout")));
         return result;
     }
 

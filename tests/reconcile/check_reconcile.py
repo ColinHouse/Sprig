@@ -141,6 +141,33 @@ def exercise(project):
     check_rules(project, rules)
 
 
+def verify_group_status(package):
+    args = ("prove", "src/compare.spr", "--filter", "group_status", "--json", "--offline")
+    row, = json.loads(command(package, *args))["proofs"]
+    assert row["status"] == "proved", row
+    # Change the real decision in the isolated package. A duplicate on A
+    # still takes priority when B has no row for the key.
+    path = package / "src" / "compare.spr"
+    original = path.read_text(encoding="utf-8")
+    guard = "    if a > 1 or b > 1:"
+    assert original.count(guard) == 1
+    try:
+        path.write_text(original.replace(guard, "    if b == 0:\n        return Status.OnlyA\n" + guard),
+                        encoding="utf-8")
+        test = "tests/duplicate.spr"
+        result = subprocess.run([str(SPRIG), *args, "--save", test], cwd=package, text=True,
+                                capture_output=True, timeout=60)
+        assert result.returncode == 1, result
+        row, = json.loads(result.stdout)["proofs"]
+        assert row["status"] == "counterexample" and int(row["inputs"]["a"]) >= 2 and row["inputs"]["b"] == "0", row
+        replay = subprocess.run([str(SPRIG), "test", test, "--json", "--offline"], cwd=package, text=True,
+                                capture_output=True, timeout=90)
+        assert replay.returncode == 1 and "SPR-RUNTIME-CONTRACT" in replay.stdout, replay
+    finally:
+        path.write_text(original, encoding="utf-8")
+    command(package, "test", test, "--offline")
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix="sprig review ") as temp:
         work = Path(temp)
@@ -152,6 +179,7 @@ def main():
         command(package, "resolve")
         result = json.loads(command(package, "test", "--offline", "--json"))
         assert result["summary"] == {"passed": 2, "failed": 0, "total": 2}, result
+        verify_group_status(package)
         command(project, "resolve", "--offline")
         audit = command(project, "run", "src/inventory.spr", "--offline")
         assert audit.splitlines() == ["B2 — Changed", "C3 — Only B"], audit

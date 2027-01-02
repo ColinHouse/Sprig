@@ -46,6 +46,7 @@ Bad:
 | `SPR-BUNDLE-LAYOUT` | Java 安装或 classpath 的布局没法打 bundle：没有可链接的运行时、jlink 失败，或旧的 bundle 删不掉。 |
 | `SPR-BUNDLE-TOOLS` | `build --bundle` 需要完整 JDK 的 jdeps 和 jlink，当前用的是 JRE。 |
 | `SPR-CLI-OPTION` | 命令行缺少必需参数，或者给了未知选项。 |
+| `SPR-PROOF` | 检查模型时发现反例、前提矛盾，或有一项没能证明。用 `sprig help prove` 查看支持的范围。 |
 | `SPR-TEST-CONTRACT` | 自动取样找不到可用输入、无法复现失败，或无法对照旧规则。 |
 | `SPR-WRAP-CHECK` | `sprig wrap` 生成的 Java 包装代码没有通过 Sprig 检查或格式化。 |
 
@@ -209,5 +210,5 @@ Bad:
 - [第 13 章：可空值](/tutorial/ch13-nullable)：`SPR-TYPE-NULL`、`SPR-TYPE-NULLABLE`。
 - [第 14 章：错误处理](/tutorial/ch14-errors)：`SPR-FLOW-THROWS`、`SPR-RUNTIME-ERROR`。
 - [第 18 章：模块、项目和依赖](/tutorial/ch18-modules-projects)：`SPR-MODULE-*`、`SPR-PROJECT-*`、`SPR-DEP-*`。
-- [第 19 章](/tutorial/ch19-testing)介绍了 `SPR-CONTRACT-CLAUSE`、`SPR-RUNTIME-CONTRACT` 和 `SPR-TEST-CONTRACT`。
+- [第 19 章](/tutorial/ch19-testing)介绍了 `SPR-CONTRACT-CLAUSE`、`SPR-RUNTIME-CONTRACT`、`SPR-TEST-CONTRACT` 和 `SPR-PROOF`。
 - [第 21 章：调用 Java](/tutorial/ch21-java)：`SPR-JVM-*`。

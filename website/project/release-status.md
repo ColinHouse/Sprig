@@ -73,7 +73,7 @@ sprig version
 
 在 [Rowcheck](/examples) 里点 **Save rules**，你可以把同一份核对规则用于下一批 CSV，也可以用 `--check` 离线核对。
 
-在[第 19 章](/tutorial/ch19-testing)里，你可以用 `requires` 和 `ensures` 写下函数要遵守的条件。用 `sprig test --contracts` 找反例、保存回归测试，还能拿旧规则检查当前实现。想自己选输入，就用 `@std/property`。
+在[第 19 章](/tutorial/ch19-testing)里，你可以用 `requires` 和 `ensures` 写下函数要遵守的条件。用 `sprig test --contracts` 找反例、保存回归测试，还能拿旧规则检查当前实现。想自己选输入，就用 `@std/property`。用实验性的 `sprig prove` 检查小型纯函数的所有合法输入。加上 `--against HEAD`，还能检查旧版允许的调用是否仍然有效。
 
 ## 更早的版本
 

@@ -60,7 +60,7 @@ Run `sprig codes` to browse all diagnostics. For a structured explanation that y
 
 ## 23.3 Forgotten the syntax? help
 
-**Why.** The language manual lives in the compiler and is tested alongside it. With no arguments, `sprig help` lists every command and topic (`language`, `types`, `strings`, `functions`, `classes`, `variants`, `match`, `nullability`, `errors`, `collections`, `numerics`, `modules`, `jvm`, `conform`, `generics`, `concurrency`, `projects`, `dependencies`, `agents`, `api`, `upgrade`, `fmt`, `testing`, `build`, `wrap`, `lsp`).
+**Why.** Run `sprig help` to see the commands and topics your installed compiler supports. On `main`, try `sprig help prove` to see which functions you can check with the experimental prover.
 
 Pick any topic:
 
@@ -154,7 +154,7 @@ Run `sprig capabilities` to check the compiler version, minimum JDK, available c
 $ sprig capabilities
 Sprig compiler 0.11.0-beta.1 / language 0.8-dev
 JDK minimum: 21
-Commands: help, version, check, build, run, test, codes, explain, capabilities, api, wrap, codec, from-json, doctor, init, resolve, add, remove, search, publish, project, deps, upgrade, fmt, lsp
+Commands: help, version, check, build, run, test, prove, codes, explain, capabilities, api, wrap, codec, from-json, doctor, init, resolve, add, remove, search, publish, project, deps, upgrade, fmt, lsp
 Types: Int, Int32, BigInt, Float, Float32, Decimal, Bool, String, Bytes, Unit
 ```
 

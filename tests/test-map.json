@@ -69,6 +69,7 @@
     "tests/examples/check_dogfood_programs.py": {},
     "tests/cli_contract/check_cli_contract.py": {},
     "tests/launcher/check_windows_arguments.py": {},
+    "tests/proof/check_proof.py": {},
     "tests/test_runner/check_test_runner.py": {},
     "tests/http/check_http.py": {},
     "tests/http/check_streams.py": {},
@@ -278,6 +279,19 @@
         "scripts/check_cases.py",
         "tests/docs/check_doc_roles.py",
         "tests/agent_tooling/check_api_docs.py"
+      ]
+    },
+    {
+      "paths": [
+        "compiler/src/main/java/sprig/compiler/proof/**",
+        "compiler/src/main/java/sprig/compiler/cli/**",
+        "scripts/check-proof.py",
+        "website/snippets/book/ch19_testing/src/**",
+        "tests/proof/**"
+      ],
+      "gates": [
+        "tests/proof/check_proof.py",
+        "tests/reconcile/check_reconcile.py"
       ]
     },
     {

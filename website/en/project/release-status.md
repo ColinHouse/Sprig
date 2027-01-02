@@ -87,7 +87,7 @@ round trip.
 
 Click **Save rules** in [Rowcheck](/en/examples) to reuse your settings on another pair of CSVs or run an offline comparison with `--check`.
 
-In [chapter 19](/en/tutorial/ch19-testing), write `requires` and `ensures` on a function. Use `sprig test --contracts` to find a failing input, save a regression and check earlier rules on the current code. Use `@std/property` to bring your own inputs.
+In [chapter 19](/en/tutorial/ch19-testing), write `requires` and `ensures` on a function. Use `sprig test --contracts` to find a failing input, save a regression and check earlier rules on the current code. Use `@std/property` to bring your own inputs. Use the experimental `sprig prove` command to check all admissible inputs in a small pure model. Add `--against HEAD` to check whether the function still accepts the previous version’s callers.
 
 ## Earlier releases
 

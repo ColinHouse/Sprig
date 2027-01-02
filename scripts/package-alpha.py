@@ -88,6 +88,9 @@ def main():
             raise RuntimeError('build/runtime-classes is missing or older than runtime/src/main/java: run scripts/build.py first')
         shutil.copytree(ROOT / 'build/runtime-classes', package / 'lib/runtime-classes')
         shutil.copy2(ROOT / 'scripts/internal/resolver-libraries.json', package / 'legal/resolver-libraries.json')
+        # Optional, standalone audit of the linear arithmetic trace. No Python at CLI startup.
+        (package / 'scripts').mkdir()
+        shutil.copy2(ROOT / 'scripts/check-proof.py', package / 'scripts/check-proof.py')
         for tree in ('runtime/src/main/java', 'examples', 'website/snippets', 'std', 'libraries'):
             if (ROOT / tree).is_dir():
                 shutil.copytree(ROOT / tree, package / tree,

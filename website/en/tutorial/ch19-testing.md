@@ -227,6 +227,50 @@ As you edit, try `sprig test --contracts src/prices.spr --against HEAD --json`. 
 
 Choose trusted code you can call repeatedly. Top-level statements in the module also run. A search covers only the inputs it tries. Ordinary runs and bundles enforce contracts too. A violation stops the call. Only test reports add limited previews of arguments and results.
 
+## 19.6 Check every price in a small model
+
+```sh
+sprig prove src/prices.spr --filter discount
+```
+
+Use the compiler from `main` for this experiment. The command is available when
+`sprig capabilities --json` reports `features.contractProofs`.
+
+Restore the original function from §19.5 and run the command. Why does it
+print `proved`? If the coupon exceeds the price, you pay zero. Otherwise
+the coupon is between zero and the price, so the subtraction fits in a
+signed 64-bit integer and the result stays in that range. Both branches
+cover every input allowed by the two `requires` clauses.
+
+Now try this version. Only coupons between 100 and 200 dollars count.
+Amounts are in cents.
+
+<<< @/snippets/book/ch19_testing/src/voucher.spr
+
+```sh
+sprig test --contracts src/prices.spr --seed 7 --samples 128
+sprig prove src/prices.spr --save tests/voucher.spr
+sprig test tests/voucher.spr
+```
+
+Replace the contents of `src/prices.spr` before running the three commands.
+The current sampler misses this bug with seed 7. The proof command reports
+`counterexample`. For example, a 10000-cent coupon on a zero-price order
+gives −10000. The last command reproduces the failure on the JVM. Keep the
+coupon range check, restore the original final line and rerun the test.
+
+If you committed the original rules, try
+`sprig prove src/prices.spr --against HEAD --json`. Change `price >= 0` to
+`price > 0` and run it again. The baseline check finds an old caller you
+just excluded. It also checks earlier guarantees if you delete them.
+
+`proved` applies to the written rules in this small model. Every order
+could still be free, so keep the example that checks `discount(10, 3) == 7`.
+If you see `vacuous`, no input meets your entry conditions. An unsupported
+operation, an inconclusive result or a timeout also fails the command.
+Keep file reads and other calls outside the calculation. Use `sprig help prove`
+to see which operations you can check.
+
 ## Summary
 
 - A test is an ordinary program: `check`/`check_error` register checks, `equal_int`, `equal_bool`, `equal_text` and `equal` compare values, `finish()` prints the tally and sets the exit status.
