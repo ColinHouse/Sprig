@@ -46,6 +46,7 @@ Bad:
 | `SPR-BUNDLE-LAYOUT` | Java 安装或 classpath 的布局没法打 bundle：没有可链接的运行时、jlink 失败，或旧的 bundle 删不掉。 |
 | `SPR-BUNDLE-TOOLS` | `build --bundle` 需要完整 JDK 的 jdeps 和 jlink，当前用的是 JRE。 |
 | `SPR-CLI-OPTION` | 命令行缺少必需参数，或者给了未知选项。 |
+| `SPR-TEST-CONTRACT` | 自动取样找不到可用输入、无法复现失败，或无法对照旧规则。 |
 | `SPR-WRAP-CHECK` | `sprig wrap` 生成的 Java 包装代码没有通过 Sprig 检查或格式化。 |
 
 ### B.3 词法与语法
@@ -118,6 +119,7 @@ Bad:
 
 | 错误码 | 什么时候出现 |
 |---|---|
+| `SPR-CONTRACT-CLAUSE` | 检查条件的位置和顺序、`result` 是否重名，以及条件中有没有会改变状态的调用。 |
 | `SPR-FLOW-BREAK` | `break` 只能出现在循环里。 |
 | `SPR-FLOW-CATCH-NEVER-THROWN` | catch 写了受检 Java 异常，但 try 块里没有任何东西可能抛出它。 |
 | `SPR-FLOW-CONTINUE` | `continue` 只能出现在循环里。 |
@@ -127,6 +129,7 @@ Bad:
 | `SPR-FLOW-THROWS-UNUSED` | 函数声明了受检 Java 异常，但函数体永远抛不出它。 |
 | `SPR-FLOW-UNREACHABLE` | 语句跟在一条必然退出的语句后面。 |
 | `SPR-PROGRAM-EXIT` | Sprig 程序以非零状态退出。 |
+| `SPR-RUNTIME-CONTRACT` | 调用方违反了前置条件，或函数违反了后置条件。查看报错指出的规则和行号。 |
 | `SPR-RUNTIME-ERROR` | 运行时未捕获的 Sprig Error 值；消息就是 Error 的内容。 |
 | `SPR-RUNTIME-EXCEPTION` | 运行时未捕获的 JVM 异常，带 Sprig 源码位置；`--stacktrace` 看完整 JVM 堆栈。 |
 
@@ -206,4 +209,5 @@ Bad:
 - [第 13 章：可空值](/tutorial/ch13-nullable)：`SPR-TYPE-NULL`、`SPR-TYPE-NULLABLE`。
 - [第 14 章：错误处理](/tutorial/ch14-errors)：`SPR-FLOW-THROWS`、`SPR-RUNTIME-ERROR`。
 - [第 18 章：模块、项目和依赖](/tutorial/ch18-modules-projects)：`SPR-MODULE-*`、`SPR-PROJECT-*`、`SPR-DEP-*`。
+- [第 19 章](/tutorial/ch19-testing)介绍了 `SPR-CONTRACT-CLAUSE`、`SPR-RUNTIME-CONTRACT` 和 `SPR-TEST-CONTRACT`。
 - [第 21 章：调用 Java](/tutorial/ch21-java)：`SPR-JVM-*`。

@@ -1,0 +1,3 @@
+func missing() -> Unit:
+    requires
+    pass

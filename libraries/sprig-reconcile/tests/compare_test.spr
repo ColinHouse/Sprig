@@ -1,5 +1,6 @@
 import "../src/reconcile.spr" as rec
 import "@csv/csv.spr" as csv
+import "@std/property.spr" as property
 import "@std/test.spr" as test
 
 func inventory() -> rec.Plan:
@@ -24,6 +25,26 @@ func compare_inventory() -> Unit throws Error:
     assert(report.items[4].status == rec.Status.Matched)
     assert(report.items[4].a[0].values == ["Tea ", "2.00"])
     assert(report.items[4].b[0].values == ["Tea", "2"])
+
+# Cover duplicates on a missing side as well as two nonempty sides.
+func multiplicities() -> Unit throws Error:
+    let counts = [0, 1, 2, 3, 10000]
+    let plan = rec.Plan(key="id", fields=[rec.field("x")])
+
+    func source(n: Int) -> rec.Source:
+        return rec.Source(name="input", columns=["id", "x"], rows=range(n).map(fn(i) => ["order", "1"]))
+
+    func check_pair(a: Int, b: Int) -> Unit throws Error:
+        let report = rec.compare(source(a), source(b), plan)
+        if a + b == 0:
+            assert(report.items.isEmpty())
+            return
+        assert(report.items.size() == 1)
+        let item = report.items[0]
+        assert(item.a.size() == a and item.b.size() == b)
+        assert((item.status == rec.Status.Duplicate) == (a > 1 or b > 1), "A=" + a + ", B=" + b)
+
+    property.each_pair(counts, counts, check_pair)
 
 func duplicates() -> Unit throws Error:
     let a = rec.parse("id,x\nx,1\ny,2\nx,3\nz,4", "left.csv")
@@ -179,6 +200,7 @@ test.check("ordered rules round trip and strict JSON input", rules)
 test.check("existing review with a literal marker", saved_header)
 test.check("report identity and review notes", checkpoints)
 test.check("inventory with different headers", compare_inventory)
+test.check("every pair of record counts", multiplicities)
 test.check("duplicates on either side", duplicates)
 test.check("quoted export and spreadsheet prefixes", export_text)
 test.check("invalid plans and input", invalid)

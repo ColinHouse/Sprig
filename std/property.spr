@@ -1,4 +1,26 @@
-# Test-only finite checks (#311). Use pure callbacks and immutable inputs.
+# Explore small input domains. Use deterministic callbacks and immutable inputs.
+
+# Visit the Cartesian product in row order. Empty input would skip every check.
+generic A, B:
+    func each_pair(left: List[A], right: List[B], check: fn(A, B) -> Unit throws Error) -> Unit throws Error:
+        if left.isEmpty() or right.isEmpty():
+            throw Error("cannot check pairs with an empty domain")
+        for a in left:
+            for b in right:
+                check(a, b)
+
+# Remove one element at a time, from left to right. Use this on short lists.
+generic T:
+    func deletions(items: List[T]) -> List[List[T]]:
+        ensures result.size() == items.size()
+        let choices: MutableList[List[T]] = []
+        for i in range(items.size()):
+            let candidate = items.toMutableList()
+            candidate.removeAt(i)
+            choices.append(candidate.toList())
+        return choices.toList()
+
+# Supply the parts of a check for an input type you define.
 # generate takes a seed, a zero-based sample number and a size bound.
 # check returns null on success and a stable failure name on a mismatch.
 generic T:
@@ -9,6 +31,7 @@ generic T:
         let measure: fn(T) -> Int
         let example: fn(T) -> String throws Error
 
+# The first failing input and the smallest one reached for the same reason.
 generic T:
     class Witness:
         let seed: Int
@@ -21,12 +44,14 @@ generic T:
         let attempts: Int
         let program: String
 
+        # Include only synthetic data in a law whose report you print.
         func report() -> String:
             let where = " (seed " + seed + ", sample " + sample + ", bound " + bound + ")"
             let steps = " (" + attempts + "/" + budget + " shrink attempts)"
             let start = why + where + "\nfirst " + first.toString()
             return start + "\nsmallest " + smallest.toString() + steps + "\n" + program
 
+# Generate a single sample and return null on success. Shrink only failures.
 generic T:
     func replay(law: Law[T], seed: Int, sample: Int, bound: Int, budget: Int) -> Witness[T]? throws Error:
         if sample < 0 or bound < 0 or budget < 0:
@@ -78,10 +103,11 @@ generic T:
         catch problem: Error:
             throw Error(stage + " error (seed " + seed + ", sample " + sample + "): " + problem.message)
 
+# Return the first failure. Every attempted reduction counts towards budget.
 generic T:
     func search(law: Law[T], seed: Int, samples: Int, bound: Int, budget: Int) -> Witness[T]? throws Error:
-        if samples < 0 or bound < 0 or budget < 0:
-            throw Error("negative sample count, bound or shrink budget")
+        if samples <= 0 or bound < 0 or budget < 0:
+            throw Error("expected a positive sample count and nonnegative bound and shrink budget")
         for i in range(samples):
             let witness = replay(law, seed, i, bound, budget)
             if witness != null:

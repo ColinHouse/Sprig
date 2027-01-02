@@ -35,7 +35,7 @@ The table lists the keywords in alphabetical order.
 | `or` | logical or, short-circuiting | Chapter 3 |
 | `pass` | a statement that does nothing | Chapter 6 |
 | `priv` | Keep a declaration, field or method private to its file | Chapters 11 and 18 |
-| `requires` | a capability constraint on a generic function | Chapter 16 |
+| `requires` | a generic capability bound or a function entry check | Chapters 16 and 19 |
 | `return` | return from a function | Chapter 7 |
 | `rethrows` | the function throws only what its function arguments throw | Chapter 15 |
 | `throw` | throw an error | Chapter 14 |
@@ -46,7 +46,7 @@ The table lists the keywords in alphabetical order.
 | `variant` | declare a variant (a closed set of types) | Chapter 12 |
 | `while` | a while loop | Chapter 6 |
 
-Two words that look like keywords are not: `export` and `to` (in `conform A to B`) are "contextual words" with a special meaning only in that position, and they can be used as ordinary names:
+You can use `export`, `to` and `ensures` as ordinary names. Their special meaning depends on where you write them. In a function, `ensures (result > 0)` checks a guarantee and `ensures(x)` calls a function named `ensures`.
 
 <<< @/snippets/book_en/appendix_c_contextual.spr
 

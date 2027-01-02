@@ -118,6 +118,15 @@ public final class Explanations {
                 out.put("safeFixes", List.of("Write Box[Int], identity[String](...) or Entry[String, Int](...) with every parameter in declaration order, or leave the arguments of a call out entirely when its arguments determine them."));
                 out.put("relatedCodes", List.of(Codes.GENERIC_ARGS_REQUIRED));
             }
+            case Codes.CONTRACT_CLAUSE, Codes.RUNTIME_CONTRACT, Codes.TEST_CONTRACT -> {
+                out.put("whyMatters", "A caller supplies valid inputs. The function owes its caller every ensures clause on a normal return.");
+                out.put("commonCauses", List.of("A clause follows a statement, calls a helper, or shadows result.",
+                        "The inputs violate requires, the returned value breaks ensures, or the test domain was exhausted."));
+                out.put("safeFixes", List.of("Place Bool clauses first, after any generic bounds.",
+                        "Replay the input and repair the caller or implementation. Review changes to the rule separately.",
+                        "For a narrow domain, provide explicit cases in a project test."));
+                out.put("relatedCodes", List.of(Codes.TYPE_CONDITION, Codes.RUNTIME_CONTRACT));
+            }
             case Codes.GENERIC_CONSTRAINT -> {
                 out.put("whyMatters", "Capabilities are closed and checked: a generic function states what it needs, and every call proves it.");
                 out.put("commonCauses", List.of("A requires clause names a capability other than Equatable or Comparable, or is not a leading statement.",
@@ -850,6 +859,7 @@ public final class Explanations {
     }
 
     private static String topic(String code) {
+        if (code.equals(Codes.CONTRACT_CLAUSE) || code.equals(Codes.TEST_CONTRACT) || code.equals(Codes.RUNTIME_CONTRACT)) return "testing";
         if (code.contains("GENERIC")) return "generics";
         if (code.contains("NULL")) return "nullability";
         if (code.contains("FUNCTION") || code.contains("CALLABLE")) return "functions";

@@ -35,7 +35,7 @@
 | `or` | 逻辑或，短路 | 第 3 章 |
 | `pass` | 什么也不做的语句 | 第 6 章 |
 | `priv` | 把声明、字段或方法的可见范围限制在当前文件 | 第 11、18 章 |
-| `requires` | 泛型函数的能力约束 | 第 16 章 |
+| `requires` | 泛型能力约束或函数的前置条件 | 第 16、19 章 |
 | `return` | 从函数返回 | 第 7 章 |
 | `rethrows` | 函数只抛它的函数参数抛出的错 | 第 15 章 |
 | `throw` | 抛出错误 | 第 14 章 |
@@ -46,7 +46,7 @@
 | `variant` | 声明 variant（封闭的类型集合） | 第 12 章 |
 | `while` | 当型循环 | 第 6 章 |
 
-两个看起来像关键字的词其实不是：`export` 和 `to`（`conform A to B` 里的 `to`）是"上下文词"，只在那个位置有特殊含义，可以被用作变量名：
+`export`、`to` 和 `ensures` 只在特定位置有特殊含义，平时可以用作普通名字。在函数里，`ensures (result > 0)` 检查返回值，`ensures(x)` 则调用名叫 `ensures` 的函数。
 
 <<< @/snippets/book/appendix_c_contextual.spr
 

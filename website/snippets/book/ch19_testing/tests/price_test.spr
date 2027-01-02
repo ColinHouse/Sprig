@@ -1,0 +1,13 @@
+import "../src/prices.spr" as prices
+import "@std/property.spr" as property
+
+func check_coupon(price: Int, amount: Int) -> Unit:
+    let due = prices.discount(price, amount)
+    if amount < price:
+        assert(due + amount == price)
+    else:
+        assert(due == 0)
+
+property.each_pair([0, 10, 15], [0, 3, 10, 15], check_coupon)
+print(prices.discount(10, 3))
+print(prices.discount(10, 15))

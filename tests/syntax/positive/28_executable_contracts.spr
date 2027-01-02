@@ -1,0 +1,10 @@
+generic T:
+    func bounded(x: T, maximum: T) -> T:
+        requires T: Comparable
+        requires x <= maximum
+        ensures result <= maximum
+        return x
+
+func ensures(value: Bool) -> Bool:
+    return value
+ensures(true)

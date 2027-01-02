@@ -54,6 +54,31 @@ public abstract class Stmt extends Node {
         }
     }
 
+    /** An executable clause. A generic capability stays a separate Requires. */
+    public static final class Contract extends Stmt {
+        public final boolean post;
+        public final Expr condition;
+        public final String text;
+        /** Set when the clause comes from a different source revision. */
+        public String sourceName;
+
+        public Contract(boolean post, Expr condition, String text) {
+            this.post = post;
+            this.condition = condition;
+            this.text = text;
+        }
+
+        public String keyword() {
+            return post ? "ensures" : "requires";
+        }
+
+        /** Bound the generated JVM string constant and the diagnostic. */
+        public String displayText() {
+            return text.codePointCount(0, text.length()) <= 4096 ? text
+                    : text.substring(0, text.offsetByCodePoints(0, 4096)) + "...";
+        }
+    }
+
     /** {@code target op= value}, including plain `=`. */
     public static final class Assign extends Stmt {
         public final Expr target;

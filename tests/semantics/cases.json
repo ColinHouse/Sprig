@@ -1096,5 +1096,17 @@
   {"file": "callback_collection_effect.spr", "expected_diagnostic": "SPR-FLOW-THROWS", "status": "implemented", "source": "#318: callback collection effect"},
   {"file": "callback_collection_mixed.spr", "expected_diagnostic": "SPR-TYPE-ASSIGN", "status": "implemented", "source": "#318: a branch returns an existing list"},
   {"file": "callback_collection_all_null.spr", "expected_diagnostic": "SPR-TYPE-INFER", "status": "implemented", "source": "#318: callback collection all null"},
-  {"file": "callback_collection_scalar.spr", "expected_diagnostic": "SPR-TYPE-ASSIGN", "status": "implemented", "source": "#318: callback collection scalar"}
+  {"file": "callback_collection_scalar.spr", "expected_diagnostic": "SPR-TYPE-ASSIGN", "status": "implemented", "source": "#318: callback collection scalar"},
+  {"file": "clause_placement.spr", "expected_diagnostic": "SPR-CONTRACT-CLAUSE", "status": "implemented", "source": "#322: placement"},
+  {"file": "clause_nested.spr", "expected_diagnostic": "SPR-CONTRACT-CLAUSE", "status": "implemented", "source": "#322: nested"},
+  {"file": "clause_late.spr", "expected_diagnostic": "SPR-CONTRACT-CLAUSE", "status": "implemented", "source": "#322: late"},
+  {"file": "clause_order.spr", "expected_diagnostic": "SPR-CONTRACT-CLAUSE", "status": "implemented", "source": "#322: order"},
+  {"file": "clause_bool.spr", "expected_diagnostic": "SPR-TYPE-CONDITION", "status": "implemented", "source": "#322: bool"},
+  {"file": "clause_side_effect.spr", "expected_diagnostic": "SPR-CONTRACT-CLAUSE", "status": "implemented", "source": "#322: side effect"},
+  {"file": "clause_result_entry.spr", "expected_diagnostic": "SPR-NAME-UNRESOLVED", "status": "implemented", "source": "#322: result entry"},
+  {"file": "clause_result_scope.spr", "expected_diagnostic": "SPR-NAME-UNRESOLVED", "status": "implemented", "source": "#322: result scope"},
+  {"file": "clause_result_unit.spr", "expected_diagnostic": "SPR-NAME-UNRESOLVED", "status": "implemented", "source": "#322: result unit"},
+  {"file": "clause_exit_fact.spr", "expected_diagnostic": "SPR-TYPE-NULLABLE", "status": "implemented", "source": "#322: exit conditions do not narrow the body"},
+  {"file": "clause_mutation.spr", "expected_diagnostic": "SPR-CONTRACT-CLAUSE", "status": "implemented", "source": "#322: built-in mutation"},
+  {"file": "clause_result_shadow.spr", "expected_diagnostic": "SPR-CONTRACT-CLAUSE", "status": "implemented", "source": "#322: result shadow"}
 ]

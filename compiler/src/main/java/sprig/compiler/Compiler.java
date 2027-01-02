@@ -35,7 +35,11 @@ public final class Compiler {
 
     /** Parse one file without semantics (used by the syntax test tier). */
     public Module parseOnly(Path file) throws IOException {
-        var tree = ParserFrontend.parseFile(file, diagnostics);
+        return parseOnly(file, ParserFrontend.readSource(file));
+    }
+
+    public Module parseOnly(Path file, String source) {
+        var tree = ParserFrontend.parse(file, file.toUri().toString(), source, diagnostics);
         if (diagnostics.hasErrors()) {
             return null;
         }
@@ -44,10 +48,31 @@ public final class Compiler {
     }
 
     public Compilation compile(Path mainFile) throws IOException {
+        return compile(mainFile, null);
+    }
+
+    /** For test --against, substitute only the old clauses before name resolution.
+     * No imports, initializers, default arguments or body from the baseline execute. */
+    public Compilation compile(Path mainFile, Decl.Func previous) throws IOException {
         Map<Path, Module> modules = new LinkedHashMap<>();
         List<Module> order = new ArrayList<>();
         load(mainFile.toAbsolutePath().normalize(), modules, order, new ArrayList<>());
         Module main = modules.get(mainFile.toAbsolutePath().normalize());
+        if (main != null && previous != null && !diagnostics.hasErrors()) {
+            Decl.Func now = main.findFunction(previous.name);
+            if (now != null) {
+                List<sprig.compiler.ast.Stmt> body = new ArrayList<>();
+                body.addAll(previous.contracts());
+                for (var stmt : now.body) {
+                    if (!(stmt instanceof sprig.compiler.ast.Stmt.Contract)) body.add(stmt);
+                }
+                var checked = new Decl.Func(now.name, now.params, now.returnTypeRef, now.throwsRefs, body);
+                checked.nameSpan = now.nameSpan;
+                checked.span = now.span;
+                checked.rethrows = now.rethrows;
+                main.decls.set(main.decls.indexOf(now), checked);
+            }
+        }
         // A recoverable front-end error (an if expression still missing its else)
         // keeps a well-formed AST, so the later phases run on it for the editor;
         // the program still does not compile.

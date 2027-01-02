@@ -1,4 +1,4 @@
-import "./finite.spr" as find
+import "@std/property.spr" as find
 import "@std/bytes.spr" as bytes
 import "@std/json.spr" as json
 import "@std/text.spr" as text
@@ -11,14 +11,6 @@ func generate(seed: Int, sample: Int, limit: Int) -> List[Int]:
     let start = seed + sample.divTrunc(limit + 1)
     let length = limit - sample % (limit + 1)
     return range(length).map(fn(i) => alphabet[(start + i) % alphabet.size()])
-
-func smaller(codes: List[Int]) -> List[List[Int]]:
-    let choices: MutableList[List[Int]] = []
-    for i in range(codes.size()):
-        let candidate = codes.toMutableList()
-        candidate.removeAt(i)
-        choices.append(candidate.toList())
-    return choices.toList()
 
 func round_trip(codes: List[Int]) -> String? throws Error:
     let value = text.join(codes.map(fn(c) => String.fromCode(c)), "")
@@ -39,7 +31,7 @@ func program(codes: List[Int]) -> String:
         "assert(json.parse(bytes.to_utf8(sent)) == json.Value.Text(value=value))"
     ], "\n")
 
-let law = find.Law[List[Int]](generate=generate, check=round_trip, smaller=smaller,
+let law = find.Law[List[Int]](generate=generate, check=round_trip, smaller=fn(xs) => find.deletions(xs),
     measure=fn(xs) => xs.size(), example=program)
 let bound = 11
 let witness = find.search(law, 19, alphabet.size() * (bound + 1), bound, 48)
@@ -106,4 +98,20 @@ expect_error(find.Law[Int](generate=sample, check=check, smaller=reduce, measure
 expect_error(find.Law[Int](generate=sample, check=check, smaller=reduce, measure=fn(n) => -1, example=wrong), "measure")
 expect_error(find.Law[Int](generate=sample, check=unstable, smaller=fn(n) => [n], measure=fn(n) => n, example=wrong), "reproduce")
 expect_error(find.Law[Int](generate=fn(s, i, n) => n + 1, check=check, smaller=reduce, measure=fn(n) => n, example=wrong), "exceeds")
+assert(find.deletions[Int]([]).isEmpty())
+assert(find.deletions([1, 2, 3]) == [[2, 3], [1, 3], [1, 2]])
+let visited: MutableList[String] = []
+find.each_pair([1, 2], ["a", "b"], fn(i, s) => visited.append(s + i))
+assert(visited.toList() == ["a1", "b1", "a2", "b2"])
+
+func empty_pair() -> Unit throws Error:
+    let none: List[Int] = []
+    try:
+        find.each_pair(none, [1], fn(i, j) => assert(i == j))
+    catch problem: Error:
+        assert(problem.message.contains("empty"))
+        return
+    throw Error("empty domain counted as a pass")
+
+empty_pair()
 print("harness errors stay distinct")

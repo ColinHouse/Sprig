@@ -11,6 +11,7 @@ import sprig.compiler.sem.BuiltinMembers;
 import sprig.compiler.types.ListType;
 import sprig.compiler.types.MapType;
 import sprig.compiler.types.NativeType;
+import sprig.runtime.test.ContractProbe;
 
 /** Versioned, packaged source of truth for agent-facing language/tool metadata. */
 public final class Catalog {
@@ -209,6 +210,13 @@ public final class Catalog {
         testing.put("runtimeTimeoutSeconds", 30);
         testing.put("externalClasspath", true);
         testing.put("defaultJobs", 1);
+        Map<String, Object> contracts = new LinkedHashMap<>();
+        contracts.put("alwaysChecked", true);
+        contracts.put("values", "test-only");
+        contracts.put("defaultSamples", ContractProbe.DEFAULT_SAMPLES);
+        contracts.put("shrinkBudget", ContractProbe.SHRINK_BUDGET);
+        contracts.put("domains", List.of("Int", "Int32", "String", "Bool", "local public enum", "List", "nullable"));
+        testing.put("contracts", contracts);
         result.put("testRunner", testing);
         return result;
     }

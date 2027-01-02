@@ -1,0 +1,3 @@
+func change(items: MutableList[Int]) -> Bool:
+    requires items.remove(0)
+    return true

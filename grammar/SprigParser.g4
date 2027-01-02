@@ -117,12 +117,17 @@ statement
 // A block expression already ends in DEDENT, which closes its physical line.
 statementEnd: NEWLINE | {_input.LT(-1).getType() == DEDENT}?;
 simpleStatement
-    : variableDeclaration | assignment | requiresStatement
+    : variableDeclaration | assignment | requiresStatement | ensuresStatement
     | RETURN expression? | BREAK | CONTINUE | PASS | THROW expression
     | orExpression
     ;
-// v0.8 capability clause, valid only at the start of a generic function suite.
-requiresStatement: REQUIRES IDENT COLON qualifiedName;
+// Capability bounds come first. A Boolean requirement has no colon.
+requiresStatement: REQUIRES (IDENT COLON qualifiedName | expression);
+// Contextual like 'to'. In particular, ensures(x) remains a function call.
+ensuresStatement
+    : {"ensures".equals(_input.LT(1).getText())
+       && _input.LT(1).getStopIndex() + 1 < _input.LT(2).getStartIndex()}? IDENT expression
+    ;
 assignment: assignmentTarget assignmentOperator expression;
 assignmentTarget: IDENT (DOT IDENT | LBRACK expression RBRACK)*;
 assignmentOperator: ASSIGN | PLUS_ASSIGN | MINUS_ASSIGN | STAR_ASSIGN | SLASH_ASSIGN | PERCENT_ASSIGN;

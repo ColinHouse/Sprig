@@ -1,0 +1,6 @@
+func discount(price: Int, amount: Int) -> Int:
+    requires price >= 0
+    requires amount >= 0
+    ensures result >= 0
+    ensures result <= price
+    return if amount > price: 0 else: price - amount

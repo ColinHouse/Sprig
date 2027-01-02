@@ -187,9 +187,14 @@ def main():
         command(project, "resolve", "--offline")
         result = json.loads(command(project, "test", "--offline", "--json"))
         assert result["summary"] == {"passed": 2, "failed": 0, "total": 2}, result
-        outputs = [row["programOutput"] for row in result["tests"]]
-        assert any("5 passed, 0 failed" in text for text in outputs), outputs
-        assert any("2 passed, 0 failed" in text for text in outputs), outputs
+        outputs = {Path(row["path"]).name: row["programOutput"].splitlines() for row in result["tests"]}
+        assert "5 passed, 0 failed" in outputs["controls_test.spr"], outputs
+        assert outputs["sorting_test.spr"] == [
+            "ok exact UTF-8 limit after line ending conversion",
+            "ok reverse keeps every filter and query",
+            "ok sorting twice keeps filters and dismisses errors",
+            "3 passed, 0 failed",
+        ], outputs
         board(project)
     print("UI passed: headless sessions, nested components, typed actions, session isolation, stale pages, HTML escaping and Gateboard logs")
 

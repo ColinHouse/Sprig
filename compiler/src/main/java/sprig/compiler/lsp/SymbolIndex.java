@@ -363,6 +363,8 @@ final class SymbolIndex {
             } else if (stmt instanceof Stmt.Assign assign) {
                 expr(assign.target);
                 expr(assign.value);
+            } else if (stmt instanceof Stmt.Contract clause) {
+                expr(clause.condition);
             } else if (stmt instanceof Stmt.ExprStmt exprStmt) {
                 expr(exprStmt.expr);
             } else if (stmt instanceof Stmt.Return ret) {

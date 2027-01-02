@@ -168,6 +168,11 @@ let initial = "init"
 func tag(label: String = initial, end: String = "!") -> String:
     return label + end
 
+func validate(label: String) -> String:
+    requires not label.isEmpty()
+    ensures result.isEmpty()
+    return label
+
 class Box:
     func log(values: MutableList[Int] = []) -> Unit:
         values.append(1)
@@ -180,6 +185,21 @@ class Box:
           '        var box = new sprig.user.defaults.$Box();\n'
           '        box.log(); box.log();\n',
           "init!\ngiven!\n1\n1\n")
+
+    drive("entry and exit checks for Java callers", project, shapes, "Contracts",
+          '        for (var arg : new String[]{"", "private-value"}) {\n'
+          '            try {\n'
+          '                sprig.user.defaults.$M_main.fn$validate(arg);\n'
+          '                throw new IllegalStateException("missed violation");\n'
+          '            } catch (AssertionError error) {\n'
+          '                String rule = arg.isEmpty() ? "requires" : "ensures";\n'
+          '                if (!error.getClass().getName().endsWith(".ContractViolation")\n'
+          '                        || !error.getMessage().contains(rule) || !error.getMessage().contains("main.spr:")\n'
+          '                        || error.getMessage().contains("private-value")) throw error;\n'
+          '                System.out.println(rule);\n'
+          '            }\n'
+          '        }\n',
+          "requires\nensures\n")
 
 
 def check_reproduction(home: Path) -> None:

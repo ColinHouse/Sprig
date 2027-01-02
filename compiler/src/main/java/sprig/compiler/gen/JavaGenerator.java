@@ -13,6 +13,9 @@ import sprig.compiler.ast.Decl;
 import sprig.compiler.ast.Expr;
 import sprig.compiler.ast.Module;
 import sprig.compiler.ast.Stmt;
+import sprig.compiler.diag.Codes;
+import sprig.compiler.diag.Diagnostic;
+import sprig.compiler.diag.Phase;
 import sprig.compiler.diag.Diagnostics;
 import sprig.compiler.diag.Span;
 import sprig.compiler.sem.ResolvedCall;
@@ -99,6 +102,15 @@ public final class JavaGenerator {
     private Module currentModule;
     private Decl.ClassDecl currentClassDecl;
     private Type currentReturnType;
+    private boolean testing;
+    private Decl.Func probe;
+
+    /** Only sprig test can generate a reporter that observes input values. */
+    public JavaGenerator forTest(Decl.Func target) {
+        testing = true;
+        probe = target;
+        return this;
+    }
 
     public JavaGenerator(Compilation compilation, Diagnostics diagnostics, Packages packages) {
         this(compilation, diagnostics, packages, BUILTIN_PACKAGE_ROOTS);
@@ -143,7 +155,9 @@ public final class JavaGenerator {
         if (!collisions.isEmpty()) {
             Set<String> roots = new java.util.HashSet<>(reservedRoots);
             roots.addAll(referencedRoots);
-            return new JavaGenerator(compilation, diagnostics, packages, Set.copyOf(roots)).generate();
+            JavaGenerator retry = new JavaGenerator(compilation, diagnostics, packages, Set.copyOf(roots));
+            if (testing) retry.forTest(probe);
+            return retry.generate();
         }
         return output;
     }
@@ -896,13 +910,20 @@ public final class JavaGenerator {
         w.open("try");
         w.line(runtime + ".host.HostSystem.setArguments(args);");
         w.line("sprigMain();");
+        if (module == compilation.main && probe != null) w.line("$probe();");
         w.line(runtime + ".SprigRuntime.endProgram();");
         w.close();
         w.open("catch (java.lang.Throwable failure)");
+        if (testing && module == compilation.main) {
+            w.open("if (failure instanceof " + runtime + ".ContractViolation $violation)");
+            w.line(runtime + ".test.ContractReport.write($violation.details);");
+            w.close();
+        }
         w.line(runtime + ".SprigRuntime.reportRuntimeFailure(failure);");
         w.line("java.lang.System.exit(1);");
         w.close();
         w.close();
+        if (module == compilation.main && probe != null) emitProbe(w, probe);
         w.close();
         String file = pkgDir + "/" + moduleClassNames.get(module) + ".java";
         emitFile(file, w);
@@ -1110,11 +1131,17 @@ public final class JavaGenerator {
     }
 
     private String signature(Decl.Func func, Decl.ClassDecl owner, int arity, boolean shaped) {
+        return signature(func, owner, arity, shaped, false);
+    }
+
+    private String signature(Decl.Func func, Decl.ClassDecl owner, int arity, boolean shaped, boolean body) {
         StringBuilder sig = new StringBuilder();
-        if (!func.modulePrivate) sig.append("public ");
+        if (body) sig.append("private ");
+        else if (!func.modulePrivate) sig.append("public ");
         if (owner == null && !func.local) sig.append("static ");
         sig.append(func.returnType == NativeType.UNIT ? "void" : javaType(func.returnType));
-        sig.append(' ').append(owner == null ? fnName(func) : methodName(func)).append(shaped ? "$data(" : "(");
+        sig.append(body ? " $body$" : " ").append(owner == null ? fnName(func) : methodName(func))
+                .append(shaped ? "$data(" : "(");
         if (shaped) sig.append(shapes(true, false)).append(arity > 0 ? ", " : "");
         for (int i = 0; i < arity; i++) {
             if (i > 0) {
@@ -1182,9 +1209,7 @@ public final class JavaGenerator {
                         + "\"foreign boundary: parameter '" + param.name + "' must be non-null\");");
             }
         }
-        for (Stmt stmt : func.body) {
-            emitStmt(w, stmt);
-        }
+        emitBody(w, func, owner);
         shapeOwner = null;
         w.close();
     }
@@ -1223,13 +1248,120 @@ public final class JavaGenerator {
         }
         w.map(func.span);
         w.open(signature(func, null, func.params.size(), false));
-        for (Stmt child : func.body) emitStmt(w, child);
+        emitBody(w, func, null);
         w.close();
         w.close();
         w.line("final " + type + " " + localName(func.symbol) + " = new " + type + "();");
         activeLocalFunctions.remove(func);
         lambdaDepth--;
         currentReturnType = outerReturn;
+    }
+
+    /** A test-only call site. Its arguments have the same types as an ordinary call. */
+    private void emitProbe(JavaWriter w, Decl.Func func) {
+        resetLocals();
+        List<String> domains = new ArrayList<>();
+        for (Decl.Param p : func.params) {
+            String domain = domain(p.type, 0);
+            if (domain == null) {
+                diagnostics.add(Diagnostic.error(Codes.TEST_CONTRACT, Phase.TYPE,
+                        "Cannot generate " + p.type.display() + " for '" + p.name + "' in " + func.name,
+                        currentModule.uri, p.nameSpan).withHint("Supply explicit inputs in a project test."));
+                return;
+            }
+            domains.add(domain);
+        }
+        w.open("private static void $probe() throws java.lang.Exception");
+        w.open(runtime + ".test.ContractProbe.run(" + quote(func.name) + ", new " + runtime
+                + ".test.Samples[]{" + String.join(", ", domains) + "}, $inputs ->");
+        List<String> args = new ArrayList<>();
+        for (Decl.Param p : func.params) {
+            String type = javaType(p.type);
+            String name = localName(p.symbol);
+            w.line(type + " " + name + " = (" + type + ") $inputs[" + args.size() + "];");
+            args.add(name);
+        }
+        // Reject only inputs outside this function's domain. A violation in a
+        // downstream call (including a recursive call) is a real failure.
+        for (Stmt.Contract clause : func.contracts()) {
+            if (clause.post) continue;
+            w.map(clause.span);
+            w.line("if (!(" + emitExpr(clause.condition) + ")) return false;");
+        }
+        w.map(func.span);
+        w.line(fnName(func) + "(" + String.join(", ", args) + ");");
+        w.line("return true;");
+        w.dedent();
+        w.line("});");
+        w.close();
+    }
+
+    private String domain(Type type, int depth) {
+        String factory = runtime + ".test.Samples.";
+        String base = switch (type.nonNull()) {
+            case NativeType t when t == NativeType.INT || t == NativeType.INT32 ->
+                    factory + "integer(" + (t == NativeType.INT32) + ")";
+            case NativeType t when t == NativeType.BOOL -> factory + "bool()";
+            case NativeType t when t == NativeType.STRING -> factory + "text()";
+            case EnumType e when currentModule.decls.contains(e.decl) && !e.decl.modulePrivate ->
+                    factory + "choices(" + javaType(e) + ".values(), new String[]{"
+                            + String.join(", ", e.decl.cases.stream()
+                            .map(c -> quote(e.decl.name + "." + c)).toList()) + "})";
+            case ListType list when !list.mutable && depth < 2 -> {
+                String child = domain(list.element, depth + 1);
+                yield child == null ? null : factory + "lists(" + child + ")";
+            }
+            default -> null;
+        };
+        return base != null && type.isNullable() ? factory + "nullable(" + base + ")" : base;
+    }
+
+    // Invoke the body once, so Java completes every finally before we observe
+    // the value. A throw (including one from finally) bypasses postconditions.
+    // Local functions capture the surrounding shapes rather than taking them.
+    private void emitBody(JavaWriter w, Decl.Func func, Decl.ClassDecl owner) {
+        List<Stmt.Contract> clauses = func.contracts();
+        for (Stmt.Contract clause : clauses) {
+            if (!clause.post) emitClause(w, func, clause);
+        }
+        if (clauses.stream().anyMatch(c -> c.post)) {
+            boolean shaped = shapeOwner != null && !func.local;
+            String method = owner == null ? fnName(func) : methodName(func);
+            String args = String.join(", ", func.params.stream().map(p -> localName(p.symbol)).toList());
+            String call = "$body$" + method + (shaped ? "$data(" : "(")
+                    + (shaped ? parameters(shapes(false, false), args) : args) + ");";
+            String result = func.resultSymbol == null ? null : localName(func.resultSymbol);
+            w.map(func.span);
+            w.line(result == null ? call : "final " + javaType(func.returnType) + " " + result + " = " + call);
+            for (Stmt.Contract clause : clauses) {
+                if (clause.post) emitClause(w, func, clause);
+            }
+            if (result != null) w.line("return " + result + ";");
+            w.close();
+            w.open(signature(func, owner, func.params.size(), shaped, true));
+        }
+        for (Stmt child : func.body) emitStmt(w, child);
+    }
+
+    private void emitClause(JavaWriter w, Decl.Func func, Stmt.Contract clause) {
+        String name = func.owner == null ? func.name : func.owner.name + "." + func.name;
+        String source = clause.sourceName != null ? clause.sourceName : currentModule.path.getFileName().toString();
+        String where = source + ":" + clause.span.display();
+        w.map(clause.span);
+        w.open("if (!(" + emitExpr(clause.condition) + "))");
+        w.map(clause.span);
+        String failure = "new " + runtime + ".ContractViolation(" + quote(name) + ", "
+                + quote(clause.keyword()) + ", " + quote(clause.displayText()) + ", " + quote(where) + ")";
+        if (testing) {
+            boolean result = clause.post && func.resultSymbol != null;
+            String names = String.join(", ", func.params.stream().map(p -> quote(p.name)).toList());
+            String args = String.join(", ", func.params.stream().map(p -> localName(p.symbol)).toList());
+            failure = runtime + ".test.ContractReport.describe(" + failure + ", new String[]{" + names
+                    + "}, new Object[]{" + args + "}, " + result + ", "
+                    + (result ? localName(func.resultSymbol) : "null") + ")";
+        }
+        w.line("throw " + failure + ";");
+        w.close();
     }
 
     private void emitStmt(JavaWriter w, Stmt stmt) {

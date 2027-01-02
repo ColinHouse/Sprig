@@ -1,0 +1,13 @@
+# The return value comes from the chosen arm. The final state comes from cleanup.
+func take(items: MutableList[String]) -> String:
+    requires not items.isEmpty()
+    ensures items.isEmpty()
+    ensures result.length() > 0
+    try:
+        return items[0]
+    finally:
+        items.clear()
+
+let names: MutableList[String] = ["Ada"]
+print(take(names))
+print(names.size())

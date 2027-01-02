@@ -235,7 +235,13 @@ def main():
         (cli / "args.spr").write_text('''import "@std/process.spr" as process
 import "@std/files.spr" as files
 import sprig.runtime.host.HostText as HostText
+func validate(secret: String, ok: Bool) -> String:
+    requires not secret.isEmpty()
+    ensures ok
+    return secret
 let args = process.arguments()
+if args.size() == 2:
+    validate(args[0], false)
 print("count " + args.size())
 for argument in args:
     print("[" + argument + "]")
@@ -271,6 +277,17 @@ if args.size() > 2:
         out, err = decoded(result)
         check("cli-exit-zero", result.returncode == 0 and out.startswith("count 1\n[a]\n") and err == "warned 1\n",
               f"exit={result.returncode} out={out!r} err={err!r}")
+
+        # Test-only reporting is a compiler decision. An environment variable
+        # cannot enable it in an installed application.
+        for secret, clause in [("", "requires not secret.isEmpty()"), ("private-value", "ensures ok")]:
+            result = run_launcher(launcher_of(cli_bundle, "args"), [secret, "two"],
+                                  dict(env, SPRIG_TEST_TMPDIR=str(elsewhere)), elsewhere)
+            out, err = decoded(result)
+            check("cli-protects-" + clause.split()[0], result.returncode == 1 and out == ""
+                  and clause in err and "args.spr:" in err and "private-value" not in err
+                  and "false" not in err and not (work / "contract.properties").exists(),
+                  f"exit={result.returncode} out={out!r} err={err!r}")
 
         # 3. a project with a Maven dependency (commons-text)
         maven = work / "maven_slug"

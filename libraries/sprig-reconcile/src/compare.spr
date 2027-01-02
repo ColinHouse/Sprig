@@ -215,6 +215,7 @@ priv func index(source: Source, key: String, names: List[String], plan: Plan, gr
             group.b.append(entry)
 
 priv func classify(key: String, group: Group, plan: Plan) -> Item:
+    ensures (result.status == Status.Duplicate) == (group.a.size() > 1 or group.b.size() > 1)
     let a = group.a.map(fn(entry) => entry.row)
     let b = group.b.map(fn(entry) => entry.row)
     let changed: MutableList[String] = []

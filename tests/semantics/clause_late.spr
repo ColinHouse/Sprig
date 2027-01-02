@@ -1,0 +1,4 @@
+func f() -> Int:
+    let n = 2
+    ensures result > 0
+    return n

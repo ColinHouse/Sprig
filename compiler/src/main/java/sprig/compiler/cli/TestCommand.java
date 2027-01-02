@@ -44,11 +44,15 @@ public final class TestCommand {
     private TestCommand() {}
 
     private record Options(Path path, String filter, int jobs, List<String> classpath,
-                           boolean json, boolean offline, String error) {}
-    private record Case(Path source, String name, String mode) {}
+                           boolean json, boolean offline, ContractTests.Request contracts, String error) {}
+    private record Case(Path source, String name, String mode, ContractTests.Target probe) {}
     private record Expectation(Set<String> codes, boolean exact) {}
     private record Outcome(String status, List<Diagnostic> diagnostics,
-                           String stdout, String stderr, String failure) {}
+                           String stdout, String stderr, String failure, Map<String, Object> contract) {
+        Outcome(String status, List<Diagnostic> diagnostics, String stdout, String stderr, String failure) {
+            this(status, diagnostics, stdout, stderr, failure, Map.of());
+        }
+    }
 
     public static int run(String[] args) throws IOException, InterruptedException {
         Options options = parse(args);
@@ -101,8 +105,20 @@ public final class TestCommand {
         }
 
         List<Case> cases;
+        List<Map<String, Object>> changes = new ArrayList<>();
         try {
-            cases = discover(target, testsRoot, options.filter);
+            if (options.contracts.enabled) {
+                cases = new ArrayList<>();
+                for (ContractTests.Target probe : options.contracts.select(target, testsRoot, options.filter, changes)) {
+                    String name = project.root.relativize(target).toString().replace('\\', '/') + "::" + probe.name();
+                    cases.add(new Case(target, name + (probe.previous() == null ? "" : " [baseline]"), "contract", probe));
+                }
+                if (!options.json) ContractTests.printChanges(changes);
+            } else {
+                cases = discover(target, testsRoot, options.filter);
+            }
+        } catch (ContractTests.Invalid e) {
+            return globalError(options.json, Codes.TEST_CONTRACT, e.getMessage(), target.toUri().toString(), 2);
         } catch (IOException e) {
             return globalError(options.json, Codes.CLI_OPTION,
                     "Cannot discover tests: " + e.getMessage(), target.toUri().toString(), 2);
@@ -138,6 +154,7 @@ public final class TestCommand {
                     failed++;
                     if (outcome.status.equals("error")) runnerError = true;
                 }
+                options.contracts.saveRegression(project.root, outcome.contract);
                 rows.add(row(test, outcome));
                 if (!options.json) printHuman(test, outcome);
             }
@@ -153,6 +170,7 @@ public final class TestCommand {
         data.put("command", "test");
         data.put("exitCode", exit);
         data.put("summary", summary);
+        if (options.contracts.against != null) data.put("contractChanges", changes);
         data.put("tests", rows);
         data.put("diagnostics", List.of());
         if (options.json) System.out.println(ToolJson.encode(data));
@@ -172,11 +190,24 @@ public final class TestCommand {
         List<String> classpath = new ArrayList<>();
         boolean json = false;
         boolean offline = false;
+        ContractTests.Request contracts = new ContractTests.Request();
         String error = null;
         for (int i = 1; i < args.length; i++) {
             switch (args[i]) {
                 case "--json" -> json = true;
                 case "--offline" -> offline = true;
+                case "--contracts" -> contracts.enabled = true;
+                case "--seed", "--samples", "--replay", "--against", "--save" -> {
+                    String option = args[i];
+                    if (i + 1 >= args.length || args[i + 1].startsWith("--")) error = option + " needs a value";
+                    else {
+                        try {
+                            contracts.option(option, args[++i]);
+                        } catch (IllegalArgumentException e) {
+                            error = "Invalid value for " + option + ": " + args[i];
+                        }
+                    }
+                }
                 case "--jobs" -> {
                     if (i + 1 >= args.length || args[i + 1].startsWith("--")) {
                         error = "--jobs requires a positive integer";
@@ -217,7 +248,8 @@ public final class TestCommand {
                 }
             }
         }
-        return new Options(path, filter, jobs, List.copyOf(classpath), json, offline, error);
+        if (error == null) error = contracts.validate();
+        return new Options(path, filter, jobs, List.copyOf(classpath), json, offline, contracts, error);
     }
 
     private static List<Case> discover(Path target, Path testsRoot, String filter) throws IOException {
@@ -242,7 +274,7 @@ public final class TestCommand {
             if (name.startsWith("tests/")) name = name.substring("tests/".length());
             if (filter != null && !name.contains(filter)) continue;
             String mode = source.startsWith(testsRoot.resolve("compile_fail")) ? "compile_fail" : "run";
-            cases.add(new Case(source, name, mode));
+            cases.add(new Case(source, name, mode, null));
         }
         cases.sort(Comparator.comparing(Case::name));
         return cases;
@@ -311,11 +343,12 @@ public final class TestCommand {
         Diagnostics diagnostics = new Diagnostics();
         Compiler compiler = new Compiler(diagnostics);
         compiler.setImportResolver(graph);
-        Compilation compilation = compiler.compile(test.source);
+        Compilation compilation = compiler.compile(test.source, test.probe == null ? null : test.probe.previous());
         if (diagnostics.hasErrors())
             return new Outcome("failed", diagnostics.all(), "", "", "Sprig check failed");
         JavaGenerator.Output generated = new JavaGenerator(compilation, diagnostics,
-                Main.packages(graph, false)).generate();
+                Main.packages(graph, false)).forTest(test.probe == null ? null
+                        : compilation.main.findFunction(test.probe.name())).generate();
         if (diagnostics.hasErrors())
             return new Outcome("failed", diagnostics.all(), "", "", "Java generation failed");
         Path work = Files.createTempDirectory("sprig-test-");
@@ -349,21 +382,34 @@ public final class TestCommand {
             }
             JavaRunner.Result result = JavaRunner.run(classesDir, generated.mainClass,
                     List.of(), work, false, false,
-                    Map.of("SPRIG_TEST_TMPDIR", testTemp.toString()),
+                    ContractTests.environment(testTemp, test.probe),
                     RUNTIME_TIMEOUT_MILLIS, projectRoot);
+            var report = ContractTests.read(testTemp, test.probe, compilation, graph, projectRoot,
+                    result.exitCode, result.timedOut);
             if (result.timedOut) {
                 diagnostics.add(Diagnostic.error(Codes.PROGRAM_EXIT, Phase.RUNTIME,
                         "Test timed out after " + (RUNTIME_TIMEOUT_MILLIS / 1000) + " seconds",
                         test.source.toUri().toString(), null)
                         .withData(Map.of("timeoutMillis", RUNTIME_TIMEOUT_MILLIS)));
+            } else if (report.containsKey("problem")) {
+                diagnostics.add(Diagnostic.error(Codes.TEST_CONTRACT, Phase.RUNTIME, (String)report.get("problem"),
+                        test.source.toUri().toString(), null).withData(Map.of("contract", report)));
             } else if (result.exitCode != 0) {
-                diagnostics.add(Main.runtimeDiagnostic(result.stderr, result.exitCode,
-                        test.source.toUri().toString(), lineMaps, uris, false));
+                Diagnostic failure = Main.runtimeDiagnostic(result.stderr, result.exitCode,
+                        test.source.toUri().toString(), lineMaps, uris, false);
+                if (test.probe != null) failure = test.probe.locate(failure, report);
+                if (!report.isEmpty()) {
+                    Map<String, Object> data = new LinkedHashMap<>();
+                    if (failure.data != null) data.putAll(failure.data);
+                    data.put("contract", report);
+                    failure.withData(data);
+                }
+                diagnostics.add(failure);
             }
-            return new Outcome(result.exitCode == 0 && !result.timedOut ? "passed" : "failed",
+            return new Outcome(diagnostics.hasErrors() ? "failed" : "passed",
                     diagnostics.all(), result.stdout, result.stderr,
                     result.timedOut ? "Runtime timeout" : result.exitCode == 0 ? null
-                            : "Program exited with status " + result.exitCode);
+                            : "Program exited with status " + result.exitCode, report);
         } finally {
             Main.deleteRecursively(work);
         }
@@ -374,6 +420,7 @@ public final class TestCommand {
         row.put("name", test.name);
         row.put("path", test.source.toString());
         row.put("mode", test.mode);
+        if (!outcome.contract.isEmpty()) row.put("contract", outcome.contract);
         row.put("status", outcome.status);
         row.put("diagnostics", outcome.diagnostics.stream()
                 .map(diagnostic -> JsonWriter.diagnosticMap(diagnostic, test.source.toUri().toString()))
@@ -386,6 +433,7 @@ public final class TestCommand {
 
     private static void printHuman(Case test, Outcome outcome) {
         System.out.println((outcome.status.equals("passed") ? "PASS " : "FAIL ") + test.name);
+        if (!outcome.contract.isEmpty()) ContractTests.printReport(outcome.contract);
         if (outcome.status.equals("passed")) return;
         boolean programExit = outcome.diagnostics.stream().anyMatch(diagnostic ->
                 diagnostic.code.equals(Codes.PROGRAM_EXIT)

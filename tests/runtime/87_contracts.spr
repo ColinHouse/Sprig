@@ -1,0 +1,123 @@
+# Preconditions see the chosen default. Postconditions see the result after cleanup.
+var calls = 0
+func count(n: Int) -> Int:
+    calls += 1
+    return n
+
+func discount(price: Int, amount: Int = count(1)) -> Int:
+    requires price >= 0
+    requires amount >= 0
+    ensures result >= 0
+    ensures result <= price
+    if price < amount:
+        return 0
+    return count(price - amount)
+
+print(discount(10))
+print(discount(10, 15))
+print(calls)
+
+class Meter:
+    var value: Int = 0
+
+    func take(n: Int) -> Int:
+        requires n >= 0
+        ensures result == value
+        try:
+            return n
+        finally:
+            value = n
+
+    func reset(early: Bool) -> Unit:
+        ensures value == 0
+        value = 0
+        if early:
+            return
+        pass
+
+let meter = Meter()
+print(meter.take(4))
+meter.reset(true)
+meter.reset(false)
+print(meter.value)
+
+generic T:
+    func first(values: List[T]) -> T:
+        requires T: Equatable
+        requires not values.isEmpty()
+        ensures result == values[0]
+        return values[0]
+
+print(first(["tea", "milk"]))
+func maybe(flag: Bool) -> Int?:
+    ensures result == null or result > 0
+    return if flag: 7 else: null
+print(maybe(false))
+print(maybe(true))
+
+func nested(n: Int) -> Int:
+    ensures result == n
+    func identity(x: Int) -> Int:
+        requires x >= 0
+        ensures result == x
+        return x
+    let result = identity(n)
+    return result
+print(nested(8))
+
+func normalized(value: String?) -> String?:
+    requires value != null
+    ensures result != null
+    ensures result == value.trim() and result.length() <= value.length()
+    return value.trim()
+assert(normalized(" ok ") == "ok")
+
+func scale(value: Float, factor: Int32) -> Float:
+    requires value.isFinite()
+    requires factor.toInt() == 2
+    ensures result.isFinite()
+    return value * 2.0
+assert(scale(0.5, 2) == 1.0)
+
+generic T:
+    class Box:
+        let value: T
+
+        func next() -> Box[T]:
+            requires T: Equatable
+            ensures result.value == value
+            return Box[T](value=value)
+
+conform Box to Data
+
+generic T:
+    func wrap(value: T, copy: Bool = true) -> Box[T]:
+        requires T: Equatable
+        ensures result.value == value
+        let boxed = Box(value=value)
+        if copy:
+            return boxed.next()
+        return boxed
+
+generic T:
+    func twice(step: fn(T) -> T throws Error, value: T) -> T rethrows:
+        requires T: Equatable
+        ensures result != value
+        return step(step(value))
+
+assert(wrap(83).next().value == 83)
+assert(twice[Int](fn(x) => x + 1, 8) == 10)
+
+func never() -> Int throws Error:
+    ensures false
+    throw Error("escaped")
+try:
+    print(never())
+catch e: Error:
+    print(e.message)
+
+# Keep a pre-existing identifier usable in calls and expressions.
+func ensures(result: Bool) -> Bool:
+    return result
+ensures(true)
+print(ensures(false))

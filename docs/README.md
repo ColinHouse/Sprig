@@ -23,7 +23,8 @@ evidence. The history directory is evidence about earlier states, not a current
 language contract.
 
 For the shortest current feature summary, see
-[`language/feature-status.md`](language/feature-status.md). For commands and
+[`language/feature-status.md`](language/feature-status.md). See
+[executable contracts](language/executable-contracts.md) for entry and exit checks. For commands and
 test requirements, see [`tooling/testing.md`](tooling/testing.md). Repository
 contributor rules remain in the root [`AGENTS.md`](../AGENTS.md) and
 [`CONTRIBUTING.md`](../CONTRIBUTING.md).
